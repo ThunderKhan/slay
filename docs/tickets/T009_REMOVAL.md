@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | T009 |
 | Type | Vertical slice |
-| Status | BLOCKED |
+| Status | IN_REVIEW |
 | Priority | P0 |
 | Owner | Codex |
 | Reviewer | Unassigned |
@@ -43,5 +43,6 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - Commit and changed paths pending
 - blood check, blood test and python tests/removal/check.py passed on Linux.
-- Independent FAIL. Added ancestor IDs, nested identity and mount checks. Private staging isolates the original name after rename. Concurrent modifications through previously opened handles remain unresolved.
-- Keep destructive behavior disconnected from CLI. A replacement before rename can become stranded at .slay-<token>/item. Return recovery details before any production integration. Require isolation and race tests before live use.
+- Initial review failed on concurrent replacements. The Linux implementation now verifies the ancestor chain, mount IDs and preflight manifest, then detaches each entry into private staging before unlinking.
+- tests/removal/check.py injects swaps immediately before the outer and leaf renames in separate disposable builds. Both replacement objects survived. Diagnostics locate the staging directory. An interrupted removal can be partial. Inspect item and pending before any manual recovery. Never retry automatically.
+- Scope assumes a trusted account and private staging. No defense claimed against a process with the same privileges intentionally modifying that staging area. No production CLI wiring in this ticket. Non-Linux operations fail closed.

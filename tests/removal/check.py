@@ -57,3 +57,54 @@ pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } f
     assert not (work / 'saved').exists()
     assert (outside / 'keep').read_text() == 'safe'
     assert (work / 'node_modules/keep').read_text() == 'new'
+
+    # Inject swaps in the disposable build only, precisely between check
+    # and rename. A replacement must survive and be locatable by the caller.
+    import json
+    import re
+    original = (code / 'removal.blood').read_text()
+    for mode in ['outer', 'leaf']:
+        if mode == 'outer':
+            marker = '    parent.rename_at_bytes(std.bytes.of_str(name)'
+            handle = 'parent'
+        else:
+            marker = '    fd.rename_at_bytes(std.bytes.of_str(name)'
+            handle = 'fd'
+        hook = f'''    {handle}.rename_at_bytes(std.bytes.of_str(name), {handle}, std.bytes.of_str("original"))?
+    {handle}.rename_at_bytes(std.bytes.of_str("replacement"), {handle}, std.bytes.of_str(name))?
+'''
+        if mode == 'leaf':
+            hook = hook.replace('fd.rename_at_bytes(std.bytes.of_str("replacement")', 'stage.rename_at_bytes(std.bytes.of_str("replacement")')
+        assert original.count(marker) == 1
+        patched = original.replace(marker, hook + marker)
+        if mode == 'leaf':
+            injection = '    parent.rename_at_bytes(std.bytes.of_str("replacement"), stage, std.bytes.of_str("replacement"))?\n'
+            patched = patched.replace('    let held = stage.open_dir_at_nofollow', injection + '    let held = stage.open_dir_at_nofollow')
+        (code / 'removal.blood').write_text(patched)
+        (code / 'main.blood').write_text(r'''
+namespace slay
+fn version() -> str { "test" }
+pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError } {
+    let root = std.path.resolve("work")?
+    let target = "$root/cache"
+    assert !remove_checked(root, target, identity(target), false)
+}
+''')
+        subprocess.run(['blood', 'build', '-o', str(base / 'probe')], cwd=code, check=True)
+        case = base / mode
+        directory = case / 'work/cache'
+        directory.mkdir(parents=True)
+        (directory / 'data').write_text('original')
+        if mode == 'outer':
+            replacement = directory.parent / 'replacement'
+            replacement.mkdir()
+            (replacement / 'keep').write_text('safe')
+        else:
+            (directory.parent / 'replacement').write_text('safe')
+        result = subprocess.run([base / 'probe'], cwd=case, check=True, capture_output=True, text=True)
+        path = Path(json.loads(re.search(r'Inspect (.*) for item', result.stderr)[1]))
+        assert path.parent == case / 'work'
+        if mode == 'outer':
+            assert (path / 'item/keep').read_text() == 'safe'
+        else:
+            assert sorted(p.read_text() for p in path.rglob('*') if p.is_file()) == ['original', 'safe']
