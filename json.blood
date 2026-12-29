@@ -1,0 +1,33 @@
+namespace slay
+
+fn json_row(row: Row, deletion: Option<bool>) -> str {
+    let size = if row.bytes is .Some(n) { std.json.encode(n) } else { "null" }
+    let modified = if row.modified is .Some(ms) { std.json.encode(ms) } else { "null" }
+    let risk = if row.reason.is_empty() { r#"{"isSensitive":false}"# }
+        else { "{\"isSensitive\":true,\"reason\":${std.json.encode(row.reason)}}" }
+    let json = "{\"path\":${std.json.encode(row.path)},\"size\":$size,\"projectModificationTime\":$modified,\"riskAnalysis\":$risk"
+    if deletion is .Some(ok) {
+        if ok { json.push(r#","deletion":{"success":true}"#) }
+        else { json.push(r#","deletion":{"success":false,"error":"Removal refused or incomplete"}"#) }
+    }
+    json.push("}")
+    json
+}
+
+fn json_error(message: str) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let ms = std.sys.Clock.wall().ns / 1000000
+    let line = "{\"version\":1,\"error\":true,\"message\":${std.json.encode(message)},\"timestamp\":$ms}\n"
+    std.sys.Stdio.write_err_bytes(std.bytes.of_str(line))?
+}
+
+fn json_result(row: Row, a: Invocation, base: str, mut failed: bool) -> str needs { LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio } {
+    if !a.has("--delete-all") { return json_row(row, .None) }
+    let ok = a.has("-y") && a.has("--targets") && remove_checked(base, row.path, row.identity_at_scan, a.has("--dry-run"))
+    if !ok { failed = true }
+    json_row(row, .Some(ok))
+}
+
+fn diagnostic(machine: bool, message: str) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    if machine { json_error(message)? }
+    else { std.sys.Stdio.write_out("$message\n")? }
+}

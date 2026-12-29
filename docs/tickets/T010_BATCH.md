@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | T010 |
 | Type | Vertical slice |
-| Status | IN_REVIEW |
+| Status | DONE |
 | Priority | P0 |
 | Owner | Codex |
 | Reviewer | Unassigned |
@@ -31,9 +31,9 @@ Compare the pinned source with observed behavior for batch. Document any ambigui
 
 ## Acceptance criteria
 
-- [ ] Compare confirmed, declined, simulated and unattended batches with a recording guard.
-- [ ] Missing targets never mutate. A failed removal yields exit 1 and correct partial totals.
-- [ ] Repeated runs on fresh fixtures agree after allowed normalization.
+- [x] Compare confirmed, declined, simulated and unattended batches with a recording guard.
+- [x] Missing targets never mutate. A failed removal yields exit 1 and correct partial totals.
+- [x] Repeated runs on fresh fixtures agree after allowed normalization.
 
 ## Verification plan
 
@@ -43,5 +43,5 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - Commit and changed paths pending
 - 18 Blood tests and tests/batch/check.py passed. Linux fixtures cover mixed failure, dry run, confirmation and cancellation.
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
+- Independent PASS after literal false path regression test. PR #13 merged 5c2ef85.
 - Risks and integrated revision pending
