@@ -25,3 +25,6 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not all(r['deletion']['success'] for r in json.loads(run(*args,code=1).stdout)['results'])
     bad = run('--json', '-d', 'absent', code=1)
     assert bad.stdout == '' and json.loads(bad.stderr)['error'] is True
+    for opts in [['-d', '--json'], ['--json-stream', '-d']]:
+        bad = run(*opts, '--dry-run', code=1)
+        assert bad.stdout == '' and json.loads(bad.stderr)['error'] is True

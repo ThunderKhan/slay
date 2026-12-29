@@ -7,7 +7,7 @@ pub fn version() -> str {
 pub fn main() needs { std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Tty, std.sys.Clock, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let argv = std.os.args()
     let request = parse(argv)
-    let json_mode = request.has("--json") || request.has("--json-stream")
+    let json_mode = argv.contains("--json") || argv.contains("--json-stream") || request.has("--json") || request.has("--json-stream")
     let explicit_root = request.has("--directory") || request.has("--full")
     if request.message.is_empty() {
         let home = std.os.env("HOME") ?? (std.os.env("USERPROFILE") ?? "")
