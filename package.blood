@@ -4,5 +4,5 @@ Package {
     entry: "slay.main"
     toolchain: "0.0.26"
     deps: [Dep { name: "regex", source: .Blood, caps: [] }]
-    ffi: Ffi { symbols: ["renameat2", "CreateFileW", "GetFileInformationByHandleEx", "CloseHandle"] }
+    ffi: Ffi { symbols: ["renameat2", "CreateFileW", "GetFileInformationByHandleEx", "CloseHandle", "GetStdHandle", "GetConsoleMode", "SetConsoleMode", "GetConsoleScreenBufferInfo", "GetConsoleCursorInfo", "SetConsoleCursorInfo"] }
 }

@@ -46,12 +46,12 @@ fn draw(preview: bool, rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64,
     screen
 }
 
-fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool needs { LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool needs { WinConsole, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
 
         let base = ui.panels.base.clone()
         let preview = ui.panels.request.has("--dry-run")
         let unit = ui.panels.request.value("--size-unit")
-        let dims = std.sys.Tty.winsize(fd)?
+        let dims = terminal_dims(fd)?
         let height = if dims.rows > 6 { dims.rows.to_u64()-6 } else { 1 }
         let hits = visible(rows, ui.filter)
         let last = if hits.is_empty() { 0 } else { hits.len()-1 }
@@ -65,7 +65,7 @@ fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool
         if std.sys.Stdio.read_in_max(mut input, 64)? == 0 { return false }
         // The tty can resize while the blocking read waits. Apply the key
         // against the current viewport, not the last rendered dimensions.
-        let next_dims = std.sys.Tty.winsize(fd)?
+        let next_dims = terminal_dims(fd)?
         height = if next_dims.rows > 6 { next_dims.rows.to_u64()-6 } else { 1 }
         let awaiting = !ui.selection.requested.is_empty()
         for key in keys_in(input.to_str() ?? "") {
@@ -185,12 +185,20 @@ fn snapshot(a: Invocation) -> Invocation {
     Invocation { flags: a.flags.clone(), profiles: a.profiles.clone(), exclusions: a.exclusions.clone(), defaults: a.defaults.clone() }
 }
 
-fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) needs { WinAllocation, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) needs { WinConsole, WinAllocation, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(if std.os.windows() { "CONIN$" } else { "/dev/tty" }, .Read)?
-    let mode = std.sys.Tty.raw_mode(fd) catch { _ => {
+    let native: Option<NativeConsole> = if std.os.windows() { win_console_begin() } else { .None }
+    if std.os.windows() && native.is_none() {
         std.sys.Fs.close(fd)?
-        return
-    } }
+        fail std.sys.io_of(std.os.EIO, "Cannot initialize Windows console")
+    }
+    let mode: Option<std.sys.TtyMode> = if std.os.windows() { .None } else {
+        let raw = std.sys.Tty.raw_mode(fd) catch { _ => {
+            std.sys.Fs.close(fd)?
+            fail std.sys.io_of(std.os.EIO, "Cannot initialize terminal")
+        } }
+        .Some(raw)
+    }
     let ok = try {
         std.sys.Stdio.write_out("\x1b[?1049h\x1b[?25l")?
         let ui = Browser { panels: Panels { request: snapshot(request), base: base.clone() } }
@@ -235,9 +243,14 @@ fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) need
         }
         true
     } catch { _ => false }
-    std.sys.Tty.restore(fd, mode) ?? ()
+    // Restore the screen while VT output is still active. The write may fail;
+    // nevertheless restore both mode snapshots before propagating failure.
+    let screen_ok = try { std.sys.Stdio.write_out("\x1b[?25h\x1b[?1049l")?; true } catch { _ => false }
+    let modes_ok = if native is .Some(state) { win_console_end(state) } else if mode is .Some(raw) {
+        try { std.sys.Tty.restore(fd, raw)?; true } catch { _ => false }
+    } else { false }
     std.sys.Fs.close(fd)?
-    std.sys.Stdio.write_out("\x1b[?25h\x1b[?1049l")?
+    if !screen_ok || !modes_ok { fail std.sys.io_of(std.os.EIO, "Terminal restore failed") }
     if !ok { std.sys.Stdio.write_out("Terminal session interrupted.\n")? }
 }
 
