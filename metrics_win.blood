@@ -1,0 +1,36 @@
+namespace slay
+
+// Read metadata only. FileStandardInfo's AllocationSize may legitimately be
+// zero for a nonempty NTFS-resident file. Blood 0.0.26's normalized CStat
+// substitutes the logical length in that case; Node uses the raw allocation.
+extern service WinAllocation {
+    fn open(@ptr path: [u16], access: u32, share: u32, @ptr security: Option<[u8]>, disposition: u32, flags: u32, template: u64) -> u64 = "CreateFileW"
+    fn standard(handle: u64, class: i32, mut info: std.sys.WinFileStandardInfo, size: u32) -> i32 = "GetFileInformationByHandleEx"
+    fn close(handle: u64) -> i32 = "CloseHandle"
+}
+
+fn win_allocated_wide(path: [u16]) -> Option<u64> needs { WinAllocation } {
+    // FILE_READ_ATTRIBUTES; share read, write, delete; OPEN_EXISTING;
+    // BACKUP_SEMANTICS | OPEN_REPARSE_POINT, as in libuv lstat.
+    let h = WinAllocation.open(path, 0x80, std.sys.WIN_SHARE_ALL, .None, 3, 0x02200000, 0)
+    if h == std.os.WIN_INVALID_HANDLE { return .None }
+    let st = std.sys.WinFileStandardInfo {
+        alloc_size: 0, eof_size: 0, num_links: 0,
+        delete_pending: 0, dir: 0, _pad: 0,
+    }
+    let ok = WinAllocation.standard(h, 1, mut st, 24)
+    let _ = WinAllocation.close(h)
+    if ok == 0 || st.dir != 0 || st.alloc_size < 0 { return .None }
+    // Windows libuv converts AllocationSize to complete 512-byte units.
+    .Some(st.alloc_size.to_u64() / 512 * 512)
+}
+
+fn win_allocated(path: str) -> Option<u64> needs { WinAllocation } {
+    let stk = std.sys.WinWideScratch { units: [0; 272] }
+    let heap = Vec.new<u16>()
+    let enc = std.sys.win_encode_wide_path_into(path, mut stk, mut heap) catch { _ => { return .None } }
+    match enc.storage {
+        .Stack => win_allocated_wide(stk.units[0..enc.len + 1]),
+        .Heap => win_allocated_wide(heap.view_of()),
+    }
+}

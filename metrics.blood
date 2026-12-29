@@ -9,7 +9,7 @@ struct Row {
     modified: Option<i64> = .None
 }
 
-fn measure_tree(dir: str, age: bool) -> Row needs { std.sys.Fs, std.os.Libc } fails { std.sys.IoError } {
+fn measure_tree(dir: str, age: bool) -> Row needs { std.sys.Fs, std.os.Libc, WinAllocation } fails { std.sys.IoError } {
     let pending: Vec<str> = [dir.clone()]
     let newest_path = ""
     let newest: Option<i64> = .None
@@ -37,8 +37,12 @@ fn measure_tree(dir: str, age: bool) -> Row needs { std.sys.Fs, std.os.Libc } fa
                     let st = std.os.lstat(p) catch { _ => { continue } }
                     let info = std.sys.stat_meta(st)
                     if info.kind is .Symlink || info.kind is .Dir { continue }
-                    let blocks = std.sys.stat_blocks(st)
-                    total += if blocks >= 0 { blocks.to_u64() * 512 } else { info.len }
+                    if std.os.target() is .Windows {
+                        if win_allocated(p) is .Some(bytes) { total += bytes }
+                    } else {
+                        let blocks = std.sys.stat_blocks(st)
+                        total += if blocks >= 0 { blocks.to_u64() * 512 } else { info.len }
+                    }
                 }
             }
         }
@@ -74,7 +78,7 @@ test "display and day boundaries" {
     assert !older(.Some(1), 86400200, 1)
 }
 
-fn measure(a: Invocation, path: str, reason: str, home: str) -> Row needs { std.sys.Fs, std.os.Libc } {
+fn measure(a: Invocation, path: str, reason: str, home: str) -> Row needs { std.sys.Fs, std.os.Libc, WinAllocation } {
     let row = Row { identity_at_scan: identity(path), path: path.clone(), reason: reason.clone() }
     if a.has("--no-stats") { return row }
     if !a.has("--no-size") {

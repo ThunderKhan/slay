@@ -7,7 +7,7 @@ pub fn version() -> str {
 pub fn main() needs { std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Tty, std.sys.Clock, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let argv = std.os.args()
     if argv.len() == 3 && argv[0] == "--internal-v1" {
-        provide { LinuxRename } { bridge(argv[1], argv[2])? }
+        provide { LinuxRename, WinAllocation } { bridge(argv[1], argv[2])? }
         return
     }
     let request = parse(argv)
@@ -66,10 +66,10 @@ pub fn main() needs { std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Env, s
         let failed = false
         let interactive = !machine && std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
         if interactive && !request.has("--delete-all") {
-            provide { LinuxRename } { terminal(base, request, home_abs, now, days)? }
+            provide { LinuxRename, WinAllocation } { terminal(base, request, home_abs, now, days)? }
             return
         }
-        provide { LinuxRename } {
+        provide { LinuxRename, WinAllocation } {
             walk(base, request) { path =>
                 let reason = risk_reason(path, home_abs)
                 if !reason.is_empty() && !include_sensitive { return true }

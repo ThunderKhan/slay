@@ -142,7 +142,7 @@ fn frame(base: str, preview: bool, rows: Vec<Row>, unit: str, fd: std.os.Fd, mut
     true
 }
 
-fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) needs { LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) needs { WinAllocation, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(if std.os.windows() { "CONIN$" } else { "/dev/tty" }, .Read)?
     let mode = std.sys.Tty.raw_mode(fd) catch { _ => {
         std.sys.Fs.close(fd)?
