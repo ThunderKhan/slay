@@ -33,3 +33,6 @@ with tempfile.TemporaryDirectory() as tmp:
     (root / 'node_modules').mkdir()
     assert '1 failed' in run(*flags, '-y', code=1)
     assert (target / 'special').exists()
+    (root / 'false/node_modules').mkdir(parents=True)
+    assert 'would delete 1 folder' in run(*flags, '-d', 'false', '-y', '--dry-run')
+    run(*flags, '--older-than', 'false', '-y', '--dry-run', code=1)
