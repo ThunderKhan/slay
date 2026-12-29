@@ -27,7 +27,7 @@ fn json_result(row: Row, a: Invocation, base: str, mut failed: bool) -> str need
     json_row(row, .Some(ok))
 }
 
-fn diagnostic(machine: bool, message: str) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+fn diagnostic(machine: bool, theme: ThemeMode, message: str) needs { std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
     if machine { json_error(message)? }
-    else { std.sys.Stdio.write_out("$message\n")? }
+    else { std.sys.Stdio.write_out(paint_line(theme, .Warning, message, "\n"))? }
 }

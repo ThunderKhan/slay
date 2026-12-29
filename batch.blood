@@ -31,18 +31,18 @@ fn summary(b: Batch, preview: bool, unit: str, sizes: bool) -> str {
     message
 }
 
-fn confirm(count: u64, base: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out("Remove $count folders under ${std.json.encode(base)}? [y/N] ")?
+fn confirm(count: u64, base: str, theme: ThemeMode) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(paint(theme, .Warning, "Remove $count folders under ${std.json.encode(base)}? [y/N] "))?
     let input = std.bytes.Bytes.new()
     if std.sys.Stdio.read_in_max(mut input, 16)? == 0 { return false }
     let answer = std.text.lower((input.to_str() ?? "").trim())
     answer == "y" || answer == "yes"
 }
 
-fn batch(rows: Vec<Row>, a: Invocation, base: str) -> u8 needs { std.os.Libc, std.sys.Random, std.sys.Stdio, LinuxRename } fails { std.sys.IoError } {
+fn batch(rows: Vec<Row>, a: Invocation, base: str, out_theme: ThemeMode, err_theme: ThemeMode) -> u8 needs { std.os.Libc, std.sys.Random, std.sys.Stdio, LinuxRename } fails { std.sys.IoError } {
     if !a.has("--targets") || !a.has("--delete-all") { return 1 }
-    if !rows.is_empty() && !a.has("-y") && !confirm(rows.len(), base)? {
-        std.sys.Stdio.write_out("Cancelled.\n")?
+    if !rows.is_empty() && !a.has("-y") && !confirm(rows.len(), base, out_theme)? {
+        std.sys.Stdio.write_out(paint_line(out_theme, .Neutral, "Cancelled.", "\n"))?
         return 0
     }
     let preview = a.has("--dry-run")
@@ -54,12 +54,14 @@ fn batch(rows: Vec<Row>, a: Invocation, base: str) -> u8 needs { std.os.Libc, st
         record(mut b, row, ok)
         if ok {
             let size = if row.bytes is .Some(n) { " (${format_size(n, unit)})" } else { "" }
-            std.sys.Stdio.write_out("$verb ${std.json.encode(row.path)}$size\n")?
+            std.sys.Stdio.write_out(paint_line(out_theme, if preview { .Neutral } else { .Success }, "$verb ${std.json.encode(row.path)}$size", "\n"))?
         } else {
-            std.sys.Stdio.write_err_bytes(std.bytes.of_str("Failed: ${std.json.encode(row.path)}\n"))?
+            std.sys.Stdio.write_err_bytes(std.bytes.of_str(paint_line(err_theme, .Warning, "Failed: ${std.json.encode(row.path)}", "\n")))?
         }
     }
-    std.sys.Stdio.write_out(summary(b, preview, unit, !a.has("--no-stats") && !a.has("--no-size")))?
+    let line = summary(b, preview, unit, !a.has("--no-stats") && !a.has("--no-size"))
+    let tone: Tone = if b.failed > 0 { .Warning } else if preview || b.count == 0 { .Neutral } else { .Success }
+    std.sys.Stdio.write_out(paint_line(out_theme, tone, line.trim(), "\n"))?
     if b.failed > 0 { 1 } else { 0 }
 }
 

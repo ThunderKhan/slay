@@ -9,7 +9,25 @@ struct Row {
     modified: Option<i64> = .None
 }
 
+// A size is based on allocated blocks, not logical length. Only explicit
+// read requests may charge a link; traversal excludes links at leaf lstat.
+fn allocated_leaf(path: str, include_link: bool) -> Option<u64> needs { std.os.Libc, WinAllocation } {
+    let st = std.os.lstat(path) catch { _ => { return .None } }
+    let info = std.sys.stat_meta(st)
+    let link = info.kind is .Symlink
+    if (link && !include_link) || info.kind is .Dir { return .None }
+    if std.os.target() is .Windows { return win_allocated(path, link) }
+    let blocks = std.sys.stat_blocks(st)
+    .Some(if blocks >= 0 { blocks.to_u64() * 512 } else { info.len })
+}
+
 fn measure_tree(dir: str, age: bool) -> Row needs { std.sys.Fs, std.os.Libc, WinAllocation } fails { std.sys.IoError } {
+    measure_tree_paths(dir, age, false)?
+}
+
+// Explicit read-only API roots use host separators. Keep ordinary CLI metrics
+// on the established traversal and avoid changing allocation semantics.
+fn measure_tree_paths(dir: str, age: bool, native_paths: bool) -> Row needs { std.sys.Fs, std.os.Libc, WinAllocation } fails { std.sys.IoError } {
     let pending: Vec<str> = [dir.clone()]
     let newest_path = ""
     let newest: Option<i64> = .None
@@ -18,7 +36,7 @@ fn measure_tree(dir: str, age: bool) -> Row needs { std.sys.Fs, std.os.Libc, Win
         let base = pending.pop() ?? ""
         if !(std.sys.Fs.lstat(base)?.kind is .Dir) { continue }
         for entry in std.sys.Fs.list(base)? {
-            let p = std.path.join(base, entry.name)
+            let p = if native_paths { api_join(base, entry.name) } else { std.path.join(base, entry.name) }
             if entry.kind is .Dir {
                 if !age { total += 4096 }
                 let name = std.text.lower(entry.name)
@@ -29,20 +47,12 @@ fn measure_tree(dir: str, age: bool) -> Row needs { std.sys.Fs, std.os.Libc, Win
                     if !(entry.kind is .File) { continue }
                     let info = std.sys.Fs.lstat(p)?
                     let ms = info.modified.ns / 1000000
-                    if ms > 1 && (newest.is_none() || ms > newest.unwrap_or(0)) { newest = .Some(ms)
+                    // CLI age reserves <=1; the explicit newest-file API
+                    // must report actual timestamps, including the Unix epoch.
+                    if (native_paths || ms > 1) && (newest.is_none() || ms > newest.unwrap_or(0)) { newest = .Some(ms)
                         newest_path = p.clone() }
                 } else {
-                    // Like npkill, charge allocated 512-byte blocks per name,
-                    // not logical length; a sparse file may have zero blocks.
-                    let st = std.os.lstat(p) catch { _ => { continue } }
-                    let info = std.sys.stat_meta(st)
-                    if info.kind is .Symlink || info.kind is .Dir { continue }
-                    if std.os.target() is .Windows {
-                        if win_allocated(p) is .Some(bytes) { total += bytes }
-                    } else {
-                        let blocks = std.sys.stat_blocks(st)
-                        total += if blocks >= 0 { blocks.to_u64() * 512 } else { info.len }
-                    }
+                    if allocated_leaf(p, false) is .Some(bytes) { total += bytes }
                 }
             }
         }

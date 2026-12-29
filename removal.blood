@@ -61,31 +61,48 @@ fn detach(fd: std.os.DirFd, stage: std.os.DirFd, name: str, st: std.sys.Stat, fl
     true
 }
 
+// DirFd.list_dir() silently drops names that are not valid UTF-8. Removal
+// cannot silently skip those entries: inspect the raw directory stream and
+// fail before staging if any component cannot be represented by this guard.
+fn strict_names(fd: std.os.DirFd) -> Vec<str> needs { std.os.Libc } fails { std.os.Errno } {
+    let names = Vec.new<str>()
+    let cursor = std.os.DirCursor.new()
+    let buf = std.bytes.Bytes.zeroed(8192)
+    loop {
+        let .Some(entry) = cursor.next(fd, mut buf, 8192)? else { break }
+        let name = std.bytes.to_str(buf.view_range(entry.name_off, entry.name_off+entry.name_len)) catch {
+            _ => { fail std.os.Errno { code: std.os.EINVAL } }
+        }
+        if !component(name) { fail std.os.Errno { code: std.os.EINVAL } }
+        names.push(name)
+    }
+    names
+}
+
 fn empty_tree(fd: std.os.DirFd, stage: std.os.DirFd, dev: u64, depth: u64, preview: bool, prefix: str, mut manifest: Map<str, str>) -> bool needs { LinuxRename, std.os.Libc } fails { std.os.Errno } {
     if depth > 256 { return false }
-    for entry in fd.list_dir()? {
-        if !component(entry.name) { return false }
-        let st = std.sys.stat_meta(fd.fstatat(entry.name, 256)?)
+    for name in strict_names(fd)? {
+        let st = std.sys.stat_meta(fd.fstatat(name, 256)?)
         if st.dev != dev { return false }
-        let key = "$prefix/${entry.name}"
+        let key = "$prefix/${name}"
         // Removing one link updates ctime on every alias. Keep dev/inode as
         // the required identity for leaves and recheck after detaching.
         let stamp = if st.kind is .Dir { "${st.dev}:${st.inode}:${st.changed.ns}" } else { "${st.dev}:${st.inode}" }
         if preview { manifest.insert(key.clone(), stamp.clone()) }
         else if manifest.lookup(key).unwrap_or("") != stamp { return false }
         if st.kind is .Dir {
-            let child = fd.open_dir_at_nofollow(entry.name)?
+            let child = fd.open_dir_at_nofollow(name)?
             let expected = Identity { dev: st.dev, ino: st.inode, changed: st.changed.ns }
             let mount = mount_id(fd) ?? 0
             let verified = mount != 0 && (mount_id(child) ?? 0) == mount && (same_dir(child, expected, true) ?? false)
             let ok = verified && (empty_tree(child, stage, dev, depth+1, preview, key, mut manifest) ?? false)
             child.close_quiet()
             if !ok { return false }
-            let again = std.sys.stat_meta(fd.fstatat(entry.name, 256)?)
+            let again = std.sys.stat_meta(fd.fstatat(name, 256)?)
             if again.inode != st.inode || again.dev != dev { return false }
-            if !preview && !detach(fd, stage, entry.name, st, 512)? { return false }
+            if !preview && !detach(fd, stage, name, st, 512)? { return false }
         } else if st.kind is .File || st.kind is .Symlink {
-            if !preview && !detach(fd, stage, entry.name, st, 0)? { return false }
+            if !preview && !detach(fd, stage, name, st, 0)? { return false }
         } else { return false }
     }
     true

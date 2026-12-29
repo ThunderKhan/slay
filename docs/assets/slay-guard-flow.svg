@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="340" viewBox="0 0 1000 340" role="img" aria-labelledby="title desc">
+  <title id="title">Slay scan, review and guarded removal flow</title>
+  <desc id="desc">Resolve the requested root and rules, discover candidate folders and measurements without writing, then review exact selected paths. Only explicit removal on supported Linux passes through identity, mount, manifest and no-overwrite staging checks. Read-only modes do not mutate data; Windows and macOS removal remain disabled.</desc>
+  <rect width="1000" height="340" rx="16" fill="#171419"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="28" y="34" fill="#F5E9DE" font-size="21" font-weight="700">One Blood core. One guarded mutation boundary.</text>
+    <text x="28" y="56" fill="#C9BFC2" font-size="14">Discovery, measurement and rendering are separate from authorization to remove.</text>
+    <g transform="translate(28 77)">
+      <rect width="213" height="155" rx="10" fill="#242023" stroke="#4F444B"/>
+      <rect x="12" y="13" width="29" height="25" rx="4" fill="#A51D35"/>
+      <text x="26.5" y="30" text-anchor="middle" font-size="13" font-weight="bold" fill="#F5E9DE">01</text>
+      <text x="12" y="62" fill="#F5E9DE" font-size="19" font-weight="700">Discover</text>
+      <text x="12" y="86" fill="#C9BFC2" font-size="15">Root + profiles/targets</text>
+      <text x="12" y="109" fill="#C9BFC2" font-size="15">Exclusions and link checks</text>
+      <text x="12" y="134" fill="#7AB8A4" font-size="13" font-weight="700">READ-ONLY</text>
+    </g>
+    <g transform="translate(272 77)">
+      <rect width="213" height="155" rx="10" fill="#242023" stroke="#4F444B"/>
+      <rect x="12" y="13" width="29" height="25" rx="4" fill="#A51D35"/>
+      <text x="26.5" y="30" text-anchor="middle" font-size="13" font-weight="bold" fill="#F5E9DE">02</text>
+      <text x="12" y="62" fill="#F5E9DE" font-size="19" font-weight="700">Inspect</text>
+      <text x="12" y="86" fill="#C9BFC2" font-size="15">Size, age and risk</text>
+      <text x="12" y="109" fill="#C9BFC2" font-size="15">Terminal / JSON / API</text>
+      <text x="12" y="134" fill="#7AB8A4" font-size="13" font-weight="700">READ-ONLY</text>
+    </g>
+    <g transform="translate(516 77)">
+      <rect width="213" height="155" rx="10" fill="#242023" stroke="#F04A55" stroke-width="1.5"/>
+      <rect x="12" y="13" width="29" height="25" rx="4" fill="#F04A55"/>
+      <text x="26.5" y="30" text-anchor="middle" font-size="13" font-weight="bold" fill="#171419">03</text>
+      <text x="12" y="62" fill="#F5E9DE" font-size="19" font-weight="700">Review</text>
+      <text x="12" y="86" fill="#C9BFC2" font-size="15">Freeze selected identities</text>
+      <text x="12" y="109" fill="#C9BFC2" font-size="15">Confirm or cancel</text>
+      <text x="12" y="134" fill="#F04A55" font-size="13" font-weight="700">AUTHORIZATION</text>
+    </g>
+    <g transform="translate(760 77)">
+      <rect width="212" height="155" rx="10" fill="#242023" stroke="#F04A55" stroke-width="1.5"/>
+      <rect x="12" y="13" width="29" height="25" rx="4" fill="#A51D35"/>
+      <text x="26.5" y="30" text-anchor="middle" font-size="13" font-weight="bold" fill="#F5E9DE">04</text>
+      <text x="12" y="62" fill="#F5E9DE" font-size="19" font-weight="700">Reclaim</text>
+      <text x="12" y="86" fill="#C9BFC2" font-size="15">Identity + mount checks</text>
+      <text x="12" y="109" fill="#C9BFC2" font-size="15">Private staging / unlink</text>
+      <text x="12" y="134" fill="#E6B450" font-size="13" font-weight="700">LINUX ONLY</text>
+    </g>
+    <g fill="none" stroke="#A195A1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M246 151h20m-6-5 6 5-6 5"/>
+      <path d="M490 151h20m-6-5 6 5-6 5"/>
+      <path d="M734 151h20m-6-5 6 5-6 5"/>
+    </g>
+    <rect x="28" y="250" width="944" height="64" rx="9" fill="#242023" stroke="#4F444B"/>
+    <circle cx="51" cy="271" r="5" fill="#7AB8A4"/>
+    <text x="65" y="277" fill="#F5E9DE" font-size="15"><tspan font-weight="bold">Dry-run or cancel:</tspan> do not delete files.</text>
+    <circle cx="51" cy="295" r="5" fill="#E6B450"/>
+    <text x="65" y="301" fill="#F5E9DE" font-size="15"><tspan font-weight="bold">Unverified platforms or safety mismatch:</tspan> refuse mutation; preserve recovery state if staged.</text>
+  </g>
+</svg>

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="268" height="80" viewBox="0 0 268 80" role="img" aria-labelledby="title desc">
+  <title id="title">SLAY</title>
+  <desc id="desc">An ivory split-folder mark and geometric SLAY lettering on a deep crimson plate.</desc>
+  <rect x="2" y="2" width="264" height="76" rx="13" fill="#A51D35"/>
+  <path d="M22 28h16l5 6h22v24H22z" fill="none" stroke="#F5E9DE" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M21 59 65 20" stroke="#A51D35" stroke-width="11" stroke-linecap="round"/>
+  <path d="M23 57 63 21" stroke="#F5E9DE" stroke-width="5.5" stroke-linecap="round"/>
+  <g fill="#F5E9DE">
+    <path d="M84 24h31l6 6v8h-10v-4H94v6h21l6 6v10l-6 6H84V52h27v-6H90l-6-6z"/>
+    <path d="M131 24h11v28h24v10h-35z"/>
+    <path fill-rule="evenodd" d="M184 24h14l17 38h-12l-3-8h-18l-3 8h-12zm1 22h12l-6-14z"/>
+    <path d="M213 24h12l10 15 10-15h12l-16 26v12h-11V50z"/>
+  </g>
+</svg>

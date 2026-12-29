@@ -1,0 +1,77 @@
+namespace slay
+
+// Blood 0.0.26's descriptor-based Tty.raw_mode fails on a real Windows
+// console even when inherited handles are FILE_TYPE_CHAR and GetConsoleMode
+// succeeds. Use the console handles themselves and own only their modes.
+extern service WinConsole {
+    fn std_handle(id: i32) -> u64 = "GetStdHandle"
+    fn get_mode(handle: u64, mut mode: u32) -> i32 = "GetConsoleMode"
+    fn set_mode(handle: u64, mode: u32) -> i32 = "SetConsoleMode"
+    fn screen_info(handle: u64, mut info: std.sys.WinConsoleScreenBufferInfo) -> i32 = "GetConsoleScreenBufferInfo"
+    fn cursor_info(handle: u64, mut info: NativeCursor) -> i32 = "GetConsoleCursorInfo"
+    fn set_cursor(handle: u64, mut info: NativeCursor) -> i32 = "SetConsoleCursorInfo"
+}
+
+@repr(C)
+struct NativeCursor {
+    size: u32 = 0
+    visible: i32 = 0
+}
+
+struct NativeConsole {
+    input: u64
+    output: u64
+    input_mode: u32
+    output_mode: u32
+    cursor: NativeCursor
+}
+
+fn win_console_begin() -> Option<NativeConsole> needs { WinConsole } {
+    let input = WinConsole.std_handle(-10)
+    let output = WinConsole.std_handle(-11)
+    if input == 0 || output == 0 || input == std.os.WIN_INVALID_HANDLE || output == std.os.WIN_INVALID_HANDLE { return .None }
+    let before_in: u32 = 0
+    let before_out: u32 = 0
+    let cursor = NativeCursor {}
+    if WinConsole.get_mode(input, mut before_in) == 0 || WinConsole.get_mode(output, mut before_out) == 0 || WinConsole.cursor_info(output, mut cursor) == 0 { return .None }
+    // Enable VT input, clear processed input/line input/echo. Enable processed
+    // output and VT processing, retaining all other output flags.
+    if WinConsole.set_mode(input, (before_in & 0xfffffff8) | 0x0200) == 0 {
+        let _ = WinConsole.set_mode(input, before_in)
+        return .None
+    }
+    if WinConsole.set_mode(output, before_out | 0x0005) == 0 {
+        let _ = WinConsole.set_mode(output, before_out)
+        let _ = WinConsole.set_mode(input, before_in)
+        return .None
+    }
+    .Some(NativeConsole { input, output, input_mode: before_in, output_mode: before_out, cursor })
+}
+
+fn win_console_end(state: NativeConsole) -> bool needs { WinConsole } {
+    // Do not short circuit restoration: attempt each independent state. Never
+    // close inherited standard handles.
+    let cursor = state.cursor.clone()
+    let cursor_ok = WinConsole.set_cursor(state.output, mut cursor) != 0
+    let output_ok = WinConsole.set_mode(state.output, state.output_mode) != 0
+    let input_ok = WinConsole.set_mode(state.input, state.input_mode) != 0
+    cursor_ok && output_ok && input_ok
+}
+
+fn terminal_dims(fd: std.os.Fd) -> std.sys.Winsize needs { WinConsole, std.sys.Tty } fails { std.sys.IoError } {
+    if !std.os.windows() { return std.sys.Tty.winsize(fd)? }
+    let info = std.sys.WinConsoleScreenBufferInfo {
+        size_x: 0, size_y: 0, cur_x: 0, cur_y: 0, attrs: 0,
+        win_left: 0, win_top: 0, win_right: 0, win_bottom: 0,
+        max_x: 0, max_y: 0,
+    }
+    let handle = WinConsole.std_handle(-11)
+    if WinConsole.screen_info(handle, mut info) == 0 || info.win_left < 0 || info.win_top < 0 || info.win_right < info.win_left || info.win_bottom < info.win_top {
+        fail std.sys.io_of(std.os.EIO, "console viewport")
+    }
+    std.sys.Winsize {
+        cols: (info.win_right.to_i32()-info.win_left.to_i32()+1).to_u16(),
+        rows: (info.win_bottom.to_i32()-info.win_top.to_i32()+1).to_u16(),
+        x_pixels: 0, y_pixels: 0,
+    }
+}

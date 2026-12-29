@@ -1,0 +1,83 @@
+namespace slay
+
+// Color is presentation only: all roles also have plain-text labels or
+// markers. The explicit pairs remain readable over either terminal default.
+enum ThemeMode { Plain, Basic, Indexed, TrueColor }
+enum Tone { Brand, Focus, Warning, Success, Neutral }
+
+fn theme_mode(tty: bool, term: str, colorterm: str, no_color: str, windows: bool, tui: bool) -> ThemeMode {
+    if !tty || !no_color.is_empty() || term == "dumb" { return .Plain }
+    // The interactive Windows entry enables VT before drawing. A standalone
+    // native console command cannot assume that mode and stays uncolored.
+    if windows && !tui { return .Plain }
+    if colorterm == "truecolor" || colorterm == "24bit" || term.contains("direct") { return .TrueColor }
+    if term.contains("256color") { return .Indexed }
+    if windows && tui { return .Basic }
+    if term.starts_with("xterm") || term.starts_with("screen") || term.starts_with("tmux") ||
+        term.starts_with("rxvt") || term == "linux" || term == "ansi" ||
+        term.starts_with("foot") || term.starts_with("alacritty") { return .Basic }
+    .Plain
+}
+
+fn output_theme(fd: i32, tui: bool) -> ThemeMode needs { std.sys.Stdio, std.sys.Env } {
+    theme_mode(std.sys.Stdio.is_tty(fd), std.os.env("TERM") ?? "",
+        std.os.env("COLORTERM") ?? "", std.os.env("NO_COLOR") ?? "", std.os.windows(), tui)
+}
+
+fn paint(mode: ThemeMode, tone: Tone, text: str) -> str {
+    if mode is .Plain || text.is_empty() { return text.clone() }
+    let code = match mode {
+        .TrueColor => match tone {
+            // Ivory on blood red; charcoal on the brighter feedback colors.
+            .Brand => "1;38;2;245;233;222;48;2;165;29;53",
+            .Focus => "1;38;2;23;20;25;48;2;240;74;85",
+            .Warning => "1;38;2;23;20;25;48;2;230;180;80",
+            .Success => "38;2;23;20;25;48;2;122;184;164",
+            .Neutral => "38;2;245;233;222;48;2;36;32;35",
+        },
+        .Indexed => match tone {
+            .Brand => "1;38;5;230;48;5;124",
+            .Focus => "1;38;5;16;48;5;203",
+            .Warning => "1;38;5;16;48;5;221",
+            .Success => "38;5;16;48;5;79",
+            .Neutral => "38;5;230;48;5;235",
+        },
+        .Basic => match tone {
+            .Brand => "1;97;41",
+            .Focus => "1;30;101",
+            .Warning => "1;30;103",
+            .Success => "30;106",
+            .Neutral => "97;40",
+        },
+        .Plain => "0",
+    }
+    "\x1b[${code}m$text\x1b[0m"
+}
+
+fn paint_line(mode: ThemeMode, tone: Tone, text: str, ending: str) -> str {
+    "${paint(mode, tone, text)}$ending"
+}
+
+fn help_theme(mode: ThemeMode, text: str) -> str {
+    if mode is .Plain { return text.clone() }
+    let out = text.clone()
+    for title in [" SLAY HELP", " How to interact", " Header information", " Options", " Important note"] {
+        let marked = paint(mode, if title == " Important note" { .Warning } else { .Brand }, title)
+        if title == " SLAY HELP" { out = out.replace("$title\n", "$marked\n") }
+        else { out = out.replace("\n$title\n", "\n$marked\n") }
+    }
+    out
+}
+
+test "theme respects color opt out and output boundaries" {
+    assert theme_mode(false, "xterm-256color", "truecolor", "", false, false) is .Plain
+    assert theme_mode(true, "dumb", "truecolor", "", false, false) is .Plain
+    assert theme_mode(true, "xterm-256color", "truecolor", "1", false, true) is .Plain
+    assert theme_mode(true, "", "", "", true, false) is .Plain
+    assert theme_mode(true, "", "", "", true, true) is .Basic
+    assert theme_mode(true, "xterm", "", "", false, false) is .Basic
+    assert theme_mode(true, "xterm-256color", "", "", false, false) is .Indexed
+    assert theme_mode(true, "xterm-256color", "truecolor", "", false, false) is .TrueColor
+    assert paint(.Plain, .Warning, "Delete permanently") == "Delete permanently"
+    assert paint(.TrueColor, .Brand, "SLAY") == "\x1b[1;38;2;245;233;222;48;2;165;29;53mSLAY\x1b[0m"
+}

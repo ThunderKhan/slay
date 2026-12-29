@@ -193,10 +193,10 @@ fn panel_key(mut p: Panels, key: str, height: u64) needs { std.sys.Fs } {
     }
 }
 
-fn panel_draw(p: Panels, height: u64, width: u64) -> str {
+fn panel_draw(p: Panels, height: u64, width: u64, theme: ThemeMode) -> str {
     let out = "\x1b[H\x1b[2J"
     if p.view == "options" {
-        out.push("Options   j/k move · Enter change · h help · l return\r\n")
+        out.push("${paint(theme, .Brand, "Options")}   j/k move · Enter change · h help · l return\r\n")
         let titles = option_titles()
         let first = if p.option >= height { p.option-height+1 } else { 0 }
         for i in first..titles.len() {
@@ -204,23 +204,25 @@ fn panel_draw(p: Panels, height: u64, width: u64) -> str {
             let mark = if i == p.option { "> " } else { "  " }
             let value = if i == p.option && p.edit { p.buffer.clone() } else { option_value(p, i) }
             let label = std.json.encode(value)
-            out.push("$mark${titles[i]}: ${clip(label, if width>20 { width-20 } else { 8 })}\r\n")
+            let line = "$mark${titles[i]}: ${clip(label, if width>20 { width-20 } else { 8 })}"
+            let styled = if i == p.option { paint(theme, .Focus, line) } else { line }
+            out.push("$styled\r\n")
         }
-        if p.edit { out.push("Editing: Enter saves · Esc cancels · Ctrl+U clears\r\n") }
-        if !p.error.is_empty() { out.push("${p.error}\r\n") }
+        if p.edit { out.push(paint_line(theme, .Neutral, "Editing: Enter saves · Esc cancels · Ctrl+U clears", "\r\n")) }
+        if !p.error.is_empty() { out.push(paint_line(theme, .Warning, p.error, "\r\n")) }
     } else if p.view == "help" {
         let titles = help_titles()
-        out.push("Help · ${titles[p.section]}   ↑/↓ section · PgUp/PgDn scroll · l Options\r\n")
+        out.push("${paint(theme, .Brand, "Help · ${titles[p.section]}")}   ↑/↓ section · PgUp/PgDn scroll · l Options\r\n")
         let lines = help_lines(p.section)
         let start = if p.offset > help_max(p,height) { help_max(p,height) } else { p.offset }
         for i in start..lines.len() { if i >= start+height { break }; out.push("${lines[i]}\r\n") }
     } else {
-        out.push("Error log   e next/close · Esc close\r\n")
-        if p.logs.is_empty() { out.push("No errors!\r\n") }
+        out.push("${paint(theme, .Warning, "Error log")}   e next/close · Esc close\r\n")
+        if p.logs.is_empty() { out.push(paint_line(theme, .Success, "No errors!", "\r\n")) }
         let start = log_page(p, height)*height
         for i in start..p.logs.len() {
             if i >= start+height { break }
-            out.push("${clip(p.logs[i],width)}\r\n")
+            out.push(paint_line(theme, .Warning, clip(p.logs[i],width), "\r\n"))
         }
     }
     out
