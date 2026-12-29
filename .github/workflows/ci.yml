@@ -72,6 +72,16 @@ jobs:
           blood build -o slay.exe
           python tests/args/check.py ./slay.exe
           python tests/integration/native.py ./slay.exe
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify read-only native Node consumer
+        working-directory: adapter
+        shell: bash
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+          node ../tests/integration/native_consumer.mjs ../slay.exe
   reference:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 
+from ages import main as compare_ages
 from profile_matrix import main as compare_profiles
 
 PIN = "ca908483869c51ccf81dcde05a717c165b053785"
@@ -64,6 +65,7 @@ def main(binary, ref):
         for _ in range(2):
             assert capture([binary], options, expected) == reference, options
         print("PASS", options)
+    compare_ages(binary, ref)
     compare_profiles(binary, ref)
 
 

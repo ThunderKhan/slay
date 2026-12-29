@@ -49,3 +49,9 @@ with tempfile.TemporaryDirectory(dir=os.getenv("RUNNER_TEMP") or Path.cwd()) as 
 # Exercise host-native stat semantics using the same probe as Linux CI.
 subprocess.run([sys.executable, Path(__file__).parents[1] / "metrics/allocated.py",
                 str(binary)], check=True, timeout=60)
+
+if sys.platform == "darwin":
+    from native_pty import verify as verify_pty
+    with tempfile.TemporaryDirectory(dir=os.getenv("RUNNER_TEMP") or Path.cwd()) as tmp:
+        verify_pty(binary, Path(tmp).resolve())
+    print("PASS macOS PTY navigation, terminal restoration and nonmutation")
