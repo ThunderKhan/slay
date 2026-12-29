@@ -1,0 +1,168 @@
+namespace slay
+
+struct Browser {
+    cursor: u64 = 0
+    query: str = ""
+    editing: bool = false
+    details: bool = false
+    help: bool = false
+}
+
+fn visible(rows: Vec<Row>, query: str) -> Vec<u64> {
+    let hits = Vec.new<u64>()
+    for i in 0..rows.len() {
+        if query.is_empty() || std.text.lower(rows[i].path).contains(std.text.lower(query)) { hits.push(i) }
+    }
+    hits
+}
+
+fn draw(rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64, width: u64, unit: str) -> str {
+    let screen = "\x1b[H\x1b[2J\x1b[1;31mSLAY\x1b[0m  ${hits.len()} matches  ·  READ ONLY\r\n"
+    screen.push("j/k move   / search   l details   o parent   ? help   q quit\r\n")
+    screen.push("Filter: ${std.json.encode(ui.query)}\r\n")
+    if ui.help {
+        screen.push("Home/End jump · PgUp/PgDn page · Esc return · Ctrl+C quit\r\n")
+        return screen
+    }
+    if hits.is_empty() { screen.push("No matches\r\n") }
+    let first = ui.cursor / height * height
+    for i in first..hits.len() {
+        if i >= first + height { break }
+        let row = rows[hits[i]]
+        let size = if row.bytes is .Some(n) { format_size(n, unit) } else { "?" }
+        let mark = if i == ui.cursor { "> " } else { "  " }
+        let warning = if row.reason.is_empty() { "" } else { "! " }
+        let label = clip(std.json.encode(row.path), if width > 16 { width - 16 } else { 6 })
+        screen.push("$mark$warning$size  $label\r\n")
+        if i == ui.cursor && ui.details {
+            let ms = row.modified.unwrap_or(-1)
+            screen.push("  Modified (ms): $ms   ${row.reason}\r\n")
+        }
+    }
+    screen
+}
+
+fn frame(rows: Vec<Row>, unit: str, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool needs { std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process } fails { std.sys.IoError } {
+
+        let dims = std.sys.Tty.winsize(fd)?
+        let height = if dims.rows > 6 { dims.rows.to_u64()-6 } else { 1 }
+        let hits = visible(rows, ui.query)
+        let last = if hits.is_empty() { 0 } else { hits.len()-1 }
+        if ui.cursor > last { ui.cursor = last }
+        std.sys.Stdio.write_out(draw(rows, hits, ui, height, dims.cols.to_u64(), unit))?
+        if scanning {
+            std.sys.Stdio.write_out("Scanning...")?
+            if (std.os.bytes_readable(fd) ?? 0) == 0 { return true }
+        }
+        let input = std.bytes.Bytes.new()
+        if std.sys.Stdio.read_in_max(mut input, 64)? == 0 { return false }
+        for key in keys_in(input.to_str() ?? "") {
+        if ui.cursor > last { ui.cursor = last }
+        if key.contains("\x03") { return false }
+        if ui.editing {
+            if key == "\x1b" {
+                ui.query = ""
+                ui.editing = false
+            } else if key == "\x7f" && !ui.query.is_empty() {
+                let end = ui.query.floor_char_boundary(ui.query.len()-1)
+                ui.query = ui.query[0..end].clone()
+            } else {
+                ui.query.push(key.replace("\r", "").replace("\n", ""))
+                if ui.cursor > last { ui.cursor = last }
+        if key.contains("\r") || key.contains("\n") { ui.editing = false }
+            }
+            ui.cursor = 0
+            continue
+        }
+        match key {
+            "q" => { return false },
+            "?" => { ui.help = !ui.help },
+            "h" | "\x1b[D" | "\x1b" => { ui.details = false
+                ui.help = false },
+            "l" | "\x1b[C" => { ui.details = true },
+            "/" => { ui.editing = true },
+            "j" | "\x1b[B" => { if ui.cursor < last { ui.cursor += 1 } },
+            "k" | "\x1b[A" => { if ui.cursor > 0 { ui.cursor -= 1 } },
+            "\x1b[H" => { ui.cursor = 0 },
+            "\x1b[F" => { ui.cursor = last },
+            "d" | "\x1b[6~" => { ui.cursor += height },
+            "u" | "\x1b[5~" => { ui.cursor = if ui.cursor > height { ui.cursor-height } else { 0 } },
+            "o" => {
+                if !hits.is_empty() {
+                    let parent = std.path.parent(rows[hits[ui.cursor]].path) ?? ""
+                    if !parent.is_empty() {
+                        let cmd = std.sys.command(if std.os.windows() { "explorer.exe" } else if std.os.macos() { "open" } else { "xdg-open" })
+                        std.sys.arg(mut cmd, parent)
+                        let _ = std.sys.Process.run_status(cmd)?
+                    }
+                }
+            },
+            _ => {}
+        }
+        }
+    true
+}
+
+fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) needs { std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(if std.os.windows() { "CONIN$" } else { "/dev/tty" }, .Read)?
+    let mode = std.sys.Tty.raw_mode(fd) catch { _ => {
+        std.sys.Fs.close(fd)?
+        return
+    } }
+    let ok = try {
+        std.sys.Stdio.write_out("\x1b[?1049h\x1b[?25l")?
+        let rows = Vec.new<Row>()
+        let ui = Browser {}
+        let unit = request.value("--size-unit")
+        let running = true
+        walk(base, request) { path =>
+            let reason = risk_reason(path, home)
+            if !reason.is_empty() && !request.has("--include-sensitive") { return true }
+            let row = measure(request, path, reason, home)
+            if older(row.modified, now, days) {
+                rows.push(row)
+                running = frame(rows, unit, fd, mut ui, true)?
+            }
+            running
+        }?
+        if running {
+            let hits = visible(rows, ui.query)
+            let focus = if ui.cursor < hits.len() { rows[hits[ui.cursor]].path.clone() } else { "" }
+            sorted_rows(mut rows, request.value("--sort"))
+            let ordered = visible(rows, ui.query)
+            for i in 0..ordered.len() {
+                if rows[ordered[i]].path == focus { ui.cursor = i }
+            }
+            while frame(rows, unit, fd, mut ui, false)? {}
+        }
+        true
+    } catch { _ => false }
+    std.sys.Tty.restore(fd, mode) ?? ()
+    std.sys.Fs.close(fd)?
+    std.sys.Stdio.write_out("\x1b[?25h\x1b[?1049l")?
+    if !ok { std.sys.Stdio.write_out("Terminal session interrupted.\n")? }
+}
+
+fn keys_in(chunk: str) -> Vec<str> {
+    let keys = Vec.new<str>()
+    let pending = ""
+    for scalar in chunk.chars() {
+        let c = std.text.from_scalar(scalar)
+        if c == "\x1b" || pending == "\x1b" && c == "[" || pending == "\x1b[" && (c == "5" || c == "6") {
+            pending.push(c)
+        } else {
+            pending.push(c)
+            keys.push(pending)
+            pending = ""
+        }
+    }
+    if !pending.is_empty() { keys.push(pending) }
+    keys
+}
+
+fn clip(text: str, width: u64) -> str {
+    if width < 4 || text.len() <= width { return text.clone() }
+    let at = text.floor_char_boundary(text.len()-width+3)
+    let tail = text[at..text.len()].clone()
+    "...$tail"
+}

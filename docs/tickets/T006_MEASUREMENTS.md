@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | T006 |
 | Type | Vertical slice |
-| Status | IN_REVIEW |
+| Status | DONE |
 | Priority | P0 |
 | Owner | Codex |
 | Reviewer | Unassigned |
@@ -43,5 +43,5 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - Commit and changed paths pending
 - blood check, test, native build and tests/metrics/check.py. Linux tests use disposable trees.
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
+- Independent Linux PASS including unknown timestamps. PR #8 merged a423a13.
 - Risks and integrated revision pending
