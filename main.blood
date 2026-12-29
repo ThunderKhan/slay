@@ -4,9 +4,24 @@ pub fn version() -> str {
     "v0.1.0\n"
 }
 
-pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let request = parse(std.os.args())
     if request.message.is_empty() {
+        let home = std.os.env("HOME") ?? (std.os.env("USERPROFILE") ?? "")
+        let path = config_path(request.value("--config"), ".", home)?
+        if !path.is_empty() {
+            let raw = std.sys.Fs.read_text(path) catch { _ => {
+                std.sys.Stdio.write_out("Cannot read configuration file: $path\n")?
+                std.sys.Process.exit(1)
+                return
+            } }
+            let error = configure(mut request, raw)
+            if !error.is_empty() {
+                std.sys.Stdio.write_out("$path: $error\n")?
+                std.sys.Process.exit(1)
+                return
+            }
+        }
         std.sys.Stdio.write_out("Scanning unavailable in this build.\n")?
         std.sys.Process.exit(2)
     } else {
