@@ -50,12 +50,18 @@ jobs:
             binary=$(find "$compiler" -name blood -type f -print -quit)
           fi
           test -n "$binary"
-          toolchain=$(dirname "$binary")
+          executable_dir=$(dirname "$binary")
+          notice=$(find "$compiler" -type f -name THIRD-PARTY-NOTICES.md -print -quit)
+          test -n "$notice"
+          notices_dir=$(dirname "$notice")
+          test -f "$notices_dir/LICENSE"
+          test -f "$notices_dir/UNICODE-LICENSE.txt"
           if [[ "$RUNNER_OS" == Windows ]]; then
-            toolchain=$(cygpath -m "$toolchain")
+            executable_dir=$(cygpath -m "$executable_dir")
+            notices_dir=$(cygpath -m "$notices_dir")
           fi
-          echo "$toolchain" >> "$GITHUB_PATH"
-          echo "SLAY_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+          echo "$executable_dir" >> "$GITHUB_PATH"
+          echo "SLAY_TOOLCHAIN=$notices_dir" >> "$GITHUB_ENV"
       - name: Build native release binary and rehearse clean install
         shell: bash
         run: |

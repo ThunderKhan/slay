@@ -14,7 +14,7 @@ Build with the pinned Blood toolchain and use an empty output directory:
     blood build --frozen --release -o slay
     python tools/distribution.py pack ./slay artifacts --toolchain <extracted-blood-0.0.26>
 
-On Windows, build and package `slay.exe` instead. The frozen build uses the committed dependency lock. This writes a platform-tagged ZIP
+On Windows, build and package `slay.exe` instead. Pass the directory in the verified compiler extraction containing `LICENSE`, `THIRD-PARTY-NOTICES.md`, and `UNICODE-LICENSE.txt`, not necessarily its executable directory. The frozen build uses the committed dependency lock. This writes a platform-tagged ZIP
 and SHA-256 checksum. Obtain the expected digest from the trusted builder; a checksum
 downloaded beside an untrusted archive does not authenticate its source.
 
