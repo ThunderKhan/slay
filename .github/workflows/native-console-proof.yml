@@ -1,0 +1,32 @@
+name: Isolated Windows console proof
+on:
+  push:
+    branches: [research/native-win-console]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  console:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the pinned Blood CLI
+        shell: bash
+        run: |
+          archive=blood-0.0.26-windows-x86_64.zip
+          curl -fsSL --retry 3 "https://github.com/anomalyco/blood/releases/download/v0.0.26/$archive" -o "$archive"
+          python -c 'import hashlib,sys;assert hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()==sys.argv[2]' "$archive" 99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb
+          compiler="$(mktemp -d)"
+          python -m zipfile -e "$archive" "$compiler"
+          binary=$(find "$compiler" -iname blood.exe -print -quit)
+          test -n "$binary"
+          export PATH="$(dirname "$binary"):/c/Program Files/LLVM/bin:$PATH"
+          blood pkg fetch
+          git diff --exit-code -- package.lock
+          blood build --frozen -o slay.exe
+      - name: Verify private native console sessions
+        shell: pwsh
+        run: python tests/terminal/windows_console.py ./slay.exe

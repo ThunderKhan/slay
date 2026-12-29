@@ -1,0 +1,293 @@
+"""Native console smoke/regression test. Never deletes real data.
+
+Run on Windows: python tests/terminal/windows_console.py ./slay.exe
+Each child gets a private CREATE_NEW_CONSOLE; console mode and screen are
+observed via Win32, not redirected stdin/stdout, Wine, or fabricated frames.
+"""
+import ctypes as c
+from ctypes import wintypes as w
+import json
+import msvcrt
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import traceback
+
+K = c.WinDLL("kernel32", use_last_error=True)
+HANDLE, DWORD, BOOL = w.HANDLE, w.DWORD, w.BOOL
+
+
+class Coord(c.Structure):
+    _fields_ = [("x", c.c_short), ("y", c.c_short)]
+
+
+class Rect(c.Structure):
+    _fields_ = [(name, c.c_short) for name in ("left", "top", "right", "bottom")]
+
+
+class BufferInfo(c.Structure):
+    _fields_ = [("size", Coord), ("cursor", Coord), ("attrs", w.WORD),
+                ("window", Rect), ("maximum", Coord)]
+
+
+class CursorInfo(c.Structure):
+    _fields_ = [("size", DWORD), ("visible", BOOL)]
+
+
+class Key(c.Structure):
+    _fields_ = [("down", BOOL), ("repeat", w.WORD), ("vk", w.WORD),
+                ("scan", w.WORD), ("char", c.c_wchar), ("ctrl", DWORD)]
+
+
+class Event(c.Union):
+    _fields_ = [("key", Key), ("padding", c.c_uint32 * 4)]
+
+
+class Record(c.Structure):
+    _fields_ = [("kind", w.WORD), ("event", Event)]
+
+
+def api(name, args, result=BOOL):
+    fn = getattr(K, name)
+    fn.argtypes = args
+    fn.restype = result
+    return fn
+
+
+GetMode = api("GetConsoleMode", [HANDLE, c.POINTER(DWORD)])
+SetMode = api("SetConsoleMode", [HANDLE, DWORD])
+GetInfo = api("GetConsoleScreenBufferInfo", [HANDLE, c.POINTER(BufferInfo)])
+GetCursor = api("GetConsoleCursorInfo", [HANDLE, c.POINTER(CursorInfo)])
+SetCursorPos = api("SetConsoleCursorPosition", [HANDLE, Coord])
+ReadChars = api("ReadConsoleOutputCharacterW", [HANDLE, w.LPWSTR, DWORD,
+                                               Coord, c.POINTER(DWORD)])
+WriteChars = api("WriteConsoleW", [HANDLE, w.LPCWSTR, DWORD, c.POINTER(DWORD), c.c_void_p])
+WriteInput = api("WriteConsoleInputW", [HANDLE, c.POINTER(Record), DWORD, c.POINTER(DWORD)])
+FlushInput = api("FlushConsoleInputBuffer", [HANDLE])
+
+
+def checked(ok):
+    if not ok:
+        raise c.WinError(c.get_last_error())
+
+
+def handle(file):
+    return msvcrt.get_osfhandle(file.fileno())
+
+
+def mode(h):
+    out = DWORD()
+    checked(GetMode(h, c.byref(out)))
+    return out.value
+
+
+def info(h):
+    out = BufferInfo()
+    checked(GetInfo(h, c.byref(out)))
+    return out
+
+
+def cursor(h):
+    out = CursorInfo()
+    checked(GetCursor(h, c.byref(out)))
+    return (out.size, bool(out.visible))
+
+
+def screen():
+    # CONOUT$ follows the current active buffer, including alternate-screen
+    # switches. Do not read the original standard handle after a VT switch.
+    # Both GENERIC_READ and GENERIC_WRITE are required for native mode and screen APIs.
+    with open("CONOUT$", "r+b", buffering=0) as fd:
+        h = handle(fd)
+        win = info(h).window
+        width = win.right - win.left + 1
+        lines = []
+        for y in range(win.top, win.bottom + 1):
+            buf = c.create_unicode_buffer(width + 1)
+            got = DWORD()
+            checked(ReadChars(h, buf, width, Coord(win.left, y), c.byref(got)))
+            lines.append(buf[:got.value].rstrip())
+        return "\n".join(lines)
+
+
+def send(h, text="", vk=0, ctrl=0):
+    chars = text or "\0"
+    records = []
+    for ch in chars:
+        code = vk or (ord(ch.upper()) if ch.isascii() and ch.isalpha() else 0)
+        if ch == "\r":
+            code = 0x0D
+        elif ch == "\x1b":
+            code = 0x1B
+        elif ch == " ":
+            code = 0x20
+        for down in (True, False):
+            records.append(Record(1, Event(key=Key(down, 1, code, 0, ch, ctrl))))
+    events = (Record * len(records))(*records)
+    wrote = DWORD()
+    checked(WriteInput(h, events, len(events), c.byref(wrote)))
+    assert wrote.value == len(events), wrote.value
+
+
+def run_instance(binary, root, out_vt, interrupt, log):
+    # Fresh private console, explicitly cooked input, and documented legacy
+    # (or already-VT-enabled) output flags. The application must own its modes.
+    with open("CONIN$", "r+b", buffering=0) as inp, open("CONOUT$", "r+b", buffering=0) as out:
+        ih, oh = handle(inp), handle(out)
+        checked(SetMode(ih, 0x0007))
+        checked(SetMode(oh, 0x0003 | (0x0004 if out_vt else 0)))
+        checked(FlushInput(ih))
+        sentinel = "SLAY NATIVE CONSOLE RESTORE SENTINEL"
+        n = DWORD()
+        checked(WriteChars(oh, sentinel + "\r\n", len(sentinel) + 2, c.byref(n), None))
+        before = (mode(ih), mode(oh), cursor(oh))
+        env = dict(os.environ, HOME=str(root), USERPROFILE=str(root))
+        proc = subprocess.Popen([str(binary), "--dry-run", "--no-stats", "-s", "path"],
+                                cwd=root, env=env, stdin=inp, stdout=out, stderr=out)
+
+        def expect(what, condition, timeout=7):
+            deadline = time.monotonic() + timeout
+            last = ""
+            while time.monotonic() < deadline:
+                last = screen()
+                if condition(last):
+                    time.sleep(.06)
+                    current = screen()
+                    if condition(current):
+                        log.append({"step": what, "screen": current})
+                        return current
+                if proc.poll() is not None:
+                    break
+                time.sleep(.045)
+            raise AssertionError(f"{what}: child={proc.poll()}, screen={last!r}")
+
+        def key(text, label, token, vk=0, ctrl=0):
+            send(ih, text, vk, ctrl)
+            return expect(label, lambda s: token in s)
+
+        try:
+            if interrupt:
+                expect("interrupt session enters", lambda s: "3 matches" in s)
+                assert (mode(ih) & 7) == 0
+                send(ih, "\x03", vk=ord("C"), ctrl=8)
+            else:
+                seen = expect("enter real TUI", lambda s: "3 matches" in s)
+                live = (mode(ih), mode(oh), cursor(oh))
+                log.append({"step": "console modes in TUI", "before": before, "during": live})
+                assert (live[0] & 7) == 0, ("input did not go raw", live)
+                assert (live[0] & 0x0200) != 0, ("VT input disabled", live)
+                if not out_vt:
+                    assert (live[1] & 4) != 0, ("fresh console did not enable VT output", live, seen)
+                # Active buffer must not display original console contents.
+                assert sentinel not in seen and "[2J" not in seen, seen
+                send(ih, "", vk=0x24)
+                expect("Home", lambda s: any("alpha" in x and x.startswith("> ") for x in s.splitlines()))
+                send(ih, "", vk=0x28)
+                expect("Down", lambda s: any("beta" in x and x.startswith("> ") for x in s.splitlines()))
+                key("l", "details", "Modified")
+                send(ih, "h")
+                expect("close details", lambda s: "3 matches" in s and "Modified" not in s)
+                key("h", "options", "Sensitive results")
+                key("h", "help", "Welcome")
+                key("", "help next section", "Quick Reference", vk=0x28)
+                key("l", "back options", "Sensitive results")
+                key("j", "sort row", "> Sort by")
+                key("\r", "sort change", 'Sort by: "size"')
+                key("j", "dry-run row", "> Dry-run")
+                # All test confirmations are in dry-run mode. Do not toggle
+                # off and then confirm anything.
+                key("j", "exclude row", "> Exclude")
+                key("\r", "exclude edit", "Editing:")
+                key("*\r", "invalid exclusion", "Invalid exclusion pattern")
+                key("\x1b", "cancel bad edit", "Sensitive results")
+                key("l", "return results", "3 matches")
+                key("e", "error log", "Invalid exclusion pattern")
+                key("e", "close error log", "3 matches")
+                send(ih, "/(BETA)\r")
+                expect("case-insensitive regex", lambda s: "1 matches" in s and "beta" in s)
+                time.sleep(.1)
+                key("t", "multi", "Selected: 0")
+                key(" ", "select one", "Selected: 1")
+                key("\r", "review selected", "Dry run: 1 requested")
+                key("n", "cancel", "Cancelled")
+                key(" ", "select preview", "Selected: 1")
+                key("\r", "review preview", "Dry run: 1 requested")
+                # Linux-only guard at exact source: preview is refused on
+                # Windows as well. The gate must not mislabel that as success.
+                key("y", "explicit platform refusal", "1 failed")
+                assert (root / "beta/node_modules/marker").read_text() == "untouched"
+                send(ih, "q")
+            assert proc.wait(timeout=7) == 0
+            after = (mode(ih), mode(oh), cursor(oh))
+            log.append({"step": "restore", "before": before, "after": after, "screen": screen()})
+            assert after == before, ("console mode or cursor was not restored", before, after)
+            assert sentinel in screen(), "alternate buffer not restored"
+        finally:
+            if proc.poll() is None:
+                # Always ask the disposable test process to quit. Hard kill
+                # is a timeout fallback on the private console only.
+                try:
+                    send(ih, "\x03", vk=ord("C"), ctrl=8)
+                    proc.wait(timeout=2)
+                except Exception:
+                    proc.kill()
+                    proc.wait(timeout=4)
+            checked(SetMode(ih, before[0]))
+            checked(SetMode(oh, before[1]))
+            for name in ("alpha", "beta", "zeta"):
+                assert (root / name / "node_modules" / "marker").read_text() == "untouched"
+
+
+def worker(binary, root, report, out_vt, interrupt):
+    log = []
+    result = {"ok": False, "vt_pre_enabled": out_vt, "interrupt": interrupt, "steps": log}
+    try:
+        run_instance(binary, root, out_vt, interrupt, log)
+        result["ok"] = True
+    except BaseException:
+        result["error"] = traceback.format_exc()
+    report.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+
+
+def main():
+    binary = Path(sys.argv[1]).resolve()
+    if len(sys.argv) > 2 and sys.argv[2] == "--worker":
+        worker(binary, Path(sys.argv[3]), Path(sys.argv[4]), sys.argv[5] == "1", sys.argv[6] == "1")
+        return
+    assert binary.is_file()
+    outcomes = []
+    with tempfile.TemporaryDirectory(dir=os.getenv("RUNNER_TEMP") or str(Path.cwd())) as name:
+        root = Path(name).resolve()
+        for i, (vt, interrupt) in enumerate(((False, False), (True, False), (False, True))):
+            workspace = root / f"fixture{i}"
+            for folder in ("alpha", "beta", "zeta"):
+                item = workspace / folder / "node_modules"
+                item.mkdir(parents=True)
+                (item / "marker").write_text("untouched")
+            report = root / f"result{i}.json"
+            cmd = [sys.executable, str(Path(__file__).resolve()), str(binary), "--worker",
+                   str(workspace), str(report), str(int(vt)), str(int(interrupt))]
+            child = subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_CONSOLE)
+            try:
+                rc = child.wait(timeout=100)
+                if rc != 0 or not report.is_file():
+                    outcomes.append({"ok": False, "error": "private console helper failed",
+                                     "code": rc, "vt_pre_enabled": vt, "interrupt": interrupt})
+                else:
+                    outcomes.append(json.loads(report.read_text(encoding="utf-8")))
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait(timeout=5)
+            for folder in ("alpha", "beta", "zeta"):
+                assert (workspace / folder / "node_modules/marker").read_text() == "untouched"
+    print(json.dumps({"native_console_outcomes": outcomes}, ensure_ascii=True))
+    if not all(o["ok"] for o in outcomes):
+        raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()
