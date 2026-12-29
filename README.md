@@ -15,7 +15,7 @@ blood build -o ./slay
 ./slay -d ~/Projects -t node_modules -D -y --dry-run
 ```
 
-The last command simulates an unattended batch. **Removing --dry-run makes it permanent.** A matching directory can contain valuable work. Review the full path, root and target names first. Size estimates count file lengths and may differ from reclaimed disk space.
+The last command simulates an unattended batch. **Removing --dry-run makes it permanent.** A matching directory can contain valuable work. Review the full path, root and target names first. Size estimates count allocated file blocks when available (otherwise file length), plus 4 KiB per nested directory. Symlinks are skipped; hard links count once per name, so deleting a folder may free less space than shown.
 
 ## Browse
 

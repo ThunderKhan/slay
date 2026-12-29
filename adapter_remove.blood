@@ -1,0 +1,99 @@
+namespace slay
+
+// The Node API authorizes one explicit absolute path. A scan is not required;
+// a dry run is handled entirely by the adapter and never calls this function.
+fn adapter_remove(path: str) -> bool needs { LinuxRename, std.os.Libc, std.sys.Random, std.sys.Stdio } {
+    if !std.os.linux() || !path.starts_with("/") { return false }
+    let parts = path[1..path.len()].clone().split("/")
+    if parts.len() < 2 || parts.len() > 256 { return false }
+    for part in parts { if !component(part) { return false } }
+    let root = std.os.DirFd.open_dir_nofollow("/") catch { _ => { return false } }
+    let ancestors = Vec.new<u64>()
+    let ok = adapter_remove_at(root, parts, 0, path, mut ancestors)
+    root.close_quiet()
+    ok
+}
+
+// Walk from the root descriptor; a link in an ancestor is never traversed.
+// Only ENOENT is a successful no-op. A denied or unreadable path is not absent.
+fn adapter_remove_at(parent: std.os.DirFd, parts: Vec<str>, at: u64, path: str, mut ancestors: Vec<u64>) -> bool needs { LinuxRename, std.os.Libc, std.sys.Random, std.sys.Stdio } {
+    let name = parts[at]
+    if at+1 < parts.len() {
+        let child = parent.open_dir_at_nofollow(name) catch {
+            std.os.Errno { code } => { return code == std.os.ENOENT }
+        }
+        let ok = try {
+            let held = std.sys.stat_meta(child.fstatat(".", 256)?)
+            ancestors.push(held.dev)
+            ancestors.push(held.inode)
+            adapter_remove_at(child, parts, at+1, path, mut ancestors)
+        } catch { _ => false }
+        child.close_quiet()
+        return ok
+    }
+    // O_PATH | O_CLOEXEC | O_NOFOLLOW pins the final inode, including a
+    // dangling link itself, without opening its referent or a FIFO/device.
+    let flags = 0x00200000 | 0x00080000 | std.os.o_nofollow()
+    let leaf = parent.open_at_bytes(std.bytes.of_str(name), flags, 0) catch {
+        std.os.Errno { code } => { return code == std.os.ENOENT }
+    }
+    let ok = try {
+        let st = std.sys.stat_meta(leaf.fstat()?)
+        if st.kind is .Dir {
+            ancestors.push(st.dev)
+            ancestors.push(st.inode)
+            let id = Identity { parents: ancestors.clone(), dev: st.dev, ino: st.inode, changed: st.changed.ns }
+            remove_checked(std.path.parent(path) ?? "", path, .Some(id), false)
+        } else {
+            if !(st.kind is .File || st.kind is .Symlink) { false }
+            else {
+                let anchor = std.os.DirFd.open_dir_nofollow("/")?
+                let removed = recheck_adapter_leaf(anchor, parts, 0, path, ancestors, st) ?? false
+                anchor.close_quiet()
+                removed
+            }
+        }
+    } catch { _ => false }
+    std.os.close_quiet(leaf)
+    ok
+}
+
+// Independently re-open each ancestor and compare it with the captured chain.
+// This checks attachment at revalidation time; descriptors then pin identity.
+fn recheck_adapter_leaf(dir: std.os.DirFd, parts: Vec<str>, at: u64, path: str, ancestors: Vec<u64>, st: std.sys.Stat) -> bool needs { LinuxRename, std.os.Libc, std.sys.Random, std.sys.Stdio } fails { std.os.Errno } {
+    if at+1 == parts.len() { return stage_adapter_leaf(dir, parts[at], path, st)? }
+    let child = dir.open_dir_at_nofollow(parts[at])?
+    let ok = try {
+        let held = std.sys.stat_meta(child.fstatat(".", 256)?)
+        held.dev == ancestors[2*at] && held.inode == ancestors[2*at+1] && recheck_adapter_leaf(child, parts, at+1, path, ancestors, st)?
+    } catch { _ => false }
+    child.close_quiet()
+    ok
+}
+
+// Reuse the same guarded quarantine as T009: no unlink at the user-visible
+// name. The pinned leaf remains open until the staged identity is checked.
+fn stage_adapter_leaf(parent: std.os.DirFd, name: str, path: str, st: std.sys.Stat) -> bool needs { LinuxRename, std.os.Libc, std.sys.Random, std.sys.Stdio } fails { std.os.Errno } {
+    let mount = mount_id(parent)?
+    let before = std.sys.stat_meta(parent.fstatat(name, 256)?)
+    if mount == 0 || before.dev != st.dev || before.inode != st.inode { return false }
+    let token = std.enc.hex_str(std.sys.Random.bytes(16)?)
+    let temp = ".slay-$token"
+    parent.mkdir_at_bytes(std.bytes.of_str(temp), 448)?
+    let original = std.sys.stat_meta(parent.fstatat(temp, 256)?)
+    let stage = parent.open_dir_at_nofollow(temp)?
+    let id = Identity { dev: original.dev, ino: original.inode, changed: original.changed.ns }
+    let verified = original.dev == st.dev && (mount_id(stage) ?? 0) == mount && (same_dir(stage, id, true) ?? false)
+    let removed = verified && (detach(parent, stage, name, st, 0) ?? false)
+    stage.close_quiet()
+    if !removed {
+        let base = std.path.parent(path) ?? ""
+        let recovery = std.json.encode("$base/$temp")
+        std.sys.Stdio.write_err_bytes(std.bytes.of_str("Removal interrupted. Inspect $recovery for pending before retrying.\n")) ?? ()
+        return false
+    }
+    let after = std.sys.stat_meta(parent.fstatat(temp, 256)?)
+    if after.dev != original.dev || after.inode != original.inode { return false }
+    parent.unlink_at(temp, 512)?
+    true
+}

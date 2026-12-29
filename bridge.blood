@@ -3,8 +3,7 @@ namespace slay
 // Internal adapter requests use an exact absolute path, never a shell command.
 fn bridge(operation: str, path: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Random, std.os.Libc, LinuxRename } fails { std.sys.IoError } {
     if operation == "remove" {
-        let parent = std.path.parent(path) ?? ""
-        let ok = remove_checked(parent, path, identity(path), false)
+        let ok = adapter_remove(path)
         std.sys.Stdio.write_out(std.json.encode(ok))?
     } else if operation == "size" {
         let row = measure_tree(path, false)?

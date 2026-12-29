@@ -41,7 +41,6 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 ## Handoff / independent review
 
-- Commit and changed paths pending
-- Linux check, 18 tests, CLI suites and 6 comparisons against pinned npkill passed. Platform CI checks read-only behavior.
-- Linux PTY review PASS after confirmation fix. Full product verdict pending.
-- Native macOS and Windows removal unavailable. Complete parity and release remain blocked.
+- [Case-by-case evidence, CI revisions, and known gaps](../evidence/T013.md).
+- Draft PR [#17](https://github.com/ThunderKhan/slay/pull/17) integrates Linux CLI, terminal, public adapter and pinned-reference checks with macOS/Windows discovery and refusal checks.
+- Keep this ticket open: native guarded removal is unavailable outside Linux. Cross-platform interactive and consumer parity remain unproved.
