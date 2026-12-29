@@ -32,6 +32,57 @@ fn write_marker(path: str, value: str) needs { std.sys.Fs } fails { std.sys.IoEr
     std.sys.Fs.write(path,std.bytes.of_str(value))?
 }
 
+fn inspect_leaf(fd: std.os.DirFd, name: str, mount: str) -> bool needs { std.os.Libc, Darwin, std.sys.Stdio } fails { std.os.Errno, std.sys.IoError } {
+    let expected=name_stamp(fd,name)?
+    let leaf=pin_leaf(fd,name) catch {std.os.Errno {code}=>{
+        std.sys.Stdio.write_out("leaf pin refused $name errno=$code\n")?
+        return false
+    }}
+    let ok=try {
+        let actual=stamp(leaf.fstat()?)
+        let physical=mount_of(leaf.borrow().raw_fd())?
+        std.sys.Stdio.write_out("leaf $name identity=${actual==expected} expected_nonempty=${!expected.is_empty()} mount=${physical==mount}\n")?
+        actual==expected && !expected.is_empty() && physical==mount
+    } catch {std.os.Errno {code}=>{
+        std.sys.Stdio.write_out("leaf metadata refused $name errno=$code\n") ?? ()
+        false
+    }, _=>false}
+    std.os.close_quiet(leaf)
+    ok
+}
+
+fn inspect_initial(base: std.os.DirFd, mount: str) -> bool needs { std.os.Libc, Darwin, std.sys.Stdio } fails { std.os.Errno, std.sys.IoError } {
+    let cache=base.open_dir_at_nofollow("cache")?
+    let ok=try {
+        let expected=name_stamp(base,"cache")?
+        let cache_id=dir_stamp(cache)?
+        let cache_mount=mount_of(cache.raw_fd())?
+        let entries=cache.list_dir()?
+        std.sys.Stdio.write_out("cache identity=${cache_id==expected} expected_nonempty=${!expected.is_empty()} mount=${cache_mount==mount} entries=${entries.len()}\n")?
+        let nested=cache.open_dir_at_nofollow("nested")?
+        let nested_ok=try {
+            let expected_nested=name_stamp(cache,"nested")?
+            let actual_nested=dir_stamp(nested)?
+            let nested_mount=mount_of(nested.raw_fd())?
+            let nested_entries=nested.list_dir()?
+            std.sys.Stdio.write_out("nested identity=${expected_nested==actual_nested} mount=${nested_mount==mount} entries=${nested_entries.len()}\n")?
+            let file_ok=inspect_leaf(nested,"data",mount)?
+            let link_ok=inspect_leaf(nested,"link",mount)?
+            file_ok && link_ok
+        } catch {std.os.Errno {code}=>{
+            std.sys.Stdio.write_out("nested probe errno=$code\n") ?? ()
+            false
+        },_=>false}
+        nested.close_quiet()
+        nested_ok
+    } catch {std.os.Errno {code}=>{
+        std.sys.Stdio.write_out("cache probe errno=$code\n") ?? ()
+        false
+    },_=>false}
+    cache.close_quiet()
+    ok
+}
+
 fn run_fixture(base: std.os.DirFd, path: str) needs { Darwin, std.os.Libc, std.sys.Fs, std.sys.Stdio } fails { std.os.Errno, std.sys.IoError } {
     let mount = mount_of(base.raw_fd())?
     assert !mount.is_empty()
@@ -55,6 +106,7 @@ fn run_fixture(base: std.os.DirFd, path: str) needs { Darwin, std.os.Libc, std.s
         assert !(try {let d=base.open_dir_at_nofollow("alias")?;d.close_quiet();true} catch {_=>false})
         assert !(guarded(base,"alias",stage,name_stamp(base,"alias")?,false) ?? false)
         let expected = name_stamp(base,"cache")?
+        assert inspect_initial(base,mount)?
         assert guarded(base,"cache",stage,expected,true)?
         assert std.sys.Fs.exists("$path/cache/nested/data")?
         assert guarded(base,"cache",stage,expected,false)?
