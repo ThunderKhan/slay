@@ -1,0 +1,14 @@
+{
+  "name": "slay-npkill-adapter",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc --strict --module nodenext --target es2022 --declaration --outDir dist index.ts consumer.ts",
+    "test": "npm run build && node dist/consumer.js"
+  },
+  "dependencies": {"rxjs": "7.8.2"},
+  "devDependencies": {"typescript": "5.9.3", "@types/node": "22.20.8"}
+}

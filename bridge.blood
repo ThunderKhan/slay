@@ -1,0 +1,19 @@
+namespace slay
+
+// Internal adapter requests use an exact absolute path, never a shell command.
+fn bridge(operation: str, path: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Random, std.os.Libc, LinuxRename } fails { std.sys.IoError } {
+    if operation == "remove" {
+        let parent = std.path.parent(path) ?? ""
+        let ok = remove_checked(parent, path, identity(path), false)
+        std.sys.Stdio.write_out(std.json.encode(ok))?
+    } else if operation == "size" {
+        let row = measure_tree(path, false)?
+        std.sys.Stdio.write_out(std.json.encode(row.bytes.unwrap_or(0)))?
+    } else if operation == "newest" {
+        let row = measure_tree(path, true)?
+        if row.modified is .Some(ms) {
+            let file = std.json.encode(row.newest_path)
+            std.sys.Stdio.write_out("{\"path\":$file,\"modificationTime\":$ms}")?
+        } else { std.sys.Stdio.write_out("null")? }
+    }
+}

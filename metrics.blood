@@ -1,6 +1,7 @@
 namespace slay
 
 struct Row {
+    newest_path: str = ""
     identity_at_scan: Option<Identity> = .None
     path: str
     reason: str
@@ -10,6 +11,7 @@ struct Row {
 
 fn measure_tree(dir: str, age: bool) -> Row needs { std.sys.Fs } fails { std.sys.IoError } {
     let pending: Vec<str> = [dir.clone()]
+    let newest_path = ""
     let newest: Option<i64> = .None
     let total: u64 = 0
     while !pending.is_empty() {
@@ -25,14 +27,15 @@ fn measure_tree(dir: str, age: bool) -> Row needs { std.sys.Fs } fails { std.sys
                 let info = std.sys.Fs.lstat(p)?
                 if age {
                     let ms = info.modified.ns / 1000000
-                    if ms > 1 && (newest.is_none() || ms > newest.unwrap_or(0)) { newest = .Some(ms) }
+                    if ms > 1 && (newest.is_none() || ms > newest.unwrap_or(0)) { newest = .Some(ms)
+                        newest_path = p.clone() }
                 } else {
                     total += info.len
                 }
             }
         }
     }
-    Row { path: dir.clone(), reason: "", bytes: .Some(total), modified: newest }
+    Row { path: dir.clone(), reason: "", bytes: .Some(total), modified: newest, newest_path }
 }
 
 fn older(modified: Option<i64>, now: i64, days: u64) -> bool {

@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | T011 |
 | Type | Vertical slice |
-| Status | IN_REVIEW |
+| Status | DONE |
 | Priority | P0 |
 | Owner | Codex |
 | Reviewer | Unassigned |
@@ -31,9 +31,9 @@ Compare the pinned source with observed behavior for json. Document any ambiguit
 
 ## Acceptance criteria
 
-- [ ] Parse final results and meta.resultsCount/runDuration. Parse every stream line as version plus result before scan completion.
-- [ ] Verify empty sets, failed deletions, disabled stats, stderr errors, flush and absence of ANSI output.
-- [ ] Repeated runs on fresh fixtures agree after allowed normalization.
+- [x] Parse final results and meta.resultsCount/runDuration. Parse every stream line as version plus result before scan completion.
+- [x] Verify empty sets, failed deletions, disabled stats, stderr errors, flush and absence of ANSI output.
+- [x] Repeated runs on fresh fixtures agree after allowed normalization.
 
 ## Verification plan
 
@@ -43,5 +43,5 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - Commit and changed paths pending
 - blood check, blood test, native build and all Python CLI suites passed.
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
+- Independent PASS after malformed option order tests. PR #15 merged 9c2759a.
 - Risks and integrated revision pending

@@ -4,9 +4,9 @@
 | --- | --- |
 | ID | T012 |
 | Type | Vertical slice |
-| Status | DRAFT |
+| Status | IN_REVIEW |
 | Priority | P0 |
-| Owner | Unassigned |
+| Owner | Codex |
 | Reviewer | Unassigned |
 | Branch / worktree | ticket/t012-adapter |
 | Parallel wave | 1 |
@@ -42,6 +42,6 @@ Record inputs and expected outcomes first. Run the above cases independently and
 ## Handoff / independent review
 
 - Commit and changed paths pending
-- Commands and observed results pending
+- Strict TypeScript consumer compiled and passed on Linux via SLAY_BIN and npm test.
 - Reviewer and PASS / FAIL / INCONCLUSIVE pending
 - Risks and integrated revision pending
