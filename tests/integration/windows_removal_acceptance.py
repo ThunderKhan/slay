@@ -244,11 +244,18 @@ class Suite:
             self.preserved(outside, out)
             assert_no_stage(target.parent)
 
-        # Machine-format destructive requests without -y cannot delete.
-        result = self.run(case, self.cmd(root, "--json", "-D"))
-        rows = json.loads(result.stdout)["results"]
-        assert result.returncode != 0 and not rows[0]["deletion"]["success"], result
-        self.preserved(marker, inside)
+        # Machine-mode destructive requests without -y are invalid at the
+        # parser, even if stdin contains consent. No result stream is emitted.
+        for mode in ("--json", "--json-stream"):
+            result = self.run(case, self.cmd(root, mode, "-D"), b"yes\n")
+            assert result.returncode == 1 and not result.stdout.strip(), result
+            error = json.loads(result.stderr)
+            assert set(error) == {"version", "error", "message", "timestamp"}, error
+            assert error["version"] == 1 and error["error"] is True and "Add -y" in error["message"], result
+            assert isinstance(error["timestamp"], int) and error["timestamp"] > 0, error
+            self.preserved(marker, inside)
+            self.preserved(outside, out)
+            assert_no_stage(target.parent)
         rc, stdout, _, _ = self.confirm(case, root, answer=b"n\n")
         assert rc == 0 and b"Cancelled" in stdout
         self.preserved(marker, inside)
