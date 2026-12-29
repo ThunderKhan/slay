@@ -1,0 +1,910 @@
+{
+  "cases": {
+    "T001.flag.00": [
+      "-p",
+      "--profiles"
+    ],
+    "T001.flag.01": [
+      "--config"
+    ],
+    "T001.flag.02": [
+      "-d",
+      "--directory"
+    ],
+    "T001.flag.03": [
+      "-D",
+      "--delete-all"
+    ],
+    "T001.flag.04": [
+      "-y"
+    ],
+    "T001.flag.05": [
+      "-e",
+      "--hide-errors"
+    ],
+    "T001.flag.06": [
+      "-E",
+      "--exclude"
+    ],
+    "T001.flag.07": [
+      "-f",
+      "--full"
+    ],
+    "T001.flag.08": [
+      "--size-unit"
+    ],
+    "T001.flag.09": [
+      "-h",
+      "--help",
+      "?"
+    ],
+    "T001.flag.10": [
+      "-s",
+      "--sort"
+    ],
+    "T001.flag.11": [
+      "-t",
+      "--targets"
+    ],
+    "T001.flag.12": [
+      "--include-sensitive"
+    ],
+    "T001.flag.13": [
+      "--no-ignore-default"
+    ],
+    "T001.flag.14": [
+      "--dry-run"
+    ],
+    "T001.flag.15": [
+      "--json-stream"
+    ],
+    "T001.flag.16": [
+      "--json"
+    ],
+    "T001.flag.17": [
+      "--no-size"
+    ],
+    "T001.flag.18": [
+      "--no-age"
+    ],
+    "T001.flag.19": [
+      "--no-stats"
+    ],
+    "T001.flag.20": [
+      "--older-than"
+    ],
+    "T001.flag.21": [
+      "-v",
+      "--version"
+    ],
+    "T003.android.00": {
+      "nextTo": [
+        "build.gradle"
+      ],
+      "target": "build"
+    },
+    "T003.android.01": {
+      "nextTo": [
+        "build.gradle.kts"
+      ],
+      "target": "build"
+    },
+    "T003.android.02": {
+      "nextTo": [
+        "build.gradle"
+      ],
+      "target": ".cxx"
+    },
+    "T003.android.03": {
+      "nextTo": [
+        "build.gradle.kts"
+      ],
+      "target": ".cxx"
+    },
+    "T003.clojure.00": {
+      "nextTo": [
+        "deps.edn"
+      ],
+      "target": ".cpcache"
+    },
+    "T003.cpp.00": {
+      "nextTo": [
+        "CMakeCache.txt"
+      ],
+      "target": "CMakeFiles"
+    },
+    "T003.cpp.01": {
+      "nextTo": [
+        "cmake_install.cmake"
+      ],
+      "target": "CMakeFiles"
+    },
+    "T003.cpp.02": {
+      "contains": [
+        "CMakeCache.txt"
+      ],
+      "target": "cmake-build-debug"
+    },
+    "T003.cpp.03": {
+      "contains": [
+        "CMakeCache.txt"
+      ],
+      "target": "cmake-build-release"
+    },
+    "T003.dart.00": {
+      "nextTo": [
+        "pubspec.yaml"
+      ],
+      "target": ".dart_tool"
+    },
+    "T003.dart.01": {
+      "nextTo": [
+        "pubspec.yaml"
+      ],
+      "target": "build"
+    },
+    "T003.dotnet.00": {
+      "contains": [
+        "project.assets.json"
+      ],
+      "target": "obj"
+    },
+    "T003.elixir.00": {
+      "nextTo": [
+        "mix.exs"
+      ],
+      "target": "_build"
+    },
+    "T003.elixir.01": {
+      "nextTo": [
+        "mix.exs"
+      ],
+      "target": "deps"
+    },
+    "T003.elixir.02": ".elixir_ls",
+    "T003.elm.00": {
+      "nextTo": [
+        "elm.json"
+      ],
+      "target": "elm-stuff"
+    },
+    "T003.godot.00": {
+      "nextTo": [
+        "project.godot"
+      ],
+      "target": ".import"
+    },
+    "T003.godot.01": {
+      "nextTo": [
+        "project.godot"
+      ],
+      "target": ".godot"
+    },
+    "T003.haskell.00": {
+      "contains": [
+        "cache"
+      ],
+      "target": "dist-newstyle"
+    },
+    "T003.haskell.01": ".stack-work",
+    "T003.java.00": {
+      "nextTo": [
+        "pom.xml"
+      ],
+      "target": "target"
+    },
+    "T003.java.01": {
+      "nextTo": [
+        "build.gradle"
+      ],
+      "target": "build"
+    },
+    "T003.java.02": {
+      "nextTo": [
+        "build.gradle.kts"
+      ],
+      "target": "build"
+    },
+    "T003.java.03": {
+      "nextTo": [
+        "settings.gradle"
+      ],
+      "target": ".gradle"
+    },
+    "T003.java.04": {
+      "nextTo": [
+        "settings.gradle.kts"
+      ],
+      "target": ".gradle"
+    },
+    "T003.java.05": {
+      "nextTo": [
+        "build.gradle"
+      ],
+      "target": ".gradle"
+    },
+    "T003.java.06": {
+      "nextTo": [
+        "build.gradle.kts"
+      ],
+      "target": ".gradle"
+    },
+    "T003.node.00": "node_modules",
+    "T003.node.01": ".angular",
+    "T003.node.02": {
+      "nextTo": [
+        "nx.json"
+      ],
+      "target": ".nx"
+    },
+    "T003.node.03": {
+      "nextTo": [
+        "package.json"
+      ],
+      "target": ".next"
+    },
+    "T003.node.04": {
+      "nextTo": [
+        "package.json"
+      ],
+      "target": ".nuxt"
+    },
+    "T003.node.05": {
+      "contains": [
+        "nitro.json"
+      ],
+      "target": ".output"
+    },
+    "T003.node.06": {
+      "nextTo": [
+        "package.json"
+      ],
+      "target": ".svelte-kit"
+    },
+    "T003.node.07": {
+      "contains": [
+        "deps"
+      ],
+      "target": ".vite"
+    },
+    "T003.node.08": {
+      "nextTo": [
+        "turbo.json"
+      ],
+      "target": ".turbo"
+    },
+    "T003.node.09": {
+      "nextTo": [
+        "turbo.jsonc"
+      ],
+      "target": ".turbo"
+    },
+    "T003.node.10": {
+      "nextTo": [
+        "package.json"
+      ],
+      "target": ".parcel-cache"
+    },
+    "T003.node.11": {
+      "contains": [
+        "index.html",
+        "iframe.html"
+      ],
+      "nextTo": [
+        "package.json",
+        ".storybook"
+      ],
+      "target": "storybook-static"
+    },
+    "T003.node.12": {
+      "contains": [
+        "DONT-EDIT-THIS-FOLDER"
+      ],
+      "target": ".docusaurus"
+    },
+    "T003.node.13": {
+      "contains": [
+        "coverage-final.json"
+      ],
+      "target": "coverage"
+    },
+    "T003.node.14": {
+      "contains": [
+        "lcov.info"
+      ],
+      "target": "coverage"
+    },
+    "T003.node.15": {
+      "contains": [
+        "clover.xml"
+      ],
+      "target": "coverage"
+    },
+    "T003.php.00": {
+      "contains": [
+        "autoload.php"
+      ],
+      "nextTo": [
+        "composer.json"
+      ],
+      "target": "vendor"
+    },
+    "T003.python.00": "__pycache__",
+    "T003.python.01": {
+      "contains": [
+        "CACHEDIR.TAG"
+      ],
+      "target": ".pytest_cache"
+    },
+    "T003.python.02": {
+      "contains": [
+        "CACHEDIR.TAG"
+      ],
+      "target": ".mypy_cache"
+    },
+    "T003.python.03": {
+      "contains": [
+        "CACHEDIR.TAG"
+      ],
+      "target": ".ruff_cache"
+    },
+    "T003.python.04": {
+      "nextTo": [
+        "tox.ini"
+      ],
+      "target": ".tox"
+    },
+    "T003.python.05": {
+      "nextTo": [
+        "tox.toml"
+      ],
+      "target": ".tox"
+    },
+    "T003.python.06": {
+      "nextTo": [
+        "pyproject.toml"
+      ],
+      "target": ".tox"
+    },
+    "T003.python.07": {
+      "nextTo": [
+        "setup.cfg"
+      ],
+      "target": ".tox"
+    },
+    "T003.python.08": {
+      "nextTo": [
+        "noxfile.py"
+      ],
+      "target": ".nox"
+    },
+    "T003.python.09": {
+      "contains": [
+        "pyvenv.cfg"
+      ],
+      "target": ".venv"
+    },
+    "T003.python.10": {
+      "contains": [
+        "pyvenv.cfg"
+      ],
+      "target": "venv"
+    },
+    "T003.python.11": {
+      "contains": [
+        "pyvenv.cfg"
+      ],
+      "target": "env"
+    },
+    "T003.rust.00": {
+      "nextTo": [
+        "Cargo.toml"
+      ],
+      "target": "target"
+    },
+    "T003.scala.00": {
+      "nextTo": [
+        "build.sbt"
+      ],
+      "target": "target"
+    },
+    "T003.scala.01": {
+      "nextTo": [
+        "build.properties"
+      ],
+      "target": "target"
+    },
+    "T003.scala.02": {
+      "nextTo": [
+        "build.sbt"
+      ],
+      "target": ".bloop"
+    },
+    "T003.scala.03": {
+      "nextTo": [
+        "build.sbt"
+      ],
+      "target": ".metals"
+    },
+    "T003.swift.00": {
+      "nextTo": [
+        "Package.swift"
+      ],
+      "target": ".build"
+    },
+    "T003.terraform.00": {
+      "nextTo": [
+        ".terraform.lock.hcl"
+      ],
+      "target": ".terraform"
+    },
+    "T003.unity.00": {
+      "nextTo": [
+        "Assets",
+        "ProjectSettings"
+      ],
+      "target": "Library"
+    },
+    "T003.unreal.00": {
+      "nextTo": [
+        "Config",
+        "Content"
+      ],
+      "target": "Intermediate"
+    },
+    "T003.unreal.01": {
+      "nextTo": [
+        "Config",
+        "Content"
+      ],
+      "target": "DerivedDataCache"
+    },
+    "T003.zig.00": {
+      "nextTo": [
+        "build.zig"
+      ],
+      "target": ".zig-cache"
+    },
+    "T003.zig.01": {
+      "nextTo": [
+        "build.zig"
+      ],
+      "target": "zig-cache"
+    },
+    "T003.zig.02": {
+      "nextTo": [
+        "build.zig"
+      ],
+      "target": "zig-out"
+    },
+    "T007.help.ui.d": "d",
+    "T007.help.ui.down": "down",
+    "T007.help.ui.end": "end",
+    "T007.help.ui.escape": "escape",
+    "T007.help.ui.home": "home",
+    "T007.help.ui.j": "j",
+    "T007.help.ui.k": "k",
+    "T007.help.ui.l": "l",
+    "T007.help.ui.pagedown": "pagedown",
+    "T007.help.ui.pageup": "pageup",
+    "T007.help.ui.q": "q",
+    "T007.help.ui.return": "return",
+    "T007.help.ui.right": "right",
+    "T007.help.ui.u": "u",
+    "T007.help.ui.up": "up",
+    "T007.logs.ui.e": "e",
+    "T007.logs.ui.escape": "escape",
+    "T007.options.ui.down": "down",
+    "T007.options.ui.escape": "escape",
+    "T007.options.ui.h": "h",
+    "T007.options.ui.j": "j",
+    "T007.options.ui.k": "k",
+    "T007.options.ui.l": "l",
+    "T007.options.ui.left": "left",
+    "T007.options.ui.q": "q",
+    "T007.options.ui.return": "return",
+    "T007.options.ui.right": "right",
+    "T007.options.ui.space": "space",
+    "T007.options.ui.up": "up",
+    "T007.result-details.ui.escape": "escape",
+    "T007.result-details.ui.h": "h",
+    "T007.result-details.ui.left": "left",
+    "T007.result-details.ui.o": "o",
+    "T007.result-details.ui.q": "q",
+    "T007.results.ui.d": "d",
+    "T007.results.ui.down": "down",
+    "T007.results.ui.e": "e",
+    "T007.results.ui.end": "end",
+    "T007.results.ui.h": "h",
+    "T007.results.ui.home": "home",
+    "T007.results.ui.j": "j",
+    "T007.results.ui.k": "k",
+    "T007.results.ui.l": "l",
+    "T007.results.ui.left": "left",
+    "T007.results.ui.o": "o",
+    "T007.results.ui.pagedown": "pagedown",
+    "T007.results.ui.pageup": "pageup",
+    "T007.results.ui.q": "q",
+    "T007.results.ui.right": "right",
+    "T007.results.ui.u": "u",
+    "T007.results.ui.up": "up",
+    "T007.warning.ui.y": "y",
+    "T008.results.ui.a": "a",
+    "T008.results.ui.delete": "delete",
+    "T008.results.ui.enter": "enter",
+    "T008.results.ui.return": "return",
+    "T008.results.ui.space": "space",
+    "T008.results.ui.t": "t",
+    "T008.results.ui.v": "v",
+    "T012.export.DeleteError": "DeleteError",
+    "T012.export.DeleteOptions": "DeleteOptions",
+    "T012.export.DeleteResult": "DeleteResult",
+    "T012.export.GetNewestFileResult": "GetNewestFileResult",
+    "T012.export.GetSizeResult": "GetSizeResult",
+    "T012.export.LogEntry": "LogEntry",
+    "T012.export.Npkill": "Npkill",
+    "T012.export.NpkillInterface": "NpkillInterface",
+    "T012.export.RiskAnalysis": "RiskAnalysis",
+    "T012.export.ScanOptions": "ScanOptions",
+    "T012.export.ScanResult": "ScanResult",
+    "T012.export.TargetDefinition": "TargetDefinition",
+    "T012.export.TargetRule": "TargetRule",
+    "T012.export.ValidateRootResult": "ValidateRootResult",
+    "T013.suite.tests/api/delete.test.ts": "tests/api/delete.test.ts",
+    "T013.suite.tests/api/get-logs.test.ts": "tests/api/get-logs.test.ts",
+    "T013.suite.tests/api/get-newest-file.test.ts": "tests/api/get-newest-file.test.ts",
+    "T013.suite.tests/api/get-size.test.ts": "tests/api/get-size.test.ts",
+    "T013.suite.tests/api/get-version.test.ts": "tests/api/get-version.test.ts",
+    "T013.suite.tests/api/process-exit.test.ts": "tests/api/process-exit.test.ts",
+    "T013.suite.tests/api/published-api.test.ts": "tests/api/published-api.test.ts",
+    "T013.suite.tests/api/recognition-scan.test.ts": "tests/api/recognition-scan.test.ts",
+    "T013.suite.tests/api/scan.test.ts": "tests/api/scan.test.ts",
+    "T013.suite.tests/api/validate-root.test.ts": "tests/api/validate-root.test.ts",
+    "T013.suite.tests/cli/cli.controller.test.ts": "tests/cli/cli.controller.test.ts",
+    "T013.suite.tests/cli/delete-without-ui.test.ts": "tests/cli/delete-without-ui.test.ts",
+    "T013.suite.tests/cli/json-output.test.ts": "tests/cli/json-output.test.ts",
+    "T013.suite.tests/cli/services/console.service.test.ts": "tests/cli/services/console.service.test.ts",
+    "T013.suite.tests/cli/services/https.service.test.ts": "tests/cli/services/https.service.test.ts",
+    "T013.suite.tests/cli/services/json-output.service.test.ts": "tests/cli/services/json-output.service.test.ts",
+    "T013.suite.tests/cli/services/profiles.service.test.ts": "tests/cli/services/profiles.service.test.ts",
+    "T013.suite.tests/cli/services/result.service.test.ts": "tests/cli/services/result.service.test.ts",
+    "T013.suite.tests/cli/services/scan.service.test.ts": "tests/cli/services/scan.service.test.ts",
+    "T013.suite.tests/cli/services/spinner.service.test.ts": "tests/cli/services/spinner.service.test.ts",
+    "T013.suite.tests/cli/services/text-output.service.test.ts": "tests/cli/services/text-output.service.test.ts",
+    "T013.suite.tests/cli/services/ui.service.test.ts": "tests/cli/services/ui.service.test.ts",
+    "T013.suite.tests/cli/services/update.service.test.ts": "tests/cli/services/update.service.test.ts",
+    "T013.suite.tests/cli/ui/result-columns.test.ts": "tests/cli/ui/result-columns.test.ts",
+    "T013.suite.tests/cli/ui/results.ui.test.ts": "tests/cli/ui/results.ui.test.ts",
+    "T013.suite.tests/core/npkill.test.ts": "tests/core/npkill.test.ts",
+    "T013.suite.tests/core/services/config.service.test.ts": "tests/core/services/config.service.test.ts",
+    "T013.suite.tests/core/services/files/exclude-patterns.test.ts": "tests/core/services/files/exclude-patterns.test.ts",
+    "T013.suite.tests/core/services/files/files.service.test.ts": "tests/core/services/files/files.service.test.ts",
+    "T013.suite.tests/core/services/files/files.worker.service.test.ts": "tests/core/services/files/files.worker.service.test.ts",
+    "T013.suite.tests/core/services/files/files.worker.test.ts": "tests/core/services/files/files.worker.test.ts",
+    "T013.suite.tests/core/services/files/shared-scan.test.ts": "tests/core/services/files/shared-scan.test.ts",
+    "T013.suite.tests/core/services/logger.service.test.ts": "tests/core/services/logger.service.test.ts",
+    "T013.suite.tests/index.test.ts": "tests/index.test.ts",
+    "T013.suite.tests/main.test.ts": "tests/main.test.ts",
+    "T013.suite.tests/utils/utils.test.ts": "tests/utils/utils.test.ts",
+    "T013.tests/api/delete.test.ts.000": "does nothing until subscribed",
+    "T013.tests/api/delete.test.ts.001": "errors on an empty path and deletes nothing",
+    "T013.tests/api/delete.test.ts.002": "answers a dry run without deleting",
+    "T013.tests/api/delete.test.ts.003": "deletes the folder and everything inside it",
+    "T013.tests/api/delete.test.ts.004": "deletes a file",
+    "T013.tests/api/delete.test.ts.005": "succeeds when the path does not exist",
+    "T013.tests/api/get-logs.test.ts.000": "emits the entries written before subscribing",
+    "T013.tests/api/get-logs.test.ts.001": "keeps emitting each new entry",
+    "T013.tests/api/get-logs.test.ts.002": "does not record the arguments of the host process",
+    "T013.tests/api/get-logs.test.ts.003": "only emits the entries of its own instance",
+    "T013.tests/api/get-newest-file.test.ts.000": "finds the newest file in any subfolder",
+    "T013.tests/api/get-newest-file.test.ts.001": "reads the folder again on each subscription",
+    "T013.tests/api/get-newest-file.test.ts.002": "compares the modification times, not the creation order",
+    "T013.tests/api/get-newest-file.test.ts.003": "answers with absolute paths for a relative folder",
+    "T013.tests/api/get-newest-file.test.ts.004": "errors when the folder does not exist",
+    "T013.tests/api/get-newest-file.test.ts.005": "errors when the path is a file",
+    "T013.tests/api/get-newest-file.test.ts.006": "emits null when the folder has no files",
+    "T013.tests/api/get-size.test.ts.000": "errors when the path does not exist",
+    "T013.tests/api/get-size.test.ts.001": "emits the size of a folder once and completes",
+    "T013.tests/api/get-size.test.ts.002": "adds up the files in every subfolder",
+    "T013.tests/api/get-size.test.ts.003": "counts a file with two hard links twice",
+    "T013.tests/api/get-size.test.ts.004": "measures a relative path",
+    "T013.tests/api/get-size.test.ts.005": "measures the folder again on each subscription",
+    "T013.tests/api/get-size.test.ts.006": "answers each request with its own size",
+    "T013.tests/api/get-size.test.ts.007": "errors at once when the path is empty",
+    "T013.tests/api/get-size.test.ts.008": "measures a file",
+    "T013.tests/api/get-size.test.ts.009": "is not cancelled by starting or stopping a scan",
+    "T013.tests/api/get-version.test.ts.000": "returns the version of the package whatever the working directory",
+    "T013.tests/api/process-exit.test.ts.000": "exits on its own when every operation is done",
+    "T013.tests/api/process-exit.test.ts.001": "exits on its own after a scan that failed to start",
+    "T013.tests/api/published-api.test.ts.000": "exports only Npkill at runtime",
+    "T013.tests/api/published-api.test.ts.001": "declares the 1.0 signatures",
+    "T013.tests/api/published-api.test.ts.002": "only references types that consumers can import",
+    "T013.tests/api/published-api.test.ts.003": "keeps the public declarations unchanged",
+    "T013.tests/api/recognition-scan.test.ts.000": "matches a rule without conditions by name",
+    "T013.tests/api/recognition-scan.test.ts.001": "finds a directory only when its siblings and contents match",
+    "T013.tests/api/recognition-scan.test.ts.002": "requires every listed name and accepts any rule with the same name",
+    "T013.tests/api/recognition-scan.test.ts.003": "needs the siblings and the contents of a rule that lists both",
+    "T013.tests/api/recognition-scan.test.ts.004": "compares listed entries exactly, case included",
+    "T013.tests/api/recognition-scan.test.ts.005": "accepts folders as listed entries",
+    "T013.tests/api/recognition-scan.test.ts.006": "explores rejected directories but not the ones it finds",
+    "T013.tests/api/scan.test.ts.000": "errors on an empty root instead of scanning the working directory",
+    "T013.tests/api/scan.test.ts.001": "runs the scan again on each subscription",
+    "T013.tests/api/scan.test.ts.002": "emits absolute paths when the root is relative",
+    "T013.tests/api/scan.test.ts.003": "ignores unknown options such as callbacks",
+    "T013.tests/api/scan.test.ts.004": "leaves out a target listed in exclude",
+    "T013.tests/api/scan.test.ts.005": "reads the options once, when subscribing",
+    "T013.tests/api/scan.test.ts.006": "stops emitting and completes when stopScan() is called",
+    "T013.tests/api/scan.test.ts.007": "accepts a new scan after stopScan()",
+    "T013.tests/api/scan.test.ts.008": "does not start until subscribed",
+    "T013.tests/api/scan.test.ts.009": "rejects a second scan on the same instance and lets the first finish",
+    "T013.tests/api/scan.test.ts.010": "accepts a new scan once the previous one is unsubscribed",
+    "T013.tests/api/scan.test.ts.011": "accepts a new scan after one that failed to start",
+    "T013.tests/api/scan.test.ts.012": "scans again after its idle workers were released",
+    "T013.tests/api/scan.test.ts.013": "runs scans in parallel on different instances",
+    "T013.tests/api/scan.test.ts.014": "finds every target name at any depth",
+    "T013.tests/api/scan.test.ts.015": "compares names exactly, case included",
+    "T013.tests/api/scan.test.ts.016": "does not look inside a target it found",
+    "T013.tests/api/scan.test.ts.017": "only reports directories",
+    "T013.tests/api/scan.test.ts.018": "skips the always ignored folders unless they are targets",
+    "T013.tests/api/scan.test.ts.019": "looks inside build outputs, where some tools keep dependencies",
+    "T013.tests/api/scan.test.ts.020": "looks inside the skipped folders when useDefaultIgnore is false",
+    "T013.tests/api/scan.test.ts.021": "analyses the risk of each result by default",
+    "T013.tests/api/scan.test.ts.022": "flags results that are risky to delete and says why",
+    "T013.tests/api/scan.test.ts.023": "leaves the risk analysis out when it is disabled",
+    "T013.tests/api/validate-root.test.ts.000": "accepts a readable directory",
+    "T013.tests/api/validate-root.test.ts.001": "rejects a path that does not exist",
+    "T013.tests/api/validate-root.test.ts.002": "rejects a file",
+    "T013.tests/cli/cli.controller.test.ts.000": "#init normal start should call some methods",
+    "T013.tests/cli/cli.controller.test.ts.001": "preserves exclusion prefixes when parsing CLI arguments",
+    "T013.tests/cli/cli.controller.test.ts.002": "Should show the unknown options and exit with an error",
+    "T013.tests/cli/cli.controller.test.ts.003": "Should exit if terminal is too small",
+    "T013.tests/cli/cli.controller.test.ts.004": "Should delete without starting the interface",
+    "T013.tests/cli/cli.controller.test.ts.005": "Should still use the interface when -y is given without --delete-all",
+    "T013.tests/cli/cli.controller.test.ts.006": "Should delete each result and report it as text",
+    "T013.tests/cli/cli.controller.test.ts.007": "Should exit with an error when a deletion fails",
+    "T013.tests/cli/cli.controller.test.ts.008": "Should mark the target as failed when delete$ reports success: false",
+    "T013.tests/cli/cli.controller.test.ts.009": "Should delete each result and report the deletion",
+    "T013.tests/cli/cli.controller.test.ts.010": "Should exit with an error when a deletion fails",
+    "T013.tests/cli/cli.controller.test.ts.011": "Should skip the stats that are disabled",
+    "T013.tests/cli/cli.controller.test.ts.012": "Should not delete anything without --delete-all",
+    "T013.tests/cli/cli.controller.test.ts.013": "Should not write terminal escape codes when the interactive ui never started",
+    "T013.tests/cli/cli.controller.test.ts.014": "Should restore the terminal when leaving the interactive ui",
+    "T013.tests/cli/cli.controller.test.ts.015": "Should print the version on its own line",
+    "T013.tests/cli/cli.controller.test.ts.016": "Should exit with an error when a JSON scan fails",
+    "T013.tests/cli/cli.controller.test.ts.017": "Should exit with the reason when a scan in the interface fails",
+    "T013.tests/cli/cli.controller.test.ts.018": "Should forget the previous empty search when a scan in the interface starts",
+    "T013.tests/cli/cli.controller.test.ts.019": "Should log unexpected errors and exit with an error",
+    "T013.tests/cli/cli.controller.test.ts.020": "Should look inside the folders skipped by default",
+    "T013.tests/cli/cli.controller.test.ts.021": "Should set olderThan in the config when a valid number is given",
+    "T013.tests/cli/cli.controller.test.ts.022": "Should add results as soon as they are found when not filtering",
+    "T013.tests/cli/cli.controller.test.ts.023": "Should neither add nor delete results before their age is known when filtering",
+    "T013.tests/cli/cli.controller.test.ts.024": "Should only add and delete results older than the given days",
+    "T013.tests/cli/delete-without-ui.test.ts.000": "deletes every target and prints plain text",
+    "T013.tests/cli/delete-without-ui.test.ts.001": "prints every result when the output is large",
+    "T013.tests/cli/delete-without-ui.test.ts.002": "keeps sensitive folders unless --include-sensitive is given",
+    "T013.tests/cli/delete-without-ui.test.ts.003": "does not delete anything in a dry run",
+    "T013.tests/cli/services/console.service.test.ts.000": "should get valid parameters",
+    "T013.tests/cli/services/console.service.test.ts.001": "should get valid parameters 2",
+    "T013.tests/cli/services/console.service.test.ts.002": "should keep the equals signs inside a value",
+    "T013.tests/cli/services/console.service.test.ts.003": "should collect the options it does not know",
+    "T013.tests/cli/services/console.service.test.ts.004": "should not report known options as unknown",
+    "T013.tests/cli/services/console.service.test.ts.005": "should split data with default separator",
+    "T013.tests/cli/services/console.service.test.ts.006": "should split data with custom separator",
+    "T013.tests/cli/services/console.service.test.ts.007": "should return empty array if data is empty",
+    "T013.tests/cli/services/console.service.test.ts.008": "should get array with text according to width",
+    "T013.tests/cli/services/https.service.test.ts.000": "should reject if a error ocurr",
+    "T013.tests/cli/services/https.service.test.ts.001": "should resolve with all chunks of data on end",
+    "T013.tests/cli/services/https.service.test.ts.002": "should reject if the body is not valid JSON",
+    "T013.tests/cli/services/json-output.service.test.ts.000": "should write stream result in correct format",
+    "T013.tests/cli/services/json-output.service.test.ts.001": "should output the size as null when it is not calculated",
+    "T013.tests/cli/services/json-output.service.test.ts.002": "should include the deletion when the result was deleted",
+    "T013.tests/cli/services/json-output.service.test.ts.003": "should not include a deletion when nothing was deleted",
+    "T013.tests/cli/services/json-output.service.test.ts.004": "should collect results and output them in simple format",
+    "T013.tests/cli/services/json-output.service.test.ts.005": "should output an empty result list when nothing was found",
+    "T013.tests/cli/services/json-output.service.test.ts.006": "should not output anything in stream mode",
+    "T013.tests/cli/services/json-output.service.test.ts.007": "should wait for stdout and stderr to finish writing",
+    "T013.tests/cli/services/profiles.service.test.ts.000": "should override previous user-defined profiles",
+    "T013.tests/cli/services/profiles.service.test.ts.001": "should return base profiles when filterType is \"base\"",
+    "T013.tests/cli/services/profiles.service.test.ts.002": "should return base and user profiles when filterType is \"all\", with user profiles overriding base ones",
+    "T013.tests/cli/services/profiles.service.test.ts.003": "should return array with invalid profile names",
+    "T013.tests/cli/services/profiles.service.test.ts.004": "should recognize user-defined profiles as valid",
+    "T013.tests/cli/services/profiles.service.test.ts.005": "should return targets for multiple profiles",
+    "T013.tests/cli/services/profiles.service.test.ts.006": "should reject mixed selections instead of returning partial targets",
+    "T013.tests/cli/services/profiles.service.test.ts.007": "should handle the \"all\" profile correctly",
+    "T013.tests/cli/services/profiles.service.test.ts.008": "should maintain target uniqueness when using \"all\" profile with other profiles",
+    "T013.tests/cli/services/profiles.service.test.ts.009": "should allow user profiles to override base profiles in target resolution",
+    "T013.tests/cli/services/profiles.service.test.ts.010": "keeps every rule that shares a name",
+    "T013.tests/cli/services/profiles.service.test.ts.011": "applies profile overrides when resolving all",
+    "T013.tests/cli/services/profiles.service.test.ts.012": "should return \"node\" as the default profile name",
+    "T013.tests/cli/services/result.service.test.ts.000": "should add results",
+    "T013.tests/cli/services/result.service.test.ts.001": "should sort by path",
+    "T013.tests/cli/services/result.service.test.ts.002": "should sort by size",
+    "T013.tests/cli/services/result.service.test.ts.003": "should not sort if method dont exist",
+    "T013.tests/cli/services/result.service.test.ts.004": "should get stats of results",
+    "T013.tests/cli/services/scan.service.test.ts.000": "should call npkill.startScan$ with the correct parameters",
+    "T013.tests/cli/services/scan.service.test.ts.001": "should look inside the skipped folders with --no-ignore-default",
+    "T013.tests/cli/services/scan.service.test.ts.002": "should emit a CliScanFoundTarget for each non-sensitive result",
+    "T013.tests/cli/services/scan.service.test.ts.003": "should calculate size and get modification time for a non-sensitive folder",
+    "T013.tests/cli/services/scan.service.test.ts.004": "should NOT get modification time for a sensitive folder",
+    "T013.tests/cli/services/scan.service.test.ts.005": "should handle the case where getNewestFile$ emits null",
+    "T013.tests/cli/services/scan.service.test.ts.006": "should handle errors in getSize$ and set size to 0",
+    "T013.tests/cli/services/scan.service.test.ts.007": "should handle errors in getNewestFile$ and set modificationTime to 1",
+    "T013.tests/cli/services/spinner.service.test.ts.000": "should restart from the first frame of the new spinner",
+    "T013.tests/cli/services/spinner.service.test.ts.001": "should get next frame in orden every call",
+    "T013.tests/cli/services/spinner.service.test.ts.002": "should set to first frame",
+    "T013.tests/cli/services/text-output.service.test.ts.000": "should print each deleted folder and a summary",
+    "T013.tests/cli/services/text-output.service.test.ts.001": "should print failures to stderr and count them in the summary",
+    "T013.tests/cli/services/text-output.service.test.ts.002": "should leave sizes out when they are not measured",
+    "T013.tests/cli/services/text-output.service.test.ts.003": "should say what would happen in a dry run",
+    "T013.tests/cli/services/text-output.service.test.ts.004": "should say when nothing was found",
+    "T013.tests/cli/services/text-output.service.test.ts.005": "should ignore results without a deletion",
+    "T013.tests/cli/services/text-output.service.test.ts.006": "should print the summary only once when interrupted",
+    "T013.tests/cli/services/text-output.service.test.ts.007": "should print errors to stderr",
+    "T013.tests/cli/services/ui.service.test.ts.000": "should call setRawMode when stdin is TTY",
+    "T013.tests/cli/services/ui.service.test.ts.001": "should NOT call setRawMode when stdin is NOT TTY",
+    "T013.tests/cli/ui/result-columns.test.ts.000": "moves the age column one character to the right",
+    "T013.tests/cli/ui/result-columns.test.ts.001": "keeps a right margin when stats columns are hidden",
+    "T013.tests/cli/ui/results.ui.test.ts.000": "should render age in days with the day suffix",
+    "T013.tests/cli/ui/results.ui.test.ts.001": "should reduce the visible gap before the size value",
+    "T013.tests/cli/ui/results.ui.test.ts.002": "should render only the results that fit the terminal",
+    "T013.tests/cli/ui/results.ui.test.ts.003": "should select and unselect folder with space",
+    "T013.tests/cli/ui/results.ui.test.ts.004": "should start and end range selection with \"v\"",
+    "T013.tests/cli/ui/results.ui.test.ts.005": "should delete all selected results on enter",
+    "T013.tests/cli/ui/results.ui.test.ts.006": "should clear range selection when toggling mode off",
+    "T013.tests/core/npkill.test.ts.000": "should use the unix file service on android (Termux)",
+    "T013.tests/core/services/config.service.test.ts.000": "should return null config when file does not exist",
+    "T013.tests/core/services/config.service.test.ts.001": "should return error for invalid JSON",
+    "T013.tests/core/services/config.service.test.ts.002": "should load names and rules with optional conditions",
+    "T013.tests/core/services/config.service.test.ts.003": "should accept an absolute rootDir",
+    "T013.tests/core/services/config.service.test.ts.004": "should return base config when file config is null",
+    "T013.tests/core/services/config.service.test.ts.005": "should merge exclude arrays without duplicates",
+    "T013.tests/core/services/config.service.test.ts.006": "should preserve base config properties not in file config",
+    "T013.tests/core/services/config.service.test.ts.007": "should load a complete realistic config file",
+    "T013.tests/core/services/config.service.test.ts.008": "should prioritize custom path over cwd and home",
+    "T013.tests/core/services/config.service.test.ts.009": "should use cwd config when no custom path provided and cwd config exists",
+    "T013.tests/core/services/files/exclude-patterns.test.ts.000": "matches a bare directory name at every depth, but not substrings",
+    "T013.tests/core/services/files/exclude-patterns.test.ts.001": "anchors ./ and multi-component paths to the scan root",
+    "T013.tests/core/services/files/exclude-patterns.test.ts.002": "matches **/ path sequences at any depth, including the scan root",
+    "T013.tests/core/services/files/exclude-patterns.test.ts.003": "keeps every pattern type when several exclusions are compiled together",
+    "T013.tests/core/services/files/exclude-patterns.test.ts.004": "matches absolute paths exactly and accepts a trailing slash",
+    "T013.tests/core/services/files/exclude-patterns.test.ts.005": "accepts a filesystem root as an absolute path",
+    "T013.tests/core/services/files/exclude-patterns.test.ts.006": "does not match directories outside the scan root",
+    "T013.tests/core/services/files/files.service.test.ts.000": "does not start a scan when the root itself is excluded",
+    "T013.tests/core/services/files/files.service.test.ts.001": "rejects invalid exclusions before starting a scan",
+    "T013.tests/core/services/files/files.service.test.ts.002": "safe relative path",
+    "T013.tests/core/services/files/files.service.test.ts.003": "hidden relative path",
+    "T013.tests/core/services/files/files.service.test.ts.004": "node_modules in ~/.cache",
+    "T013.tests/core/services/files/files.service.test.ts.005": "~/.cache itself",
+    "T013.tests/core/services/files/files.service.test.ts.006": "~/.npm itself",
+    "T013.tests/core/services/files/files.service.test.ts.007": "parent relative path (..)",
+    "T013.tests/core/services/files/files.service.test.ts.008": "current relative path (.)",
+    "T013.tests/core/services/files/files.service.test.ts.009": "hidden file in home path",
+    "T013.tests/core/services/files/files.service.test.ts.010": "hidden file in not home path",
+    "T013.tests/core/services/files/files.service.test.ts.011": "~/Library and everything inside it",
+    "T013.tests/core/services/files/files.service.test.ts.012": "HOME with a trailing slash",
+    "T013.tests/core/services/files/files.service.test.ts.013": "safe relative path",
+    "T013.tests/core/services/files/files.service.test.ts.014": "AppData relative path",
+    "T013.tests/core/services/files/files.service.test.ts.015": "Program Files (x86)",
+    "T013.tests/core/services/files/files.service.test.ts.016": "network paths",
+    "T013.tests/core/services/files/files.service.test.ts.017": "no home directory",
+    "T013.tests/core/services/files/files.service.test.ts.018": "whitelisted hidden segments",
+    "T013.tests/core/services/files/files.service.test.ts.019": "macOS application bundle",
+    "T013.tests/core/services/files/files.service.test.ts.020": "Windows-style path on POSIX",
+    "T013.tests/core/services/files/files.worker.service.test.ts.000": "should send the scan options and the root folder to the workers",
+    "T013.tests/core/services/files/files.worker.service.test.ts.001": "should report the progress of the shared scan",
+    "T013.tests/core/services/files/files.worker.service.test.ts.002": "should emit the targets the workers find and complete only when every worker has finished",
+    "T013.tests/core/services/files/files.worker.service.test.ts.003": "should ignore results from another scan",
+    "T013.tests/core/services/files/files.worker.service.test.ts.004": "should complete the scan and stop the workers on stopScan",
+    "T013.tests/core/services/files/files.worker.service.test.ts.005": "should report a worker crash to the scan",
+    "T013.tests/core/services/files/files.worker.service.test.ts.006": "should emit the size and complete",
+    "T013.tests/core/services/files/files.worker.service.test.ts.007": "should error when the worker cannot read the path",
+    "T013.tests/core/services/files/files.worker.service.test.ts.008": "should error when the worker takes too long",
+    "T013.tests/core/services/files/files.worker.service.test.ts.009": "should report a worker crash to pending size requests",
+    "T013.tests/core/services/files/files.worker.service.test.ts.010": "should terminate the workers once there is no work left",
+    "T013.tests/core/services/files/files.worker.test.ts.000": "keeps the folders that do not fit in the shared memory",
+    "T013.tests/core/services/files/files.worker.test.ts.001": "excludes an exact relative directory path",
+    "T013.tests/core/services/files/files.worker.test.ts.002": "does not follow symlinked directories",
+    "T013.tests/core/services/files/files.worker.test.ts.003": "does not report symlinked targets, like workspace packages",
+    "T013.tests/core/services/files/shared-scan.test.ts.000": "starts with the root as the only unexplored folder",
+    "T013.tests/core/services/files/shared-scan.test.ts.001": "gives back the last folder first",
+    "T013.tests/core/services/files/shared-scan.test.ts.002": "keeps any path, even with names that are not valid Unicode",
+    "T013.tests/core/services/files/shared-scan.test.ts.003": "takes only the folders that fit and says how many",
+    "T013.tests/core/services/files/shared-scan.test.ts.004": "finishes when the last unexplored folder is explored",
+    "T013.tests/core/services/files/shared-scan.test.ts.005": "does not finish once stopped",
+    "T013.tests/core/services/files/shared-scan.test.ts.006": "keeps an idle worker waiting while there is nothing to do",
+    "T013.tests/core/services/files/shared-scan.test.ts.007": "wakes an idle worker when folders arrive",
+    "T013.tests/core/services/files/shared-scan.test.ts.008": "wakes idle workers when the scan ends",
+    "T013.tests/core/services/logger.service.test.ts.000": "should add the message to the log with the correct level and timestamp",
+    "T013.tests/core/services/logger.service.test.ts.001": "should deliver in order the entries logged while replaying the previous ones",
+    "T013.tests/core/services/logger.service.test.ts.002": "the path should includes the os tmp dir",
+    "T013.tests/core/services/logger.service.test.ts.003": "should not rotate file if not exist",
+    "T013.tests/core/services/logger.service.test.ts.004": "should rotate file if exist",
+    "T013.tests/core/services/logger.service.test.ts.005": "shoul write the content of the log to a given file",
+    "T013.tests/index.test.ts.000": "should not start the cli when the library is imported",
+    "T013.tests/index.test.ts.001": "should start the cli when the bin is executed",
+    "T013.tests/main.test.ts.000": "should build the cli and start it",
+    "T013.tests/utils/utils.test.ts.000": "#convertBytesToKB",
+    "T013.tests/utils/utils.test.ts.001": "#convertBytesToGb",
+    "T013.tests/utils/utils.test.ts.002": "should get false if not is safe to delete ",
+    "T013.tests/utils/utils.test.ts.003": "should get true if is safe to delete ",
+    "T013.tests/utils/utils.test.ts.004": "should return true when the result is older than the given days",
+    "T013.tests/utils/utils.test.ts.005": "should return false when the result is not older than the given days",
+    "T013.tests/utils/utils.test.ts.006": "should return false when the age is unknown"
+  },
+  "pin": "ca908483869c51ccf81dcde05a717c165b053785",
+  "traces": {
+    "T000.--help": {
+      "exit": 0,
+      "stderr": "",
+      "stdout": " NPKILL HELP \nNpkill helps you find and manage \u201cjunk\u201d directories left behind by development tools.\nThese folders are essential while you\u2019re actively working on a project, but over time they pile up, eating tons of space long after you\u2019ve moved on.\nNpkill scans your directories, lists these directories with their sizes, and shows when you last touched each project, so you can quickly decide what to keep and what to clean. Easy!\n\n How to interact \n SPACE / DEL             Delete selected result.\n \u2191 / k                   Move up.\n \u2193 / j                   Move down.\n \u2192 / \u2190                   Switch between panels.\n t                       Multi-selection mode.\n PgUp / Ctrl+u / u / h   Move one page up.\n PgDown / Ctrl+d / d / l Move one page down.\n Home, End               Jump to first / last result.\n o                       Open the parent directory.\n /                       Search (Regex supported).\n e                       Show errors.\n q                       Quit.\n\n Header information \nPotential space: The total size of all detected directories. Not everything needs to be deleted. This represents the maximum possible space you could free.\nFreed space: The space actually recovered in this session.\n\nThe progress bar provides information on the search process. It has 3 parts differentiated by colors.\n\n (green) Results ready (stats calculated).\n    \ud83e\udf72  (white) Directories examined.\n    \ud83e\udf72     \ud83e\udf72     \u250c (gray) Directories pending to be analyzed.\n \u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580\n\nThe header will also display other relevant contextual information, such as when selection mode is activated or npkill is started in \"dry-run mode\".\n\n\n Options \n   -p, --profiles          Specifies profiles (presets) of folders to search, separated by commas (e.g., `-p python,java`, `-p all`). If used without a value, lists the available profiles. Default: `node`.\n\n   --config                Path to a custom .npkillrc configuration file. By default, npkill looks for ~/.npkillrc.\n\n   -d, --directory         Set directory from which to start searching. By default, starting-point is .\n\n   -D, --delete-all        Auto-delete all targets that are found. Requires --targets. Add -y to delete without the interface.\n\n   -y                      Skip the --delete-all confirmation and delete without the interface: prints each deleted folder and a summary, then exits. Exits with code 1 if any deletion fails.\n\n   -e, --hide-errors       Hide errors if any.\n\n   -E, --exclude           Exclude directories: name matches anywhere, ./path or path/subpath matches from the scan root, **/path matches anywhere, absolute path matches exactly. Separate multiple patterns with commas. On Unix, backslash escapes literal *, ?, and backslash.\n\n   -f, --full              Start searching from the home of the user (example: \"/home/user\" in linux).\n\n   --size-unit             Set the unit for displaying folder sizes. Options: auto (default), mb, gb. With auto, sizes < 1024MB are shown in MB, larger sizes in GB.\n\n   -h, --help, ?           Show this help page, with all options.\n\n   -s, --sort              Sort results by: size, path or age (last time the most recent file was modified in the workspace)\n\n   -t, --targets           Disable profiles feature and specify the name of the directories you want to search for. You can define multiple targets separating with comma. Ej. `-t node_modules,.cache`.\n\n   --include-sensitive     Show sensitive results too, like the dependencies some applications need to work. They are hidden by default.\n\n   --no-ignore-default     Also look inside the folders skipped by default, like .git or .nvm.\n\n   --dry-run               It does not delete anything (will simulate it with a random delay).\n\n   --json-stream           Output results in a stream JSON format.\n\n   --json                  Output results in a JSON format.\n\n   --no-size               Skip size calculation. Useful for faster scanning and deletion when space info is not needed.\n\n   --no-age                Skip age (last modification time) calculation.\n\n   --no-stats              Skip both size and age calculation. Shortcut for --no-size --no-age.\n\n   --older-than            Only show results whose project has not been modified in more than the given number of days (based on age). Example: `--older-than 90`.\n\n   -v, --version           Show version.\n\n\n Important note \nNot all results listed are bad! Some applications (like vscode, Discord, etc) need those dependencies to work. If their directory is deleted, the application will probably break (until the dependencies are reinstalled). NPKILL will try to show you these results by highlighting them \u26a0\ufe0f.\n"
+    },
+    "T000.--invalid": {
+      "exit": 1,
+      "stderr": "",
+      "stdout": "Unknown options: --invalid\nRun npkill --help to see the available options.\n"
+    },
+    "T000.--json --no-stats": {
+      "exit": 0,
+      "stderr": "",
+      "stdout": {
+        "meta": {
+          "resultsCount": 1,
+          "runDuration": "<elapsed>"
+        },
+        "results": [
+          {
+            "path": "<root>/app/node_modules",
+            "projectModificationTime": null,
+            "riskAnalysis": {
+              "isSensitive": false
+            },
+            "size": null
+          }
+        ],
+        "version": 1
+      }
+    },
+    "T000.--json --no-stats -E app": {
+      "exit": 0,
+      "stderr": "",
+      "stdout": {
+        "meta": {
+          "resultsCount": 0,
+          "runDuration": "<elapsed>"
+        },
+        "results": [],
+        "version": 1
+      }
+    },
+    "T000.--version": {
+      "exit": 0,
+      "stderr": "",
+      "stdout": "v1.0.0\n"
+    },
+    "T000.-D": {
+      "exit": 1,
+      "stderr": "",
+      "stdout": "--delete-all only can be used with --targets.\nTo use profiles, run npkill without --delete-all and pick the results.\n"
+    },
+    "T000.-p": {
+      "exit": 0,
+      "stderr": "",
+      "stdout": " Available profiles \nRemember: context matters. What's safe to remove in one project or ecosystem could be important in another.\n\n node (default) - Node.js dependencies and generated artifacts.\n node_modules,.angular,.nx,.next,.nuxt,.output,.svelte-kit,.vite,.turbo,.parcel-cache,storybook-static,.docusaurus,coverage\n\n python - Python caches and virtual environments.\n __pycache__,.pytest_cache,.mypy_cache,.ruff_cache,.tox,.nox,.venv,venv,env\n\n java - Maven and Gradle build outputs and project-local Gradle caches.\n target,build,.gradle\n\n android - Android build outputs and native build intermediates.\n build,.cxx\n\n dotnet - NuGet-backed .NET build intermediates.\n obj\n\n rust - Cargo build outputs in the workspace root.\n target\n\n elixir - Mix build outputs, dependencies and ElixirLS caches.\n _build,deps,.elixir_ls\n\n haskell - Cabal and Stack build artifacts.\n dist-newstyle,.stack-work\n\n scala - sbt build outputs and Bloop and Metals caches.\n target,.bloop,.metals\n\n cpp - CMake intermediates and CLion build directories.\n CMakeFiles,cmake-build-debug,cmake-build-release\n\n unity - Unity asset cache. Close the editor first and expect a full reimport.\n Library\n\n unreal - Unreal Engine intermediates and derived data cache. Close the editor first.\n Intermediate,DerivedDataCache\n\n godot - Godot import caches and local editor state. Close the editor first.\n .import,.godot\n\n clojure - Clojure CLI classpath caches.\n .cpcache\n\n elm - Elm build artifacts.\n elm-stuff\n\n php - Composer dependencies.\n vendor\n\n dart - Dart and Flutter tool caches and build outputs.\n .dart_tool,build\n\n swift - Swift Package Manager build outputs.\n .build\n\n zig - Zig caches and build outputs.\n .zig-cache,zig-cache,zig-out\n\n terraform - Terraform providers and modules. Needs terraform init again and resets the selected workspace.\n .terraform\n\n all - All the profiles above together. Review results before deleting.\n node_modules,.angular,.nx,.next,.nuxt,.output,.svelte-kit,.vite,.turbo,.parcel-cache,storybook-static,.docusaurus,coverage,__pycache__,.pytest_cache,.mypy_cache,.ruff_cache,.tox,.nox,.venv,venv,env,target,build,.gradle,.cxx,obj,_build,deps,.elixir_ls,dist-newstyle,.stack-work,.bloop,.metals,CMakeFiles,cmake-build-debug,cmake-build-release,Library,Intermediate,DerivedDataCache,.import,.godot,.cpcache,elm-stuff,vendor,.dart_tool,.build,.zig-cache,zig-cache,zig-out,.terraform\n\n\n"
+    },
+    "T000.-p node -t x": {
+      "exit": 0,
+      "stderr": "",
+      "stdout": "Cannot use both --profiles and --targets options together.\n"
+    },
+    "T007.terminal": {
+      "exit": 0,
+      "keys": [
+        "/",
+        "app",
+        "Enter",
+        "q"
+      ],
+      "rendered": "node_modules"
+    }
+  }
+}

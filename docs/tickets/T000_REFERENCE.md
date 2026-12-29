@@ -4,10 +4,10 @@
 | --- | --- |
 | ID | T000 |
 | Type | Foundation |
-| Status | READY |
+| Status | DONE |
 | Priority | P0 |
-| Owner | Unassigned |
-| Reviewer | Unassigned |
+| Owner | Codex |
+| Reviewer | Independent reviewer |
 | Branch / worktree | ticket/t000-foundation |
 | Parallel wave | 0 |
 | Blocked by | None |
@@ -31,9 +31,9 @@ Compare the pinned source with observed behavior for reference. Document any amb
 
 ## Acceptance criteria
 
-- [ ] Build both smoke programs, capture argv and terminal traces, resolve doc conflicts and assign every behavior a case ID.
-- [ ] A missing primitive or unowned case blocks the relevant wave. Record OS probes and adapter decision.
-- [ ] Repeated runs on fresh fixtures agree after allowed normalization.
+- [x] Build both smoke programs, capture argv and terminal traces, resolve doc conflicts and assign every behavior a case ID.
+- [x] A missing primitive or unowned case blocks the relevant wave. Record OS probes and adapter decision.
+- [x] Repeated runs on fresh fixtures agree after allowed normalization.
 
 ## Verification plan
 
@@ -41,7 +41,7 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 ## Handoff / independent review
 
-- Commit and changed paths pending
-- Commands and observed results pending
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
-- Risks and integrated revision pending
+- Reviewed local revision d2e45d8, package.blood, main.blood, tests/foundation and documentation
+- See [baseline](../REFERENCE.md). Native check, build and one test passed. Reference traces captured.
+- Independent review PASS. Fresh capture matched byte for byte.
+- Native Windows and macOS pending at T013. Integration tracked by the ticket PR.

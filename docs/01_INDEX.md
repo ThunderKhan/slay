@@ -14,3 +14,4 @@ Start with [current state](../STATE.md).
 - [Slay Ticket System](tickets/00_TICKET_SYSTEM.md)
 - [TXXX — Short capability title](tickets/01_TEMPLATE.md)
 - [Upstream attribution](NOTICE.md)
+- [Reference baseline](REFERENCE.md)
