@@ -48,5 +48,19 @@ ACL and identity assertions passed; disposition was never reached and the
 junction marker was preserved. This revision exercises NtSetInformationFile
 with FileRenameInformation class 10 directly, as the pinned Blood runtime
 does, with exactly the same retained source/destination handles, private DACL,
-share flags and no-replace buffer. There is no fallback path. A failure here
-remains a blocker, not a reason to loosen the guard.
+share flags and no-replace buffer; run 52532326007 then returned
+STATUS_SHARING_VIOLATION (0xC0000043) at the occupied-target rename. No
+disposition ran.
+
+The WDK FILE_RENAME_INFORMATION documentation describes why: the call
+performs an internal target directory open requiring write-data access. This
+revision tests the documented compatible stage access (traverse, read attributes,
+read ACL/owner, synchronize), shared read/write but not delete. The creation
+handle is retained continuously; the full ID, non-reparse state and protected
+owner-only ACL are confirmed again before mutation. The test additionally
+requires a DELETE-capable relative open of the retained stage to fail with
+STATUS_SHARING_VIOLATION. Only the private stage's share/write compatibility
+changes; source and base share/access remain intact. Other principals remain
+excluded by the private DACL; processes using the same token are outside the
+trusted-stage threat model. No dropped ancestry, identity, no-replace or
+no-follow checks, name-based fallback, or production enablement.

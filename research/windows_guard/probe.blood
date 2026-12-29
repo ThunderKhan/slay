@@ -82,7 +82,7 @@ fn identify(h:u64,dir:bool)->Identity needs { Win,std.Unsafe } {
     raw_identity(h)
 }
 
-fn open_raw(parent: u64, text: str, new_dir: bool, new_file: bool, sd: u64) -> (i32,u64,u64) needs { Win, std.Unsafe } {
+fn open_named(parent:u64,text:str,sd:u64,access:u32,share:u32,disposition:u32,options:u32)->(i32,u64,u64) needs { Win,std.Unsafe } {
     let s = std.bytes.of_str(text)
     assert !s.is_empty() && s.len() < 1024
     if parent != 0 {
@@ -101,17 +101,20 @@ fn open_raw(parent: u64, text: str, new_dir: bool, new_file: bool, sd: u64) -> (
     let attrs = ObjectAttributes { len:48, pad0:0, dir:parent, name:u, flags:0x40, pad1:0, security:sd, qos:0 }
     let iosb=IoStatus {status:0,info:0}
     let h:u64=0
-    // Root is a documented NT path under a disposable runner temp.
-    // For existing entries use type-neutral open + no-follow; for created
-    // directories use FILE_CREATE (fail if exists), never OPEN_IF.
-    let disposition:u32=if new_dir || new_file { 2 } else { 1 }
-    let access:u32=if new_dir { 0x001F01FF } else if new_file { 0x00110083 } else { 0x00100081 }
-    let options:u32=0x20 | (if new_dir { 1 } else if new_file { 0x40 } else { 0x00200000 })
-    let share:u32=if disposition==2 { 1 } else { 7 }
     let result=Win.create(mut h, access, attrs, mut iosb, 0, 0, share, disposition, options, 0, 0)
     let _ = Win.free(u)
     let _ = Win.free(p)
     (result,h,iosb.info)
+}
+
+fn open_raw(parent:u64,text:str,new_dir:bool,new_file:bool,sd:u64)->(i32,u64,u64) needs { Win,std.Unsafe } {
+    // Existing entries are type-neutral no-follow opens. Newly created
+    // directories/files use FILE_CREATE, never OPEN_IF.
+    let disposition:u32=if new_dir || new_file { 2 } else { 1 }
+    let access:u32=if new_dir { 0x001F01FF } else if new_file { 0x00110083 } else { 0x00100081 }
+    let options:u32=0x20 | (if new_dir { 1 } else if new_file { 0x40 } else { 0x00200000 })
+    let share:u32=if disposition==2 { 1 } else { 7 }
+    open_named(parent,text,sd,access,share,disposition,options)
 }
 
 fn open_new(parent:u64,text:str,new_dir:bool,new_file:bool,sd:u64)->u64 needs { Win,std.Unsafe } {
@@ -119,6 +122,12 @@ fn open_new(parent:u64,text:str,new_dir:bool,new_file:bool,sd:u64)->u64 needs { 
     assert status>=0 && h!=0
     if new_dir || new_file { assert info==2 } // FILE_CREATED
     h
+}
+
+fn check_attachment(base:u64,expected:Identity) needs { Win,std.Unsafe } {
+    let h=open_new(base,"stage",false,false,0)
+    assert identify(h,true)==expected
+    assert Win.close(h)!=0
 }
 
 fn check_private(h:u64,sid:u64) needs { Win,std.Unsafe } {
@@ -208,10 +217,23 @@ fn verify(temp:str,token:u64,random:str) needs { Win,std.Unsafe,std.sys.Stdio } 
     assert filesystem.read_at(0)==78 && filesystem.read_at(1)==84 && filesystem.read_at(2)==70 && filesystem.read_at(3)==83 && filesystem.read_at(4)==0
     let _=Win.free(fsbuf)
     check_private(base,sid)
-    let stage=open_new(base,"stage",true,false,sd)
+    // FILE_RENAME_INFORMATION documents an internal target directory
+    // FILE_WRITE_DATA|SYNCHRONIZE open. Retain the atomic stage creation
+    // handle with TRAVERSE|READ_ATTRIBUTES|READ_CONTROL|SYNCHRONIZE, and
+    // share READ|WRITE (NOT DELETE). The checked protected owner-only DACL
+    // still excludes other principals. Do not close/reopen this anchor.
+    let (stage_status,stage,stage_info)=open_named(base,"stage",sd,0x001200A0,3,2,0x21)
+    assert stage_status==0 && stage!=0 && stage_info==2
     let sid_file=identify(stage,true)
     assert bid.volume == sid_file.volume && bid != sid_file
     check_private(stage,sid)
+    check_attachment(base,sid_file)
+    // Validate the no-delete sharing precondition on the disposable stage.
+    // This only requests an open; it never sets disposition on this probe.
+    let (forbidden_status,forbidden_handle,_)=open_named(base,"stage",0,0x00110080,7,1,0x00200020)
+    if forbidden_handle!=0 { let _=Win.close(forbidden_handle) }
+    std.sys.Stdio.write_out("stage DELETE open status=$forbidden_status\n") ?? ()
+    assert forbidden_status == -1073741757 && forbidden_handle==0 // STATUS_SHARING_VIOLATION
     let occupied=open_new(stage,"occupied",false,true,0)
     let occupied_id=identify(occupied,false)
     let marker=std.bytes.of_str("untouched")
@@ -222,6 +244,8 @@ fn verify(temp:str,token:u64,random:str) needs { Win,std.Unsafe,std.sys.Stdio } 
     let source=open_new(base,"item",false,true,0)
     let source_id=identify(source,false)
     assert source_id.volume == sid_file.volume && source_id != occupied_id
+    assert identify(base,true)==bid && identify(stage,true)==sid_file
+    check_private(stage,sid)
     // Preserve the occupied file and source, then rename only the verified,
     // still-open newly created source into the verified private directory.
     assert rename_fixed(source,stage,true) == -1073741771 // STATUS_OBJECT_NAME_COLLISION
@@ -238,6 +262,9 @@ fn verify(temp:str,token:u64,random:str) needs { Win,std.Unsafe,std.sys.Stdio } 
     assert Win.close(reopened)!=0
     // FileDispositionInfo: mark ONLY our own freshly created empty file
     // on the SAME verified source handle. No path based removal.
+    assert identify(base,true)==bid && identify(stage,true)==sid_file
+    check_private(stage,sid)
+    check_attachment(base,sid_file)
     assert identify(source,false)==source_id
     let stp=parts(source,1,24)
     let standard=std.ffi.Ptr.from_raw<std.sys.WinFileStandardInfo>(stp).read()
@@ -259,7 +286,9 @@ fn verify(temp:str,token:u64,random:str) needs { Win,std.Unsafe,std.sys.Stdio } 
     assert read==marker.len().to_u32()
     for i in 0..marker.len() { assert std.ffi.Ptr.from_raw<u8>(buffer).read_at(i)==marker[i] }
     let _=Win.free(buffer)
-    assert Win.close(intact)!=0 && Win.close(stage)!=0 && Win.close(base)!=0
+    assert Win.close(intact)!=0
+    check_attachment(base,sid_file)
+    assert Win.close(stage)!=0 && Win.close(base)!=0
     let _=Win.free(acl)
     let _=Win.free(sd)
     let _=Win.free(user)
