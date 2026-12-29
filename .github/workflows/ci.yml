@@ -57,13 +57,13 @@ jobs:
           archive="${{ matrix.archive }}"
           curl -fsSL --retry 3 "https://github.com/anomalyco/blood/releases/download/v0.0.26/$archive" -o "$archive"
           python -c 'import hashlib,sys;assert hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()==sys.argv[2]' "$archive" "${{ matrix.checksum }}"
-          mkdir compiler
+          compiler="$(mktemp -d)"
           if [[ "$archive" == *.zip ]]; then
-            unzip -q "$archive" -d compiler
-            export PATH="$PWD/compiler:/c/Program Files/LLVM/bin:$PATH"
+            python -m zipfile -e "$archive" "$compiler"
+            export PATH="$compiler:/c/Program Files/LLVM/bin:$PATH"
           else
-            tar xzf "$archive" -C compiler
-            export PATH="$PWD/compiler:$PATH"
+            tar xzf "$archive" -C "$compiler"
+            export PATH="$compiler:$PATH"
           fi
           blood check
           blood test

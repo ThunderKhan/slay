@@ -18,12 +18,17 @@ fn visible(rows: Vec<Row>, query: str) -> Vec<u64> {
     hits
 }
 
-fn draw(rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64, width: u64, unit: str) -> str {
+fn draw(preview: bool, rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64, width: u64, unit: str) -> str {
     let screen = "\x1b[H\x1b[2J\x1b[1;31mSLAY\x1b[0m  ${hits.len()} matches  ·  Space select · t multi\r\n"
     screen.push("j/k move   / search   l details   o parent   ? help   q quit\r\n")
     screen.push("Filter: ${std.json.encode(ui.query)}\r\n")
     if ui.selection.multi { screen.push("Selected: ${ui.selection.selected.len()}   v range   a all   Enter review\r\n") }
-    if !ui.selection.requested.is_empty() { screen.push("Preview only: ${ui.selection.requested.len()} requested · y confirm / n cancel\r\n") }
+    if !ui.selection.requested.is_empty() {
+        for path in ui.selection.requested { screen.push("\r\n  ${std.json.encode(path)}") }
+        let action = if preview { "Dry run" } else { "Delete permanently" }
+        screen.push("\r\n$action: ${ui.selection.requested.len()} requested · y confirm / n cancel\r\n")
+        return screen
+    }
     if !ui.status.is_empty() { screen.push("${ui.status}\r\n") }
     if ui.help {
         screen.push("Home/End jump · PgUp/PgDn page · Esc return · Ctrl+C quit\r\n")
@@ -55,7 +60,7 @@ fn frame(base: str, preview: bool, rows: Vec<Row>, unit: str, fd: std.os.Fd, mut
         let hits = visible(rows, ui.query)
         let last = if hits.is_empty() { 0 } else { hits.len()-1 }
         if ui.cursor > last { ui.cursor = last }
-        std.sys.Stdio.write_out(draw(rows, hits, ui, height, dims.cols.to_u64(), unit))?
+        std.sys.Stdio.write_out(draw(preview, rows, hits, ui, height, dims.cols.to_u64(), unit))?
         if scanning {
             std.sys.Stdio.write_out("Scanning...")?
             if (std.os.bytes_readable(fd) ?? 0) == 0 { return true }
@@ -72,6 +77,7 @@ fn frame(base: str, preview: bool, rows: Vec<Row>, unit: str, fd: std.os.Fd, mut
             if key == "n" || key == "\x1b" {
                 ui.selection.requested = []
                 ui.status = "Cancelled"
+                break
             } else if key == "y" && awaiting && !scanning {
                 let b = Batch {}
                 for row in rows {
@@ -84,6 +90,10 @@ fn frame(base: str, preview: bool, rows: Vec<Row>, unit: str, fd: std.os.Fd, mut
                 ui.status = summary(b, preview, unit, true).trim()
                 break
             }
+            continue
+        }
+        if ui.help {
+            if key == "q" || key == "?" || key == "\x1b" { ui.help = false }
             continue
         }
         if ui.editing {
