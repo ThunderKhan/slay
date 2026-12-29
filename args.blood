@@ -1,6 +1,7 @@
 namespace slay
 
 struct Invocation {
+    defaults: Vec<str> = ["node"]
     profiles: std.json.Value = std.json.Value.Null
     exclusions: Vec<str> = []
     flags: Map<str, str>

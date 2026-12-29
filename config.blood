@@ -95,6 +95,7 @@ fn configure(mut a: Invocation, raw: str) -> str {
     if !a.has("--profiles") && !a.has("--targets") && !selected.is_empty() {
         a.flags.insert("--profiles", std.text.join(selected, ","))
     }
+    if !selected.is_empty() { a.defaults = selected }
     a.profiles = profiles
     for key in ["rootDir", "sortBy", "sizeUnit", "dryRun", "includeSensitiveResults"] {
         let flag = match key {

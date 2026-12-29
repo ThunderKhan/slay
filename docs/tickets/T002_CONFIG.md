@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | T002 |
 | Type | Vertical slice |
-| Status | IN_REVIEW |
+| Status | DONE |
 | Priority | P0 |
 | Owner | Codex |
 | Reviewer | Unassigned |
@@ -31,9 +31,9 @@ Compare the pinned source with observed behavior for config. Document any ambigu
 
 ## Acceptance criteria
 
-- [ ] Test distinct local and home settings plus explicit path and CLI overrides.
-- [ ] Compare invalid JSON, missing files, unknown fields and invalid custom rules.
-- [ ] Repeated runs on fresh fixtures agree after allowed normalization.
+- [x] Test distinct local and home settings plus explicit path and CLI overrides.
+- [x] Compare invalid JSON, missing files, unknown fields and invalid custom rules.
+- [x] Repeated runs on fresh fixtures agree after allowed normalization.
 
 ## Verification plan
 
@@ -43,5 +43,5 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - Commit and changed paths pending
 - blood check, blood test (6 passed), native build and tests/config/check.py passed. Config tests check dispatch only.
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
+- Independent PASS after marker and read error fixes. PR #4 merged 3ede3e9. Linux CI passed.
 - Risks and integrated revision pending

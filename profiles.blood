@@ -1,0 +1,790 @@
+namespace slay
+
+// Pinned npkill profile rules. See docs/NOTICE.md.
+fn builtin_rules() -> std.json.Value {
+    let raw = r#"{
+  "android": [
+    {
+      "nextTo": [
+        "build.gradle"
+      ],
+      "target": "build"
+    },
+    {
+      "nextTo": [
+        "build.gradle.kts"
+      ],
+      "target": "build"
+    },
+    {
+      "nextTo": [
+        "build.gradle"
+      ],
+      "target": ".cxx"
+    },
+    {
+      "nextTo": [
+        "build.gradle.kts"
+      ],
+      "target": ".cxx"
+    }
+  ],
+  "clojure": [
+    {
+      "nextTo": [
+        "deps.edn"
+      ],
+      "target": ".cpcache"
+    }
+  ],
+  "cpp": [
+    {
+      "nextTo": [
+        "CMakeCache.txt"
+      ],
+      "target": "CMakeFiles"
+    },
+    {
+      "nextTo": [
+        "cmake_install.cmake"
+      ],
+      "target": "CMakeFiles"
+    },
+    {
+      "contains": [
+        "CMakeCache.txt"
+      ],
+      "target": "cmake-build-debug"
+    },
+    {
+      "contains": [
+        "CMakeCache.txt"
+      ],
+      "target": "cmake-build-release"
+    }
+  ],
+  "dart": [
+    {
+      "nextTo": [
+        "pubspec.yaml"
+      ],
+      "target": ".dart_tool"
+    },
+    {
+      "nextTo": [
+        "pubspec.yaml"
+      ],
+      "target": "build"
+    }
+  ],
+  "dotnet": [
+    {
+      "contains": [
+        "project.assets.json"
+      ],
+      "target": "obj"
+    }
+  ],
+  "elixir": [
+    {
+      "nextTo": [
+        "mix.exs"
+      ],
+      "target": "_build"
+    },
+    {
+      "nextTo": [
+        "mix.exs"
+      ],
+      "target": "deps"
+    },
+    ".elixir_ls"
+  ],
+  "elm": [
+    {
+      "nextTo": [
+        "elm.json"
+      ],
+      "target": "elm-stuff"
+    }
+  ],
+  "godot": [
+    {
+      "nextTo": [
+        "project.godot"
+      ],
+      "target": ".import"
+    },
+    {
+      "nextTo": [
+        "project.godot"
+      ],
+      "target": ".godot"
+    }
+  ],
+  "haskell": [
+    {
+      "contains": [
+        "cache"
+      ],
+      "target": "dist-newstyle"
+    },
+    ".stack-work"
+  ],
+  "java": [
+    {
+      "nextTo": [
+        "pom.xml"
+      ],
+      "target": "target"
+    },
+    {
+      "nextTo": [
+        "build.gradle"
+      ],
+      "target": "build"
+    },
+    {
+      "nextTo": [
+        "build.gradle.kts"
+      ],
+      "target": "build"
+    },
+    {
+      "nextTo": [
+        "settings.gradle"
+      ],
+      "target": ".gradle"
+    },
+    {
+      "nextTo": [
+        "settings.gradle.kts"
+      ],
+      "target": ".gradle"
+    },
+    {
+      "nextTo": [
+        "build.gradle"
+      ],
+      "target": ".gradle"
+    },
+    {
+      "nextTo": [
+        "build.gradle.kts"
+      ],
+      "target": ".gradle"
+    }
+  ],
+  "node": [
+    "node_modules",
+    ".angular",
+    {
+      "nextTo": [
+        "nx.json"
+      ],
+      "target": ".nx"
+    },
+    {
+      "nextTo": [
+        "package.json"
+      ],
+      "target": ".next"
+    },
+    {
+      "nextTo": [
+        "package.json"
+      ],
+      "target": ".nuxt"
+    },
+    {
+      "contains": [
+        "nitro.json"
+      ],
+      "target": ".output"
+    },
+    {
+      "nextTo": [
+        "package.json"
+      ],
+      "target": ".svelte-kit"
+    },
+    {
+      "contains": [
+        "deps"
+      ],
+      "target": ".vite"
+    },
+    {
+      "nextTo": [
+        "turbo.json"
+      ],
+      "target": ".turbo"
+    },
+    {
+      "nextTo": [
+        "turbo.jsonc"
+      ],
+      "target": ".turbo"
+    },
+    {
+      "nextTo": [
+        "package.json"
+      ],
+      "target": ".parcel-cache"
+    },
+    {
+      "contains": [
+        "index.html",
+        "iframe.html"
+      ],
+      "nextTo": [
+        "package.json",
+        ".storybook"
+      ],
+      "target": "storybook-static"
+    },
+    {
+      "contains": [
+        "DONT-EDIT-THIS-FOLDER"
+      ],
+      "target": ".docusaurus"
+    },
+    {
+      "contains": [
+        "coverage-final.json"
+      ],
+      "target": "coverage"
+    },
+    {
+      "contains": [
+        "lcov.info"
+      ],
+      "target": "coverage"
+    },
+    {
+      "contains": [
+        "clover.xml"
+      ],
+      "target": "coverage"
+    }
+  ],
+  "php": [
+    {
+      "contains": [
+        "autoload.php"
+      ],
+      "nextTo": [
+        "composer.json"
+      ],
+      "target": "vendor"
+    }
+  ],
+  "python": [
+    "__pycache__",
+    {
+      "contains": [
+        "CACHEDIR.TAG"
+      ],
+      "target": ".pytest_cache"
+    },
+    {
+      "contains": [
+        "CACHEDIR.TAG"
+      ],
+      "target": ".mypy_cache"
+    },
+    {
+      "contains": [
+        "CACHEDIR.TAG"
+      ],
+      "target": ".ruff_cache"
+    },
+    {
+      "nextTo": [
+        "tox.ini"
+      ],
+      "target": ".tox"
+    },
+    {
+      "nextTo": [
+        "tox.toml"
+      ],
+      "target": ".tox"
+    },
+    {
+      "nextTo": [
+        "pyproject.toml"
+      ],
+      "target": ".tox"
+    },
+    {
+      "nextTo": [
+        "setup.cfg"
+      ],
+      "target": ".tox"
+    },
+    {
+      "nextTo": [
+        "noxfile.py"
+      ],
+      "target": ".nox"
+    },
+    {
+      "contains": [
+        "pyvenv.cfg"
+      ],
+      "target": ".venv"
+    },
+    {
+      "contains": [
+        "pyvenv.cfg"
+      ],
+      "target": "venv"
+    },
+    {
+      "contains": [
+        "pyvenv.cfg"
+      ],
+      "target": "env"
+    }
+  ],
+  "rust": [
+    {
+      "nextTo": [
+        "Cargo.toml"
+      ],
+      "target": "target"
+    }
+  ],
+  "scala": [
+    {
+      "nextTo": [
+        "build.sbt"
+      ],
+      "target": "target"
+    },
+    {
+      "nextTo": [
+        "build.properties"
+      ],
+      "target": "target"
+    },
+    {
+      "nextTo": [
+        "build.sbt"
+      ],
+      "target": ".bloop"
+    },
+    {
+      "nextTo": [
+        "build.sbt"
+      ],
+      "target": ".metals"
+    }
+  ],
+  "swift": [
+    {
+      "nextTo": [
+        "Package.swift"
+      ],
+      "target": ".build"
+    }
+  ],
+  "terraform": [
+    {
+      "nextTo": [
+        ".terraform.lock.hcl"
+      ],
+      "target": ".terraform"
+    }
+  ],
+  "unity": [
+    {
+      "nextTo": [
+        "Assets",
+        "ProjectSettings"
+      ],
+      "target": "Library"
+    }
+  ],
+  "unreal": [
+    {
+      "nextTo": [
+        "Config",
+        "Content"
+      ],
+      "target": "Intermediate"
+    },
+    {
+      "nextTo": [
+        "Config",
+        "Content"
+      ],
+      "target": "DerivedDataCache"
+    }
+  ],
+  "zig": [
+    {
+      "nextTo": [
+        "build.zig"
+      ],
+      "target": ".zig-cache"
+    },
+    {
+      "nextTo": [
+        "build.zig"
+      ],
+      "target": "zig-cache"
+    },
+    {
+      "nextTo": [
+        "build.zig"
+      ],
+      "target": "zig-out"
+    }
+  ]
+}"#
+    std.json.Value.parse(raw) ?? std.json.Value.Null
+}
+
+fn rules_for(a: Invocation, name: str) -> std.json.Value {
+    let custom = a.profiles.get(name) ?? std.json.Value.Null
+    if !custom.is_null() { return custom.get("targets") ?? std.json.Value.Null }
+    builtin_rules().get(name) ?? std.json.Value.Null
+}
+
+fn rule_matches(rule: std.json.Value, name: str, nearby: Vec<str>, inside: Vec<str>) -> bool {
+    if rule.is_str() { return rule.as_str().unwrap_or("") == name }
+    let target = rule.get("target") ?? std.json.Value.Null
+    if target.as_str().unwrap_or("") != name { return false }
+    for key in ["nextTo", "contains"] {
+        let markers = rule.get(key) ?? std.json.Value.Null
+        for i in 0..markers.len() {
+            let marker = markers.at(i) ?? std.json.Value.Null
+            let file = marker.as_str().unwrap_or("")
+            if key == "nextTo" && !nearby.contains(file) { return false }
+            if key == "contains" && !inside.contains(file) { return false }
+        }
+    }
+    true
+}
+
+fn profile_names(a: Invocation) -> Vec<str> {
+    let names: Vec<str> = ["node", "python", "java", "android", "dotnet", "rust", "elixir", "haskell", "scala", "cpp", "unity", "unreal", "godot", "clojure", "elm", "php", "dart", "swift", "zig", "terraform"]
+    for source in [a.profiles.clone()] {
+        if source is .Object { keys, .. } {
+            for i in 0..source.len() {
+                if !names.contains(keys[i]) { names.push(keys[i].clone()) }
+            }
+        }
+    }
+    names
+}
+
+fn selection(a: Invocation) -> Vec<std.json.Value> {
+    let rules = Vec.new<std.json.Value>()
+    if a.has("--targets") {
+        for target in a.value("--targets").split(",") {
+            rules.push(.Str { value: target.trim() })
+        }
+        return rules
+    }
+    let chosen = if a.has("--profiles") { a.value("--profiles") } else { "node" }
+    let names = if chosen == "all" { profile_names(a) } else { chosen.split(",") }
+    let seen = Vec.new<str>()
+    for raw in names {
+        let name = raw.trim()
+        if seen.contains(name) { continue }
+        seen.push(name.clone())
+        let list = rules_for(a, name)
+        if list.is_null() { return [] }
+        for i in 0..list.len() {
+            rules.push(list.at(i) ?? std.json.Value.Null)
+        }
+    }
+    rules
+}
+
+test "profile marker conditions" {
+    let a = parse(["-p", "all"])
+    assert selection(a).len() == 69
+    assert profile_names(a).len() == 20
+    assert selection(parse(["-t","cache"])).len() == 1
+    assert selection(parse(["-p","rust,rust"])).len() == selection(parse(["-p","rust"])).len()
+    assert selection(parse(["-p","missing"])).is_empty()
+    let r = rules_for(a, "rust").at(0) ?? std.json.Value.Null
+    assert rule_matches(r, "target", ["Cargo.toml"], [])
+    assert !rule_matches(r, "target", [], [])
+}
+
+test "reference rule positives and near misses" {
+    let all = builtin_rules()
+    let randroid00 = (all.get("android") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(randroid00, "build", ["build.gradle"], [])
+    assert !rule_matches(randroid00, "build", [], [])
+    let randroid01 = (all.get("android") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+    assert rule_matches(randroid01, "build", ["build.gradle.kts"], [])
+    assert !rule_matches(randroid01, "build", [], [])
+    let randroid02 = (all.get("android") ?? std.json.Value.Null).at(2) ?? std.json.Value.Null
+    assert rule_matches(randroid02, ".cxx", ["build.gradle"], [])
+    assert !rule_matches(randroid02, ".cxx", [], [])
+    let randroid03 = (all.get("android") ?? std.json.Value.Null).at(3) ?? std.json.Value.Null
+    assert rule_matches(randroid03, ".cxx", ["build.gradle.kts"], [])
+    assert !rule_matches(randroid03, ".cxx", [], [])
+    let rclojure00 = (all.get("clojure") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rclojure00, ".cpcache", ["deps.edn"], [])
+    assert !rule_matches(rclojure00, ".cpcache", [], [])
+    let rcpp00 = (all.get("cpp") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rcpp00, "CMakeFiles", ["CMakeCache.txt"], [])
+    assert !rule_matches(rcpp00, "CMakeFiles", [], [])
+    let rcpp01 = (all.get("cpp") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+    assert rule_matches(rcpp01, "CMakeFiles", ["cmake_install.cmake"], [])
+    assert !rule_matches(rcpp01, "CMakeFiles", [], [])
+    let rcpp02 = (all.get("cpp") ?? std.json.Value.Null).at(2) ?? std.json.Value.Null
+    assert rule_matches(rcpp02, "cmake-build-debug", [], ["CMakeCache.txt"])
+    assert !rule_matches(rcpp02, "cmake-build-debug", [], [])
+    let rcpp03 = (all.get("cpp") ?? std.json.Value.Null).at(3) ?? std.json.Value.Null
+    assert rule_matches(rcpp03, "cmake-build-release", [], ["CMakeCache.txt"])
+    assert !rule_matches(rcpp03, "cmake-build-release", [], [])
+    let rdart00 = (all.get("dart") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rdart00, ".dart_tool", ["pubspec.yaml"], [])
+    assert !rule_matches(rdart00, ".dart_tool", [], [])
+    let rdart01 = (all.get("dart") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+    assert rule_matches(rdart01, "build", ["pubspec.yaml"], [])
+    assert !rule_matches(rdart01, "build", [], [])
+    let rdotnet00 = (all.get("dotnet") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rdotnet00, "obj", [], ["project.assets.json"])
+    assert !rule_matches(rdotnet00, "obj", [], [])
+    let relixir00 = (all.get("elixir") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(relixir00, "_build", ["mix.exs"], [])
+    assert !rule_matches(relixir00, "_build", [], [])
+    let relixir01 = (all.get("elixir") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+    assert rule_matches(relixir01, "deps", ["mix.exs"], [])
+    assert !rule_matches(relixir01, "deps", [], [])
+    let relixir02 = (all.get("elixir") ?? std.json.Value.Null).at(2) ?? std.json.Value.Null
+    assert rule_matches(relixir02, ".elixir_ls", [], [])
+    assert !rule_matches(relixir02, ".elixir_ls-backup", [], [])
+    let relm00 = (all.get("elm") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(relm00, "elm-stuff", ["elm.json"], [])
+    assert !rule_matches(relm00, "elm-stuff", [], [])
+    let rgodot00 = (all.get("godot") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rgodot00, ".import", ["project.godot"], [])
+    assert !rule_matches(rgodot00, ".import", [], [])
+    let rgodot01 = (all.get("godot") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+    assert rule_matches(rgodot01, ".godot", ["project.godot"], [])
+    assert !rule_matches(rgodot01, ".godot", [], [])
+    let rhaskell00 = (all.get("haskell") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rhaskell00, "dist-newstyle", [], ["cache"])
+    assert !rule_matches(rhaskell00, "dist-newstyle", [], [])
+    let rhaskell01 = (all.get("haskell") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+    assert rule_matches(rhaskell01, ".stack-work", [], [])
+    assert !rule_matches(rhaskell01, ".stack-work-backup", [], [])
+    let rjava00 = (all.get("java") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rjava00, "target", ["pom.xml"], [])
+    assert !rule_matches(rjava00, "target", [], [])
+    let rjava01 = (all.get("java") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+    assert rule_matches(rjava01, "build", ["build.gradle"], [])
+    assert !rule_matches(rjava01, "build", [], [])
+    let rjava02 = (all.get("java") ?? std.json.Value.Null).at(2) ?? std.json.Value.Null
+    assert rule_matches(rjava02, "build", ["build.gradle.kts"], [])
+    assert !rule_matches(rjava02, "build", [], [])
+    let rjava03 = (all.get("java") ?? std.json.Value.Null).at(3) ?? std.json.Value.Null
+    assert rule_matches(rjava03, ".gradle", ["settings.gradle"], [])
+    assert !rule_matches(rjava03, ".gradle", [], [])
+    let rjava04 = (all.get("java") ?? std.json.Value.Null).at(4) ?? std.json.Value.Null
+    assert rule_matches(rjava04, ".gradle", ["settings.gradle.kts"], [])
+    assert !rule_matches(rjava04, ".gradle", [], [])
+    let rjava05 = (all.get("java") ?? std.json.Value.Null).at(5) ?? std.json.Value.Null
+    assert rule_matches(rjava05, ".gradle", ["build.gradle"], [])
+    assert !rule_matches(rjava05, ".gradle", [], [])
+    let rjava06 = (all.get("java") ?? std.json.Value.Null).at(6) ?? std.json.Value.Null
+    assert rule_matches(rjava06, ".gradle", ["build.gradle.kts"], [])
+    assert !rule_matches(rjava06, ".gradle", [], [])
+    let rnode00 = (all.get("node") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rnode00, "node_modules", [], [])
+    assert !rule_matches(rnode00, "node_modules-backup", [], [])
+    let rnode01 = (all.get("node") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+    assert rule_matches(rnode01, ".angular", [], [])
+    assert !rule_matches(rnode01, ".angular-backup", [], [])
+    let rnode02 = (all.get("node") ?? std.json.Value.Null).at(2) ?? std.json.Value.Null
+    assert rule_matches(rnode02, ".nx", ["nx.json"], [])
+    assert !rule_matches(rnode02, ".nx", [], [])
+    let rnode03 = (all.get("node") ?? std.json.Value.Null).at(3) ?? std.json.Value.Null
+    assert rule_matches(rnode03, ".next", ["package.json"], [])
+    assert !rule_matches(rnode03, ".next", [], [])
+    let rnode04 = (all.get("node") ?? std.json.Value.Null).at(4) ?? std.json.Value.Null
+    assert rule_matches(rnode04, ".nuxt", ["package.json"], [])
+    assert !rule_matches(rnode04, ".nuxt", [], [])
+    let rnode05 = (all.get("node") ?? std.json.Value.Null).at(5) ?? std.json.Value.Null
+    assert rule_matches(rnode05, ".output", [], ["nitro.json"])
+    assert !rule_matches(rnode05, ".output", [], [])
+    let rnode06 = (all.get("node") ?? std.json.Value.Null).at(6) ?? std.json.Value.Null
+    assert rule_matches(rnode06, ".svelte-kit", ["package.json"], [])
+    assert !rule_matches(rnode06, ".svelte-kit", [], [])
+    let rnode07 = (all.get("node") ?? std.json.Value.Null).at(7) ?? std.json.Value.Null
+    assert rule_matches(rnode07, ".vite", [], ["deps"])
+    assert !rule_matches(rnode07, ".vite", [], [])
+    let rnode08 = (all.get("node") ?? std.json.Value.Null).at(8) ?? std.json.Value.Null
+    assert rule_matches(rnode08, ".turbo", ["turbo.json"], [])
+    assert !rule_matches(rnode08, ".turbo", [], [])
+    let rnode09 = (all.get("node") ?? std.json.Value.Null).at(9) ?? std.json.Value.Null
+    assert rule_matches(rnode09, ".turbo", ["turbo.jsonc"], [])
+    assert !rule_matches(rnode09, ".turbo", [], [])
+    let rnode10 = (all.get("node") ?? std.json.Value.Null).at(10) ?? std.json.Value.Null
+    assert rule_matches(rnode10, ".parcel-cache", ["package.json"], [])
+    assert !rule_matches(rnode10, ".parcel-cache", [], [])
+    let rnode11 = (all.get("node") ?? std.json.Value.Null).at(11) ?? std.json.Value.Null
+    assert rule_matches(rnode11, "storybook-static", ["package.json", ".storybook"], ["index.html", "iframe.html"])
+    assert !rule_matches(rnode11, "storybook-static", ["package.json"], ["index.html", "iframe.html"])
+    let rnode12 = (all.get("node") ?? std.json.Value.Null).at(12) ?? std.json.Value.Null
+    assert rule_matches(rnode12, ".docusaurus", [], ["DONT-EDIT-THIS-FOLDER"])
+    assert !rule_matches(rnode12, ".docusaurus", [], [])
+    let rnode13 = (all.get("node") ?? std.json.Value.Null).at(13) ?? std.json.Value.Null
+    assert rule_matches(rnode13, "coverage", [], ["coverage-final.json"])
+    assert !rule_matches(rnode13, "coverage", [], [])
+    let rnode14 = (all.get("node") ?? std.json.Value.Null).at(14) ?? std.json.Value.Null
+    assert rule_matches(rnode14, "coverage", [], ["lcov.info"])
+    assert !rule_matches(rnode14, "coverage", [], [])
+    let rnode15 = (all.get("node") ?? std.json.Value.Null).at(15) ?? std.json.Value.Null
+    assert rule_matches(rnode15, "coverage", [], ["clover.xml"])
+    assert !rule_matches(rnode15, "coverage", [], [])
+    let rphp00 = (all.get("php") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rphp00, "vendor", ["composer.json"], ["autoload.php"])
+    assert !rule_matches(rphp00, "vendor", [], ["autoload.php"])
+    let rpython00 = (all.get("python") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rpython00, "__pycache__", [], [])
+    assert !rule_matches(rpython00, "__pycache__-backup", [], [])
+    let rpython01 = (all.get("python") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+    assert rule_matches(rpython01, ".pytest_cache", [], ["CACHEDIR.TAG"])
+    assert !rule_matches(rpython01, ".pytest_cache", [], [])
+    let rpython02 = (all.get("python") ?? std.json.Value.Null).at(2) ?? std.json.Value.Null
+    assert rule_matches(rpython02, ".mypy_cache", [], ["CACHEDIR.TAG"])
+    assert !rule_matches(rpython02, ".mypy_cache", [], [])
+    let rpython03 = (all.get("python") ?? std.json.Value.Null).at(3) ?? std.json.Value.Null
+    assert rule_matches(rpython03, ".ruff_cache", [], ["CACHEDIR.TAG"])
+    assert !rule_matches(rpython03, ".ruff_cache", [], [])
+    let rpython04 = (all.get("python") ?? std.json.Value.Null).at(4) ?? std.json.Value.Null
+    assert rule_matches(rpython04, ".tox", ["tox.ini"], [])
+    assert !rule_matches(rpython04, ".tox", [], [])
+    let rpython05 = (all.get("python") ?? std.json.Value.Null).at(5) ?? std.json.Value.Null
+    assert rule_matches(rpython05, ".tox", ["tox.toml"], [])
+    assert !rule_matches(rpython05, ".tox", [], [])
+    let rpython06 = (all.get("python") ?? std.json.Value.Null).at(6) ?? std.json.Value.Null
+    assert rule_matches(rpython06, ".tox", ["pyproject.toml"], [])
+    assert !rule_matches(rpython06, ".tox", [], [])
+    let rpython07 = (all.get("python") ?? std.json.Value.Null).at(7) ?? std.json.Value.Null
+    assert rule_matches(rpython07, ".tox", ["setup.cfg"], [])
+    assert !rule_matches(rpython07, ".tox", [], [])
+    let rpython08 = (all.get("python") ?? std.json.Value.Null).at(8) ?? std.json.Value.Null
+    assert rule_matches(rpython08, ".nox", ["noxfile.py"], [])
+    assert !rule_matches(rpython08, ".nox", [], [])
+    let rpython09 = (all.get("python") ?? std.json.Value.Null).at(9) ?? std.json.Value.Null
+    assert rule_matches(rpython09, ".venv", [], ["pyvenv.cfg"])
+    assert !rule_matches(rpython09, ".venv", [], [])
+    let rpython10 = (all.get("python") ?? std.json.Value.Null).at(10) ?? std.json.Value.Null
+    assert rule_matches(rpython10, "venv", [], ["pyvenv.cfg"])
+    assert !rule_matches(rpython10, "venv", [], [])
+    let rpython11 = (all.get("python") ?? std.json.Value.Null).at(11) ?? std.json.Value.Null
+    assert rule_matches(rpython11, "env", [], ["pyvenv.cfg"])
+    assert !rule_matches(rpython11, "env", [], [])
+    let rrust00 = (all.get("rust") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rrust00, "target", ["Cargo.toml"], [])
+    assert !rule_matches(rrust00, "target", [], [])
+    let rscala00 = (all.get("scala") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rscala00, "target", ["build.sbt"], [])
+    assert !rule_matches(rscala00, "target", [], [])
+    let rscala01 = (all.get("scala") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+    assert rule_matches(rscala01, "target", ["build.properties"], [])
+    assert !rule_matches(rscala01, "target", [], [])
+    let rscala02 = (all.get("scala") ?? std.json.Value.Null).at(2) ?? std.json.Value.Null
+    assert rule_matches(rscala02, ".bloop", ["build.sbt"], [])
+    assert !rule_matches(rscala02, ".bloop", [], [])
+    let rscala03 = (all.get("scala") ?? std.json.Value.Null).at(3) ?? std.json.Value.Null
+    assert rule_matches(rscala03, ".metals", ["build.sbt"], [])
+    assert !rule_matches(rscala03, ".metals", [], [])
+    let rswift00 = (all.get("swift") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rswift00, ".build", ["Package.swift"], [])
+    assert !rule_matches(rswift00, ".build", [], [])
+    let rterraform00 = (all.get("terraform") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rterraform00, ".terraform", [".terraform.lock.hcl"], [])
+    assert !rule_matches(rterraform00, ".terraform", [], [])
+    let runity00 = (all.get("unity") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(runity00, "Library", ["Assets", "ProjectSettings"], [])
+    assert !rule_matches(runity00, "Library", ["Assets"], [])
+    let runreal00 = (all.get("unreal") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(runreal00, "Intermediate", ["Config", "Content"], [])
+    assert !rule_matches(runreal00, "Intermediate", ["Config"], [])
+    let runreal01 = (all.get("unreal") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+    assert rule_matches(runreal01, "DerivedDataCache", ["Config", "Content"], [])
+    assert !rule_matches(runreal01, "DerivedDataCache", ["Config"], [])
+    let rzig00 = (all.get("zig") ?? std.json.Value.Null).at(0) ?? std.json.Value.Null
+    assert rule_matches(rzig00, ".zig-cache", ["build.zig"], [])
+    assert !rule_matches(rzig00, ".zig-cache", [], [])
+    let rzig01 = (all.get("zig") ?? std.json.Value.Null).at(1) ?? std.json.Value.Null
+    assert rule_matches(rzig01, "zig-cache", ["build.zig"], [])
+    assert !rule_matches(rzig01, "zig-cache", [], [])
+    let rzig02 = (all.get("zig") ?? std.json.Value.Null).at(2) ?? std.json.Value.Null
+    assert rule_matches(rzig02, "zig-out", ["build.zig"], [])
+    assert !rule_matches(rzig02, "zig-out", [], [])
+}
+
+fn description(name: str) -> str {
+    match name {
+        "node" => "Node.js dependencies and generated artifacts.",
+        "python" => "Python caches and virtual environments.",
+        "java" => "Maven and Gradle build outputs and project-local Gradle caches.",
+        "android" => "Android build outputs and native build intermediates.",
+        "dotnet" => "NuGet-backed .NET build intermediates.",
+        "rust" => "Cargo build outputs in the workspace root.",
+        "elixir" => "Mix build outputs, dependencies and ElixirLS caches.",
+        "haskell" => "Cabal and Stack build artifacts.",
+        "scala" => "sbt build outputs and Bloop and Metals caches.",
+        "cpp" => "CMake intermediates and CLion build directories.",
+        "unity" => "Unity asset cache. Close the editor first and expect a full reimport.",
+        "unreal" => "Unreal Engine intermediates and derived data cache. Close the editor first.",
+        "godot" => "Godot import caches and local editor state. Close the editor first.",
+        "clojure" => "Clojure CLI classpath caches.",
+        "elm" => "Elm build artifacts.",
+        "php" => "Composer dependencies.",
+        "dart" => "Dart and Flutter tool caches and build outputs.",
+        "swift" => "Swift Package Manager build outputs.",
+        "zig" => "Zig caches and build outputs.",
+        "terraform" => "Terraform providers and modules. Needs terraform init again and resets the selected workspace.",
+        "all" => "All the profiles above together. Review results before deleting.",
+        _ => ""
+    }
+}
+
+fn listing(a: Invocation) -> str {
+    let text = " Available profiles \nRemember: context matters. What's safe to remove in one project or ecosystem could be important in another.\n\n"
+    let all = Vec.new<str>()
+    let names = profile_names(a)
+    names.push("all")
+    for name in names {
+        let custom = a.profiles.get(name) ?? std.json.Value.Null
+        let field = custom.get("description") ?? std.json.Value.Null
+        let desc = field.as_str().unwrap_or(description(name))
+        let default = if a.defaults.contains(name) { " (default)" } else { "" }
+        text.push(" $name$default - $desc\n ")
+        let targets = Vec.new<str>()
+        let rules = rules_for(a, name)
+        for i in 0..rules.len() {
+            let r = rules.at(i) ?? std.json.Value.Null
+            let target = r.get("target") ?? std.json.Value.Null
+            let value = r.as_str().unwrap_or(target.as_str().unwrap_or(""))
+            if !targets.contains(value) { targets.push(value.clone()) }
+            if !all.contains(value) { all.push(value.clone()) }
+        }
+        if name == "all" { text.push(std.text.join(all, ",")) }
+        else { text.push(std.text.join(targets, ",")) }
+        text.push("\n\n")
+    }
+    text.push("\n")
+    text
+}
+
+test "custom profile replaces builtin" {
+    let a = parse(["-p"])
+    assert configure(mut a, r#"{"profiles":{"node":{"description":"Override","targets":["local"]}}}"#) == ""
+    assert listing(a).contains("node (default) - Override\n local\n")
+}
