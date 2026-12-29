@@ -31,8 +31,29 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Fs } 
             std.sys.Process.exit(1)
             return
         }
-        std.sys.Stdio.write_out("Scanning unavailable in this build.\n")?
-        std.sys.Process.exit(2)
+        if request.has("--delete-all") || request.has("--json") || request.has("--json-stream") {
+            std.sys.Stdio.write_out("Unsupported mode in read-only build.\n")?
+            std.sys.Process.exit(2)
+            return
+        }
+        let root = request.root(".", home, "")
+        if root.is_empty() || !valid_patterns(request) {
+            std.sys.Stdio.write_out("Invalid scan root or exclusion\n")?
+            std.sys.Process.exit(1)
+            return
+        }
+        let valid = try { std.sys.Fs.lstat(root)?.kind is .Dir } catch { _ => false }
+        if !valid {
+            std.sys.Stdio.write_out("Expected an accessible directory as scan root\n")?
+            std.sys.Process.exit(1)
+            return
+        }
+        let base = std.path.resolve(root)?
+        walk(base, request) { path =>
+            std.sys.Stdio.write_out(std.json.encode(path))?
+            std.sys.Stdio.write_out("\n")?
+            true
+        }?
     } else {
         std.sys.Stdio.write_out(request.message)?
         if request.code != 0 { std.sys.Process.exit(request.code) }
