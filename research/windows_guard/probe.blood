@@ -1,0 +1,290 @@
+namespace guard_probe
+
+// Windows-x64 research fixture only, never a Slay removal interface.
+// All native object names are either a newly created random runner-temp
+// fixture or fixed single components below handles created by the probe.
+@repr(C) @derive(Copy)
+struct UnicodeString { len: u16, max: u16, pad: u32, data: u64 }
+@repr(C) @derive(Copy)
+struct ObjectAttributes { len: u32, pad0: u32, dir: u64, name: u64, flags: u32, pad1: u32, security: u64, qos: u64 }
+@repr(C) @derive(Copy)
+struct IoStatus { status: u64, info: u64 }
+@repr(C) @derive(Copy, Eq)
+struct Identity { volume: u64, low: u64, high: u64 }
+@repr(C) @derive(Copy)
+struct RenameInfo { flags: u32, pad: u32, root: u64, len: u32, leaf: [u16; 16] }
+@repr(C) @derive(Copy)
+struct TagInfo { attrs: u32, tag: u32 }
+@repr(C) @derive(Copy)
+struct AclInfo { count: u32, bytes_used: u32, bytes_free: u32 }
+@repr(C) @derive(Copy)
+struct Ace { typ: u8, flags: u8, len: u16, mask: u32 }
+
+extern service Win {
+    fn allocate(flags: u32, n: u64) -> u64 = "LocalAlloc"
+    fn free(p: u64) -> u64 = "LocalFree"
+    fn process() -> u64 = "GetCurrentProcess"
+    fn token(p: u64, access: u32, mut h: u64) -> i32 = "OpenProcessToken"
+    fn token_info(h: u64, class: u32, p: std.ffi.MutPtr<u8>, len: u32, mut used: u32) -> i32 = "GetTokenInformation"
+    fn sid_len(p: u64) -> u32 = "GetLengthSid"
+    fn valid_sid(p: u64) -> i32 = "IsValidSid"
+    fn equal_sid(a: u64, b: u64) -> i32 = "EqualSid"
+    fn init_sd(p: u64, revision: u32) -> i32 = "InitializeSecurityDescriptor"
+    fn init_acl(p: u64, len: u32, rev: u32) -> i32 = "InitializeAcl"
+    fn ace(p: u64, rev: u32, flags: u32, mask: u32, sid: u64) -> i32 = "AddAccessAllowedAceEx"
+    fn owner(p: u64, sid: u64, defaulted: i32) -> i32 = "SetSecurityDescriptorOwner"
+    fn dacl(p: u64, present: i32, acl: u64, defaulted: i32) -> i32 = "SetSecurityDescriptorDacl"
+    fn protect(p: u64, interest: u16, value: u16) -> i32 = "SetSecurityDescriptorControl"
+    fn acl_info(p: u64, mut info: AclInfo, len: u32, class: u32) -> i32 = "GetAclInformation"
+    fn get_ace(p: u64, index: u32, mut ace: u64) -> i32 = "GetAce"
+    fn get_control(p: u64, mut control: u16, mut revision: u32) -> i32 = "GetSecurityDescriptorControl"
+    fn get_security(h: u64, typ: u32, flags: u32, mut owner: u64, group: u64, mut acl: u64, sacl: u64, mut sd: u64) -> u32 = "GetSecurityInfo"
+    fn create(mut handle: u64, access: u32, attrs: ObjectAttributes, mut status: IoStatus,
+              alloc: u64, file_attrs: u32, share: u32, disposition: u32, options: u32,
+              ea: u64, ea_len: u32) -> i32 = "NtCreateFile"
+    fn close(h: u64) -> i32 = "CloseHandle"
+    fn write(h:u64,@ptr data:[u8],n:u32,mut done:u32,overlapped:u64)->i32 = "WriteFile"
+    fn read(h:u64,data:std.ffi.MutPtr<u8>,n:u32,mut done:u32,overlapped:u64)->i32 = "ReadFile"
+    fn drive_type(@ptr name: [u16]) -> u32 = "GetDriveTypeW"
+    fn volume_info(h:u64, label:u64, label_len:u32, mut serial:u32, mut max_name:u32, mut flags:u32, fs:std.ffi.MutPtr<u16>, fs_len:u32) -> i32 = "GetVolumeInformationByHandleW"
+    fn get_info(h: u64, class: u32, p: std.ffi.MutPtr<u8>, size: u32) -> i32 = "GetFileInformationByHandleEx"
+    fn set_info(h: u64, class: u32, p: std.ffi.Ptr<u8>, size: u32) -> i32 = "SetFileInformationByHandle"
+}
+
+fn alloc(n: u64) -> u64 needs { Win } {
+    let p = Win.allocate(0x0040, n)
+    assert p != 0
+    p
+}
+fn parts(h: u64, class: u32, n: u64) -> u64 needs { Win, std.Unsafe } {
+    let p = alloc(n)
+    assert Win.get_info(h, class, std.ffi.MutPtr.from_raw<u8>(p), n.to_u32()) != 0
+    p
+}
+fn file_tag(h:u64)->TagInfo needs { Win,std.Unsafe } {
+    let t=parts(h,9,8)
+    let tag=std.ffi.Ptr.from_raw<TagInfo>(t).read()
+    let _=Win.free(t)
+    tag
+}
+fn raw_identity(h:u64)->Identity needs { Win,std.Unsafe } {
+    let p=parts(h,18,24)
+    let id = std.ffi.Ptr.from_raw<Identity>(p).read()
+    let _ = Win.free(p)
+    assert id.low != 0 || id.high != 0
+    id
+}
+fn identify(h:u64,dir:bool)->Identity needs { Win,std.Unsafe } {
+    let tag=file_tag(h)
+    assert (tag.attrs & 0x400)==0
+    assert ((tag.attrs & 0x10)!=0)==dir
+    raw_identity(h)
+}
+
+fn open_raw(parent: u64, text: str, new_dir: bool, new_file: bool, sd: u64) -> (i32,u64,u64) needs { Win, std.Unsafe } {
+    let s = std.bytes.of_str(text)
+    assert !s.is_empty() && s.len() < 1024
+    if parent != 0 {
+        assert text != "." && text != ".."
+        assert !text.contains("/") && !text.contains("\\") && !text.contains(":")
+    }
+    let p = alloc((s.len()+1)*2)
+    for i in 0..s.len() {
+        assert s[i] > 0 && s[i] < 128
+        std.ffi.MutPtr.from_raw<u16>(p).write_at(i, s[i].to_u16())
+    }
+    let u = alloc(16)
+    std.ffi.MutPtr.from_raw<UnicodeString>(u).write(UnicodeString {
+        len:(s.len()*2).to_u16(), max:((s.len()+1)*2).to_u16(), pad:0, data:p
+    })
+    let attrs = ObjectAttributes { len:48, pad0:0, dir:parent, name:u, flags:0x40, pad1:0, security:sd, qos:0 }
+    let iosb=IoStatus {status:0,info:0}
+    let h:u64=0
+    // Root is a documented NT path under a disposable runner temp.
+    // For existing entries use type-neutral open + no-follow; for created
+    // directories use FILE_CREATE (fail if exists), never OPEN_IF.
+    let disposition:u32=if new_dir || new_file { 2 } else { 1 }
+    let access:u32=if new_dir { 0x001F01FF } else if new_file { 0x00110083 } else { 0x00100081 }
+    let options:u32=0x20 | (if new_dir { 1 } else if new_file { 0x40 } else { 0x00200000 })
+    let share:u32=if disposition==2 { 1 } else { 7 }
+    let result=Win.create(mut h, access, attrs, mut iosb, 0, 0, share, disposition, options, 0, 0)
+    let _ = Win.free(u)
+    let _ = Win.free(p)
+    (result,h,iosb.info)
+}
+
+fn open_new(parent:u64,text:str,new_dir:bool,new_file:bool,sd:u64)->u64 needs { Win,std.Unsafe } {
+    let (status,h,info)=open_raw(parent,text,new_dir,new_file,sd)
+    assert status>=0 && h!=0
+    if new_dir || new_file { assert info==2 } // FILE_CREATED
+    h
+}
+
+fn check_private(h:u64,sid:u64) needs { Win,std.Unsafe } {
+    let owner:u64=0
+    let acl:u64=0
+    let sd:u64=0
+    assert Win.get_security(h,1,5,mut owner,0,mut acl,0,mut sd) == 0
+    assert owner != 0 && acl != 0 && sd != 0
+    assert Win.equal_sid(owner,sid)!=0
+    let control:u16=0
+    let rev:u32=0
+    assert Win.get_control(sd,mut control,mut rev)!=0
+    assert (control & 0x1000)!=0
+    let info=AclInfo {count:0,bytes_used:0,bytes_free:0}
+    assert Win.acl_info(acl,mut info,12,2)!=0
+    assert info.count == 1
+    let addr:u64=0
+    assert Win.get_ace(acl,0,mut addr)!=0 && addr!=0
+    let ace=std.ffi.Ptr.from_raw<Ace>(addr).read()
+    assert ace.typ == 0 && ace.flags == 3 && ace.mask == 0x001F01FF && ace.len >= 16
+    assert Win.equal_sid(addr+8,sid)!=0
+    let _=Win.free(sd)
+}
+
+fn rename_fixed(h:u64, stage:u64, occupied:bool) -> bool needs { Win,std.Unsafe } {
+    let info=RenameInfo { flags:0,pad:0,root:stage,len:if occupied {16} else {14},leaf:[0;16] }
+    let name=std.bytes.of_str(if occupied {"occupied"} else {"pending"})
+    for i in 0..name.len() { info.leaf[i]=name[i].to_u16() }
+    let p=alloc(std.mem.size_of<RenameInfo>())
+    std.ffi.MutPtr.from_raw<RenameInfo>(p).write(info)
+    let ok=Win.set_info(h,3,std.ffi.Ptr.from_raw<u8>(p), std.mem.size_of<RenameInfo>().to_u32()) !=0
+    let _=Win.free(p)
+    ok
+}
+
+// The workflow creates this separate fixture and marker first. This test is
+// read-only; it demonstrates that the relative no-follow open sees the junction
+// object rather than its target and gives the guard an explicit reject signal.
+fn verify_reparse(temp:str) needs { Win,std.Unsafe } {
+    let parent=open_new(0,"\\??\\$temp\\slay-win-reparse-fixture",false,false,0)
+    let root_id=identify(parent,true)
+    let target=open_new(parent,"target",false,false,0)
+    let target_id=identify(target,true)
+    let junction=open_new(parent,"junction",false,false,0)
+    let tag=file_tag(junction)
+    assert (tag.attrs & 0x400)!=0 && tag.tag==0xA0000003
+    let junction_id=raw_identity(junction)
+    assert root_id.volume==target_id.volume && target_id.volume==junction_id.volume
+    assert junction_id!=target_id
+    assert Win.close(junction)!=0 && Win.close(target)!=0 && Win.close(parent)!=0
+}
+
+fn verify(temp:str,token:u64,random:str) needs { Win,std.Unsafe } {
+    // Own the token buffer for the entire period that its embedded SID is used.
+    let user=alloc(4096)
+    let used:u32=0
+    assert Win.token_info(token,1,std.ffi.MutPtr.from_raw<u8>(user),4096,mut used)!=0
+    assert used>=16 && used<=4096
+    let sid=std.ffi.Ptr.from_raw<u64>(user).read()
+    assert sid>=user && sid+8<=user+used.to_u64()
+    assert Win.valid_sid(sid)!=0 && sid+Win.sid_len(sid).to_u64()<=user+used.to_u64()
+    let sd=alloc(64)
+    let acl=alloc(256)
+    assert Win.init_sd(sd,1)!=0 && Win.init_acl(acl,256,2)!=0
+    assert Win.ace(acl,2,3,0x001F01FF,sid)!=0
+    assert Win.owner(sd,sid,0)!=0 && Win.dacl(sd,1,acl,0)!=0
+    assert Win.protect(sd,0x1000,0x1000)!=0
+    // This fixture is intentionally limited to a local fixed NTFS volume.
+    let drive:Vec<u16>=[std.bytes.of_str(temp)[0].to_u16(),58,92,0]
+    assert Win.drive_type(drive.view_of())==3
+    // Atomic creation of a random directory in the runner-temp directory.
+    let base=open_new(0,"\\??\\$temp\\slay-win-guard-$random",true,false,sd)
+    let bid=identify(base,true)
+    let serial:u32=0
+    let max_name:u32=0
+    let flags:u32=0
+    let fsbuf=alloc(64)
+    let filesystem=std.ffi.MutPtr.from_raw<u16>(fsbuf)
+    assert Win.volume_info(base,0,0,mut serial,mut max_name,mut flags,filesystem,32)!=0
+    assert filesystem.read_at(0)==78 && filesystem.read_at(1)==84 && filesystem.read_at(2)==70 && filesystem.read_at(3)==83 && filesystem.read_at(4)==0
+    let _=Win.free(fsbuf)
+    check_private(base,sid)
+    let stage=open_new(base,"stage",true,false,sd)
+    let sid_file=identify(stage,true)
+    assert bid.volume == sid_file.volume && bid != sid_file
+    check_private(stage,sid)
+    let occupied=open_new(stage,"occupied",false,true,0)
+    let occupied_id=identify(occupied,false)
+    let marker=std.bytes.of_str("untouched")
+    let written:u32=0
+    assert Win.write(occupied,marker.view_of(),marker.len().to_u32(),mut written,0)!=0
+    assert written==marker.len().to_u32()
+    assert Win.close(occupied)!=0
+    let source=open_new(base,"item",false,true,0)
+    let source_id=identify(source,false)
+    assert source_id.volume == sid_file.volume && source_id != occupied_id
+    // Preserve the occupied file and source, then rename only the verified,
+    // still-open newly created source into the verified private directory.
+    assert !rename_fixed(source,stage,true)
+    let existing=open_new(stage,"occupied",false,false,0)
+    assert identify(existing,false)==occupied_id && identify(source,false)==source_id
+    assert Win.close(existing)!=0
+    assert rename_fixed(source,stage,false)
+    assert identify(source,false)==source_id
+    let (old_status,old_handle,_)=open_raw(base,"item",false,false,0)
+    if old_handle!=0 { let _=Win.close(old_handle) }
+    assert old_status == -1073741772
+    let reopened=open_new(stage,"pending",false,false,0)
+    assert identify(reopened,false)==source_id
+    assert Win.close(reopened)!=0
+    // FileDispositionInfo: mark ONLY our own freshly created empty file
+    // on the SAME verified source handle. No path based removal.
+    assert identify(source,false)==source_id
+    let stp=parts(source,1,24)
+    let standard=std.ffi.Ptr.from_raw<std.sys.WinFileStandardInfo>(stp).read()
+    assert standard.eof_size==0 && standard.num_links==1 && standard.dir==0
+    let _=Win.free(stp)
+    let disposition=alloc(1)
+    std.ffi.MutPtr.from_raw<u8>(disposition).write(1)
+    assert Win.set_info(source,4,std.ffi.Ptr.from_raw<u8>(disposition),1)!=0
+    let _=Win.free(disposition)
+    assert Win.close(source)!=0
+    let (missing_status,missing_handle,_)=open_raw(stage,"pending",false,false,0)
+    if missing_handle!=0 { let _=Win.close(missing_handle) }
+    assert missing_status == -1073741772 // STATUS_OBJECT_NAME_NOT_FOUND
+    let intact=open_new(stage,"occupied",false,false,0)
+    assert identify(intact,false)==occupied_id
+    let buffer=alloc(marker.len())
+    let read:u32=0
+    assert Win.read(intact,std.ffi.MutPtr.from_raw<u8>(buffer),marker.len().to_u32(),mut read,0)!=0
+    assert read==marker.len().to_u32()
+    for i in 0..marker.len() { assert std.ffi.Ptr.from_raw<u8>(buffer).read_at(i)==marker[i] }
+    let _=Win.free(buffer)
+    assert Win.close(intact)!=0 && Win.close(stage)!=0 && Win.close(base)!=0
+    let _=Win.free(acl)
+    let _=Win.free(sd)
+    let _=Win.free(user)
+}
+
+pub fn main() needs { std.sys.Env,std.sys.Random,std.sys.Stdio } fails { std.sys.IoError } {
+    // No command line inputs; never run this probe against user paths.
+    assert std.os.windows()
+    assert std.os.args().is_empty()
+    // Windows-x64 SDK wire sizes. No assumptions about 32-bit layouts.
+    assert std.mem.size_of<UnicodeString>()==16
+    assert std.mem.size_of<ObjectAttributes>()==48
+    assert std.mem.size_of<IoStatus>()==16
+    assert std.mem.size_of<Identity>()==24
+    assert std.mem.size_of<RenameInfo>()==56
+    assert std.mem.size_of<TagInfo>()==8
+    assert std.mem.size_of<AclInfo>()==12
+    assert std.mem.size_of<Ace>()==8
+    assert (std.os.env("GITHUB_ACTIONS") ?? "") == "true"
+    assert (std.os.env("RUNNER_OS") ?? "") == "Windows"
+    let temp=(std.os.env("RUNNER_TEMP") ?? "").replace("/","\\")
+    assert temp.len()>3 && temp[1..3].clone()==":\\"
+    assert !temp.contains("..")
+    let random=std.enc.hex_str(std.sys.Random.bytes(16) catch { _ => { assert false; [] } })
+    assert random.len()==32
+    provide { std.Unsafe } {
+        provide { Win } {
+            let token:u64=0
+            assert Win.token(Win.process(),8,mut token)!=0
+            verify_reparse(temp)
+            verify(temp,token,random)
+            assert Win.close(token)!=0
+        }
+    }
+    std.sys.Stdio.write_out("PASS: full ID and same-handle private non-replacing quarantine on a newly created fixture. Same-handle disposition of the self-created empty file verified; occupied fixture preserved.\n")?
+}

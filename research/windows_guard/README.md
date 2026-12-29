@@ -1,0 +1,42 @@
+# Windows handle guard primitive proof (research only)
+
+This package is NOT the Slay CLI, is not imported by the CLI, and must not be
+published or used as a native remover. It tests one narrow Windows x64 fixture
+under GitHub-hosted Windows 2022. The executable accepts no arguments.
+It creates a new random directory in the ephemeral runner's temporary directory
+using FILE_CREATE; it will not open an existing directory at this generated name.
+All subsequent object names are fixed single components opened relative to a
+verified directory handle. Only its own newly created empty single-link file can
+receive the same-handle disposition call. No recursive removal is implemented.
+
+A separate workflow-created read-only junction fixture must expose the junction
+itself (mount-point tag and a different full ID from its target) through the same
+relative no-follow open. The marker under its target remains untouched.
+
+Before mutation, verify fixed local NTFS, full volume and 128-bit file IDs,
+non-reparse directory/file types, and an owner-only protected DACL on both
+newly created fixture root and private stage, by querying their retained handles.
+The existing occupied marker must survive a no-replace rename attempt,
+the successful rename preserves the full ID on the open source handle and at
+the relative staged name, and a same-handle disposition marks only the verified
+empty, single-link source. Reopen by the staged relative name after closing the
+source must report STATUS_OBJECT_NAME_NOT_FOUND. The occupied marker retains
+its full ID and original bytes. Any failed or unsupported condition traps; no
+path-based fallback or recursive delete exists. The ephemeral runner discards
+the remaining fixture at job end.
+
+Sources for the x64 wire structures and flags:
+- [NtCreateFile](https://learn.microsoft.com/windows/win32/api/winternl/nf-winternl-ntcreatefile), [OBJECT_ATTRIBUTES](https://learn.microsoft.com/windows/win32/api/ntdef/ns-ntdef-_object_attributes).
+- [FILE_ID_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_id_info), [FILE_ATTRIBUTE_TAG_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_attribute_tag_info), [FILE_STANDARD_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_standard_info).
+- [FILE_RENAME_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_rename_info), [FILE_DISPOSITION_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_disposition_info).
+- [GetSecurityInfo](https://learn.microsoft.com/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo), [SetSecurityDescriptorControl](https://learn.microsoft.com/windows/win32/api/securitybaseapi/nf-securitybaseapi-setsecuritydescriptorcontrol).
+- Blood v0.0.26's own Windows implementation uses the same x64 rename buffer offsets and metadata layouts ([runtime](https://github.com/anomalyco/blood/blob/v0.0.26/std/sys/pal/win/fs/mutate.blood#L629-L744), [types](https://github.com/anomalyco/blood/blob/v0.0.26/std/sys/pal/win/fs.blood)).
+
+Not a recursive-guard proof. Product integration still needs scan-time full ID
+and ancestor tracking, non-reparse single-component root walking, exhaustive
+handle-relative enumeration under retained parents, same-volume policy, manifest
+validation and robust recovery after interruption, hardlink/read-only/locked-file
+semantics, and native acceptance across supported filesystems. The test does not
+claim protection from adversarial processes with the same token, mounted volume
+changes, arbitrary ancestor reparsing, or non-NTFS/network filesystems. Do not
+enable a Windows cleanup feature from a green primitive result alone.
