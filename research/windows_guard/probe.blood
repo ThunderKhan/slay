@@ -22,6 +22,7 @@ struct Ace { typ: u8, flags: u8, len: u16, mask: u32 }
 
 extern service Win {
     fn allocate(flags: u32, n: u64) -> u64 = "LocalAlloc"
+    fn last_error()->u32 = "GetLastError"
     fn free(p: u64) -> u64 = "LocalFree"
     fn process() -> u64 = "GetCurrentProcess"
     fn token(p: u64, access: u32, mut h: u64) -> i32 = "OpenProcessToken"
@@ -142,14 +143,16 @@ fn check_private(h:u64,sid:u64) needs { Win,std.Unsafe } {
     let _=Win.free(sd)
 }
 
-fn rename_fixed(h:u64, stage:u64, occupied:bool) -> bool needs { Win,std.Unsafe } {
+fn rename_fixed(h:u64, stage:u64, occupied:bool) -> bool needs { Win,std.Unsafe,std.sys.Stdio } {
     let info=RenameInfo { flags:0,pad:0,root:stage,len:if occupied {16} else {14},leaf:[0;16] }
     let name=std.bytes.of_str(if occupied {"occupied"} else {"pending"})
     for i in 0..name.len() { info.leaf[i]=name[i].to_u16() }
     let p=alloc(std.mem.size_of<RenameInfo>())
     std.ffi.MutPtr.from_raw<RenameInfo>(p).write(info)
     let ok=Win.set_info(h,3,std.ffi.Ptr.from_raw<u8>(p), std.mem.size_of<RenameInfo>().to_u32()) !=0
+    let error=if ok { 0 } else { Win.last_error() }
     let _=Win.free(p)
+    std.sys.Stdio.write_out("Win32 rename fixture occupied=$occupied ok=$ok error=$error\n") ?? ()
     ok
 }
 
@@ -170,7 +173,7 @@ fn verify_reparse(temp:str) needs { Win,std.Unsafe } {
     assert Win.close(junction)!=0 && Win.close(target)!=0 && Win.close(parent)!=0
 }
 
-fn verify(temp:str,token:u64,random:str) needs { Win,std.Unsafe } {
+fn verify(temp:str,token:u64,random:str) needs { Win,std.Unsafe,std.sys.Stdio } {
     // Own the token buffer for the entire period that its embedded SID is used.
     let user=alloc(4096)
     let used:u32=0
