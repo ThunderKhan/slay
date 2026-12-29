@@ -36,8 +36,9 @@ No global symlink, services or shell startup files are created.
 
 From the same source revision, run `npm ci --ignore-scripts` in `adapter/`, then from
 the repo root run `python tools/distribution.py pack-adapter artifacts`. Install the
-local `slay-npkill-adapter-0.1.0.tgz` in a consumer project with
-`npm install --ignore-scripts <absolute-path-to-tgz>`. This may resolve RxJS from npm.
+local `slay-npkill-adapter-0.1.0.tgz` only after checking the digest from the trusted
+builder with `python tools/distribution.py verify-adapter <tgz> <expected-SHA256>`.
+In a consumer project run `npm install --ignore-scripts <absolute-path-to-tgz>`. This may resolve RxJS from npm.
 Set `SLAY_BIN` to the **absolute path** of the matching native executable.
 Import `Npkill` from `slay-npkill-adapter`. Use `npm uninstall slay-npkill-adapter`
 in that consumer workspace to remove it. No automatic downloads or package publication.
@@ -47,17 +48,34 @@ in that consumer workspace to remove it. No automatic downloads or package publi
 Run `python tests/distribution/check.py <release-binary> <extracted-blood-0.0.26>` on
 each native OS. With dependencies installed in `adapter/`, run
 `python tests/distribution/adapter.py <release-binary>` to exercise npm tarball install,
-an actual adapter scan, and uninstall in a temporary consumer project.
+an actual public API scan, package declaration typecheck, and uninstall in a temporary consumer project.
 
 On Linux build the pinned npkill oracle as in [REFERENCE.md](REFERENCE.md). With GNU
 time and Python 3.11+ run:
 
-    python tests/distribution/benchmark.py <release-binary> <built-npkill-checkout> <new-result.json>
+    python tests/distribution/benchmark.py <release-binary> <built-npkill-checkout> <new-result.json> --mode full
+    python tests/distribution/benchmark.py <release-binary> <built-npkill-checkout> <new-result.json> --mode discovery
 
 This read-only workload compares result paths, **allocated** bytes, exact project
 timestamps and risk flags against independent fixture expectations before reporting any
 timing. It alternates tool order, uses separately recreated identical trees, and keeps raw
 first-result/completion times, peak RSS, sample counts, p95 and medians by group.
+The full workload measures age and allocated size; discovery mode disables both.
+`--mode allocation` measures size without age. Reported raw observations include the
+source revision, binary digest, executable size, upstream revision, candidate count,
+normalized output digest, CPU affinity, filesystem and options. GNU time measures the
+command's maximum resident memory, not the simultaneous aggregate of its child processes.
 First-touch of a freshly populated fixture is not a device cold-cache measurement.
 Do not generalize from one fixture or claim a speedup when outputs differ. No release
 has passed solely because a packaging or benchmarking script exists.
+
+## Continuous integration and release boundary
+
+The Distribution rehearsal workflow builds from the actual checkout, runs a fresh native
+install and consumer tarball install on each supported host, and retains Linux JSON timing
+evidence as a temporary Actions artifact (not a downloadable product release). MacOS and
+Windows checks must verify unsupported removal fails closed on a disposable fixture.
+The workflow deliberately has no registry or GitHub Releases permissions. T013 parity
+including unavailable platform removal behavior, true cold-cache measurements (on a
+dedicated machine), and independent evidence review remain release gates. A green
+distribution job alone does not authorize publication or claim complete npkill parity.

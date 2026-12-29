@@ -15,14 +15,14 @@ import distribution as dist
 
 
 def check(binary, toolchain):
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP")) as tmp:
         root = Path(tmp)
         bundle = dist.pack(binary, root/"one", toolchain)
         second = dist.pack(binary, root/"two", toolchain)
         assert bundle.read_bytes() == second.read_bytes(), "bundle changed between identical builds"
         digest = hashlib.sha256(bundle.read_bytes()).hexdigest()
         assert Path(str(bundle)+".sha256").read_text().strip() == f"{digest}  {bundle.name}"
-        dest = root/"installed"
+        dest = root/"installed with spaces"
 
         def reject(archive, expected):
             try:
@@ -58,17 +58,29 @@ def check(binary, toolchain):
             raise AssertionError("installer replaced existing destination")
 
         exe = dest/dist.binary_name()
-        assert subprocess.check_output([exe, "--version"], text=True, timeout=10).strip() == "v"+dist.VERSION
         home = root/"home"
         home.mkdir()
-        scan = root/"fixture"
+        # The installed executable must not rely on the Blood toolchain or Node on PATH.
+        env = dict(os.environ, PATH=os.defpath, HOME=str(home), USERPROFILE=str(home),
+                   XDG_CONFIG_HOME=str(home))
+        assert subprocess.check_output([exe, "--version"], env=env, encoding="utf-8", timeout=10).strip() == "v"+dist.VERSION
+        scan = root/"fixture with spaces"
         artifact = scan/"sample"/"node_modules"
         artifact.mkdir(parents=True)
         marker = artifact/"marker"
         marker.write_text("not deleted")
-        output = subprocess.check_output([exe, "--json", "--no-stats"], cwd=scan,
-            env=dict(os.environ, HOME=str(home), USERPROFILE=str(home)), text=True, timeout=15)
+        output = subprocess.check_output([exe, "--json", "--no-stats", "--include-sensitive", "-t", "node_modules"], cwd=scan,
+            env=env, encoding="utf-8", timeout=15)
         assert [Path(x["path"]).resolve() for x in json.loads(output)["results"]] == [artifact.resolve()]
+        if dist.target() != "linux-x86_64":
+            # Unsupported native removal must still refuse safely after install.
+            for extra in (["--dry-run"], []):
+                result = subprocess.run([exe, "--json", "--no-stats", "--include-sensitive", "-t", "node_modules", "-D", "-y", *extra],
+                    cwd=scan, env=env, capture_output=True, encoding="utf-8", timeout=15)
+                rows = json.loads(result.stdout)["results"]
+                assert result.returncode != 0 and len(rows) == 1, result
+                assert rows[0]["deletion"]["success"] is False and rows[0]["deletion"]["error"], rows
+                assert marker.read_text() == "not deleted"
         for member in files:
             (dest/member).unlink()
         assert list(dest.iterdir()) == [sentinel] and sentinel.read_text() == "preserve"

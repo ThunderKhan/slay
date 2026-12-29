@@ -14,11 +14,11 @@ import tempfile
 import time
 
 PIN = "ca908483869c51ccf81dcde05a717c165b053785"
-OPTIONS = ["--json-stream", "-t", "node_modules"]
+MODES = {"full": [], "discovery": ["--no-stats"], "allocation": ["--no-age"]}
 EPOCH = 1500000000
 
 
-def fixture(path, n):
+def fixture(path, n, mode):
     """Fresh, populated and sparse candidates; unique names, fixed timestamps."""
     expected = {}
     for i in range(n):
@@ -35,18 +35,20 @@ def fixture(path, n):
                 f.seek(16384)
                 f.write(b"x")
         expected[target.relative_to(path).as_posix()] = {
-            "size": item.stat().st_blocks * 512, "projectModificationTime": (EPOCH+i)*1000,
+            "size": None if mode == "discovery" else item.stat().st_blocks * 512,
+            "projectModificationTime": (EPOCH+i)*1000 if mode == "full" else None,
             "riskAnalysis": {"isSensitive": False}}
     return expected
 
 
-async def measure(argv, root, home, expected, gnutime, memory_file):
+async def measure(argv, root, home, expected, gnutime, memory_file, options):
     # Wrap BOTH CLIs in the same small native process for ru_maxrss in KiB;
     # a Python wrapper's own high-water RSS would distort short processes.
-    env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home), USERPROFILE=str(home))
+    env = dict(os.environ, HOME=str(home), XDG_CONFIG_HOME=str(home), XDG_CACHE_HOME=str(home),
+               USERPROFILE=str(home), NO_COLOR="1", CI="1")
     start = time.perf_counter_ns()
     proc = await asyncio.create_subprocess_exec(gnutime, "-f", "%M", "-o", str(memory_file),
-        *argv, *OPTIONS, cwd=root, env=env, stdout=asyncio.subprocess.PIPE,
+        *argv, *options, cwd=root, env=env, stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE, start_new_session=True)
     try:
         async with asyncio.timeout(60):
@@ -80,7 +82,8 @@ async def measure(argv, root, home, expected, gnutime, memory_file):
     if rows != expected:
         raise ValueError(f"missing results: expected {len(expected)}, got {len(rows)}")
     return {"first_ms":(first_ns-start)/1e6, "completion_ms":(end-start)/1e6,
-            "peak_rss_kib":int(memory_file.read_text().strip())}
+            "peak_rss_kib":int(memory_file.read_text().strip()),
+            "results":len(rows),"normalized_sha256":hashlib.sha256(json.dumps(rows,sort_keys=True,separators=(",", ":")).encode()).hexdigest()}
 
 
 def main(args):
@@ -92,23 +95,29 @@ def main(args):
     rev = subprocess.check_output(["git","-C",args.reference,"rev-parse","HEAD"],text=True).strip()
     if rev != PIN or subprocess.check_output(["git","-C",args.reference,"status","--porcelain","--untracked-files=no"]).strip():
         raise SystemExit("expected clean, pinned npkill source")
+    source = Path(__file__).resolve().parents[2]
+    source_rev = subprocess.check_output(["git", "-C", source, "rev-parse", "HEAD"], text=True).strip()
+    if subprocess.check_output(["git", "-C", source, "status", "--porcelain", "--untracked-files=no"]).strip():
+        raise SystemExit("expected clean, committed Slay source for release evidence")
+    mode = args.mode
+    options = ["--json-stream", "-t", "node_modules", *MODES[mode]]
     cmd = {"slay":[args.binary.resolve()],"npkill":["node",args.reference.resolve()/"lib/cli.js"]}
     records = []
     cpu = next((s.split(":",1)[1].strip() for s in Path("/proc/cpuinfo").read_text().splitlines()
                 if s.startswith("model name")), "unknown")
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp).resolve()
-        home = base/"home"
-        home.mkdir()
         fs = subprocess.check_output(["stat","-f","-c","%T",base],text=True).strip()
         for pair in range(args.pairs):
             # Each process gets its own tree and identically prepared isolated config.
             order = ["slay","npkill"] if pair%2 == 0 else ["npkill","slay"]
             for tool in order:
+                home = base / f"{pair}-{tool}-home"
+                home.mkdir()
                 tree = base / f"{pair}-{tool}"
-                expected = fixture(tree,args.projects)
+                expected = fixture(tree,args.projects,mode)
                 for state in ("first-touch","warm-repeat"):
-                    data = asyncio.run(measure(cmd[tool],tree,home,expected,gnutime,base/"memory"))
+                    data = asyncio.run(measure(cmd[tool],tree,home,expected,gnutime,base/"memory",options))
                     records.append({"pair":pair,"tool":tool,"state":state,**data})
     stats = {}
     for tool in cmd:
@@ -117,11 +126,12 @@ def main(args):
             stats[f"{tool}/{state}"] = {k:{"median":statistics.median(r[k] for r in group),
                 "p95":sorted(r[k] for r in group)[math.ceil(.95*len(group))-1]}
                 for k in ("first_ms","completion_ms","peak_rss_kib")}
-    data = {"reference_commit":PIN,"binary_sha256":hashlib.sha256(args.binary.read_bytes()).hexdigest(),
+    data = {"slay_source_commit":source_rev,"reference_commit":PIN,"binary_sha256":hashlib.sha256(args.binary.read_bytes()).hexdigest(),
             "binary_bytes":args.binary.stat().st_size,"kernel":platform.release(),"arch":platform.machine(),
-            "cpu":cpu,"logical_cpus":os.cpu_count(),"filesystem":fs,
+            "cpu":cpu,"logical_cpus":os.cpu_count(),"cpu_affinity":sorted(os.sched_getaffinity(0)),"filesystem":fs,
             "node":subprocess.check_output(["node","--version"],text=True).strip(),
-            "options":OPTIONS,"projects":args.projects,"samples_per_group":args.pairs,
+            "options":options,"mode":mode,"projects":args.projects,"samples_per_group":args.pairs,
+            "memory_note":"GNU time maximum resident memory in KiB; not simultaneous process-tree aggregate.",
             "cache_note":"First-touch means no prior scan of this tree, not flushed OS caches. Warm repeat is a new process on the same tree. No machine-wide eviction.",
             "raw":records,"summary":stats}
     with args.out.open("x",encoding="utf-8") as f:
@@ -135,6 +145,7 @@ if __name__ == "__main__":
     p.add_argument("reference",type=Path,help="built pinned npkill checkout")
     p.add_argument("out",type=Path)
     p.add_argument("--gnu-time",default="/usr/bin/time")
+    p.add_argument("--mode", choices=MODES, default="full")
     p.add_argument("--pairs",type=int,default=8)
     p.add_argument("--projects",type=int,default=128)
     a = p.parse_args()

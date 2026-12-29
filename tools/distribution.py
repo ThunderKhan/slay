@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
@@ -109,6 +110,26 @@ def install(archive, expected, destination):
     (destination/binary_name()).chmod(0o755)
 
 
+def verify_adapter(archive, expected):
+    """Check the local tarball before trusting the consumer package manager."""
+    filename = f"slay-npkill-adapter-{VERSION}.tgz"
+    if archive.name != filename:
+        raise ValueError("adapter archive name does not match version")
+    data = archive.read_bytes()
+    if sha(data) != expected.lower():
+        raise ValueError("adapter checksum mismatch")
+    names = {"package/"+x for x in ("package.json", "dist/index.js", "dist/index.d.ts", "LICENSE", "NOTICE.md")}
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        members = tar.getmembers()
+        if len(members) != len(names) or {m.name for m in members} != names or not all(m.isfile() for m in members):
+            raise ValueError("unexpected, missing or non-file adapter entries")
+        metadata = json.load(tar.extractfile("package/package.json"))
+    if (metadata.get("name") != "slay-npkill-adapter" or metadata.get("version") != VERSION
+        or metadata.get("private") is not True or metadata.get("exports") != "./dist/index.js"
+        or metadata.get("types") != "./dist/index.d.ts" or metadata.get("scripts")):
+        raise ValueError("unexpected adapter package metadata")
+
+
 def pack_adapter(out):
     root = ROOT / "adapter"
     metadata = json.loads((root / "package.json").read_text())
@@ -148,6 +169,9 @@ if __name__ == "__main__":
     pack_args.add_argument("--toolchain", type=Path, required=True, help="extracted pinned Blood release with notices")
     adapter_args = s.add_parser("pack-adapter")
     adapter_args.add_argument("out", type=Path)
+    verify_args = s.add_parser("verify-adapter")
+    verify_args.add_argument("archive", type=Path)
+    verify_args.add_argument("sha256", help="expected digest from a trusted source")
     install_args = s.add_parser("install")
     install_args.add_argument("archive", type=Path)
     install_args.add_argument("sha256", help="expected digest from a trusted source")
@@ -158,7 +182,9 @@ if __name__ == "__main__":
             print(pack(a.binary, a.out, a.toolchain))
         elif a.action == "pack-adapter":
             pack_adapter(a.out)
+        elif a.action == "verify-adapter":
+            verify_adapter(a.archive, a.sha256)
         else:
             install(a.archive, a.sha256, a.destination)
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile) as e:
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile, tarfile.TarError) as e:
         p.exit(1, f"slay distribution: {e}\n")

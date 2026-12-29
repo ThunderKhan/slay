@@ -53,5 +53,10 @@ Record inputs and expected outcomes first. Run the above cases independently and
 - The benchmark refused baseline Slay: one 16-byte fixture file occupied 4096 bytes;
   Slay reported 16. No comparison timings were emitted. Rerun after the T013 metrics
   correction, and attach raw observations from the exact release build.
-- Gate remains open: complete T013, repeat native installs on all required hosts,
-  verify the integrated revision, run the benchmarks and obtain independent review.
+- Isolated `distribution.yml` runs native release builds, archive/typed consumer install
+  and uninstall on Linux, macOS and Windows and retains verified Linux raw JSON
+  evidence only. It does not permit publication. MacOS/Windows removal remains disabled
+  pending guarded native implementations.
+- Gate remains open: complete T013, confirm results from all three native runner jobs on
+  the exact integrated revision, obtain independent review, and acquire actual cold-cache
+  data on a dedicated machine. First-touch fixtures must not be called cold-cache runs.

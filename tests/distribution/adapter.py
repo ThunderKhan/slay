@@ -15,19 +15,37 @@ import distribution as dist
 
 def run(binary):
     npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP")) as tmp:
         root = Path(tmp)
         dist.pack_adapter(root)
         archive = next(root.glob("*.tgz"))
-        assert Path(str(archive)+".sha256").read_text().split()[0] == dist.sha(archive.read_bytes())
+        digest = Path(str(archive)+".sha256").read_text().split()[0]
+        dist.verify_adapter(archive,digest)
+        try:
+            dist.verify_adapter(archive,"0"*64)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError("unchecked adapter archive accepted")
         with tarfile.open(archive, "r:gz") as tar:
             assert set(tar.getnames()) == {f"package/{x}" for x in
                 ["package.json","dist/index.js","dist/index.d.ts","LICENSE","NOTICE.md"]}
         consumer = root/"consumer"
         consumer.mkdir()
         (consumer/"package.json").write_text(json.dumps({"name":"slay-local-check","private":True,"type":"module"}))
-        subprocess.run([npm,"install","--ignore-scripts","--no-audit","--no-fund",archive],
+        subprocess.run([npm,"install","--prefer-offline","--ignore-scripts","--no-audit","--no-fund",archive],
                        cwd=consumer,check=True,timeout=150)
+        # Typecheck against the actual tarball dependency, not the source tree.
+        types = consumer/"api.mts"
+        types.write_text("""
+import type {Observable} from 'rxjs';
+import {Npkill, type ScanOptions, type ScanResult} from 'slay-npkill-adapter';
+const opts: ScanOptions = {targets: ['node_modules']};
+const result: Observable<ScanResult> = new Npkill().startScan$('unused', opts);
+""")
+        tsc = ROOT/"adapter/node_modules/typescript/bin/tsc"
+        subprocess.run(["node", tsc, "--strict", "--module", "nodenext", "--target", "es2022", "--noEmit", types],
+                       cwd=consumer, check=True, timeout=30)
         target = root/"fixture"/"node_modules"
         target.mkdir(parents=True)
         probe = consumer/"probe.mjs"
@@ -40,7 +58,9 @@ const api = new Npkill();
 const rows = await lastValueFrom(api.startScan$(process.argv[2], {targets:['node_modules']}).pipe(toArray()));
 assert.deepEqual(rows.map(row => resolve(row.path)), [resolve(process.argv[2], 'node_modules')]);
 """)
-        subprocess.run(["node",probe,target.parent], env=dict(os.environ,SLAY_BIN=str(binary)),
+        home = root/"home"
+        home.mkdir()
+        subprocess.run(["node",probe,target.parent], env=dict(os.environ,SLAY_BIN=str(binary), HOME=str(home), USERPROFILE=str(home), XDG_CONFIG_HOME=str(home)),
                        cwd=consumer,check=True,timeout=20)
         subprocess.run([npm,"uninstall","--ignore-scripts","--no-audit","--no-fund", "slay-npkill-adapter"],
                        cwd=consumer,check=True,timeout=30)
