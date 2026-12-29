@@ -14,6 +14,9 @@ fn Invocation.value(a: Invocation, key: str) -> str {
 }
 
 fn Invocation.has(a: Invocation, key: str) -> bool {
+    if key == "--directory" || key == "--exclude" || key == "--config" || key == "--profiles" || key == "--targets" || key == "--older-than" || key == "--size-unit" || key == "--sort" {
+        return a.flags.contains(key)
+    }
     a.flags.contains(key) && a.value(key) != "false"
 }
 
@@ -49,7 +52,9 @@ fn parse(args: Vec<str>) -> Invocation {
             return Invocation { flags, code: 1, message: "Missing value for $key\n" }
         }
         let value = if following.is_empty() || following.starts_with("-") { "true" } else { following.clone() }
-        flags.insert(key, value)
+        if key == "--dry-run" { flags.insert(key, "true") } else {
+            flags.insert(key, value)
+        }
     }
     let a = Invocation { flags }
     if !unknown.is_empty() {
