@@ -45,3 +45,7 @@ from native_guard import verify as verify_guards
 
 with tempfile.TemporaryDirectory(dir=os.getenv("RUNNER_TEMP") or Path.cwd()) as tmp:
     verify_guards(binary, Path(tmp).resolve())
+
+# Exercise host-native stat semantics using the same probe as Linux CI.
+subprocess.run([sys.executable, Path(__file__).parents[1] / "metrics/allocated.py",
+                str(binary)], check=True, timeout=60)

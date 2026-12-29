@@ -27,3 +27,7 @@ with tempfile.TemporaryDirectory() as tmp:
     check('-s age --no-size', 'bac', [])
     check('-s path --no-stats', 'abc', [])
     check('--older-than 1 -s path --no-size', 'ab', [])
+
+# The same fixture also runs standalone on Windows and macOS.
+from allocated import check_allocated
+check_allocated([str(binary)])

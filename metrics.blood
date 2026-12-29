@@ -9,7 +9,7 @@ struct Row {
     modified: Option<i64> = .None
 }
 
-fn measure_tree(dir: str, age: bool) -> Row needs { std.sys.Fs } fails { std.sys.IoError } {
+fn measure_tree(dir: str, age: bool) -> Row needs { std.sys.Fs, std.os.Libc } fails { std.sys.IoError } {
     let pending: Vec<str> = [dir.clone()]
     let newest_path = ""
     let newest: Option<i64> = .None
@@ -20,17 +20,25 @@ fn measure_tree(dir: str, age: bool) -> Row needs { std.sys.Fs } fails { std.sys
         for entry in std.sys.Fs.list(base)? {
             let p = std.path.join(base, entry.name)
             if entry.kind is .Dir {
+                if !age { total += 4096 }
                 let name = std.text.lower(entry.name)
                 if age && (name == "node_modules" || name == ".git" || name == "coverage" || name == "dist") { continue }
                 pending.push(p)
-            } else if entry.kind is .File {
-                let info = std.sys.Fs.lstat(p)?
+            } else if !(entry.kind is .Symlink) {
                 if age {
+                    if !(entry.kind is .File) { continue }
+                    let info = std.sys.Fs.lstat(p)?
                     let ms = info.modified.ns / 1000000
                     if ms > 1 && (newest.is_none() || ms > newest.unwrap_or(0)) { newest = .Some(ms)
                         newest_path = p.clone() }
                 } else {
-                    total += info.len
+                    // Like npkill, charge allocated 512-byte blocks per name,
+                    // not logical length; a sparse file may have zero blocks.
+                    let st = std.os.lstat(p) catch { _ => { continue } }
+                    let info = std.sys.stat_meta(st)
+                    if info.kind is .Symlink || info.kind is .Dir { continue }
+                    let blocks = std.sys.stat_blocks(st)
+                    total += if blocks >= 0 { blocks.to_u64() * 512 } else { info.len }
                 }
             }
         }
@@ -66,7 +74,7 @@ test "display and day boundaries" {
     assert !older(.Some(1), 86400200, 1)
 }
 
-fn measure(a: Invocation, path: str, reason: str, home: str) -> Row needs { std.sys.Fs } {
+fn measure(a: Invocation, path: str, reason: str, home: str) -> Row needs { std.sys.Fs, std.os.Libc } {
     let row = Row { identity_at_scan: identity(path), path: path.clone(), reason: reason.clone() }
     if a.has("--no-stats") { return row }
     if !a.has("--no-size") {
