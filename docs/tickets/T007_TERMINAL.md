@@ -4,9 +4,9 @@
 | --- | --- |
 | ID | T007 |
 | Type | Vertical slice |
-| Status | DRAFT |
+| Status | IN_REVIEW |
 | Priority | P0 |
-| Owner | Unassigned |
+| Owner | Codex |
 | Reviewer | Unassigned |
 | Branch / worktree | ticket/t007-terminal |
 | Parallel wave | 1 |
@@ -42,6 +42,6 @@ Record inputs and expected outcomes first. Run the above cases independently and
 ## Handoff / independent review
 
 - Commit and changed paths pending
-- Commands and observed results pending
+- Linux PTY replay via tests/terminal/check.py. Live scan frames use std.os.Libc bytes_readable. PTY verifies grouped search input, opener stub and terminal restoration. Native platform checks pending.
 - Reviewer and PASS / FAIL / INCONCLUSIVE pending
 - Risks and integrated revision pending
