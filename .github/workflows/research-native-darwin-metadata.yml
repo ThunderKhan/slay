@@ -1,0 +1,34 @@
+name: Darwin metadata-only research proof
+on:
+  push:
+    branches: [research/native-darwin-metadata]
+permissions:
+  contents: read
+jobs:
+  disposable-metadata-proof:
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install verified Blood 0.0.26
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/blood-darwin-metadata.tar.gz"
+          compiler="$RUNNER_TEMP/blood-darwin-metadata"
+          mkdir -p "$compiler"
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-macos-arm64.tar.gz -o "$archive"
+          echo "d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028  $archive" | shasum -a 256 -c
+          tar xzf "$archive" -C "$compiler"
+          echo "$compiler" >> "$GITHUB_PATH"
+      - name: Verify SDK ABI, build and run only the disposable research fixture
+        working-directory: research/darwin_metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcrun clang -std=c11 -D_DARWIN_C_SOURCE -Werror -fsyntax-only sdk_abi.c
+          blood check
+          blood build -o "$RUNNER_TEMP/darwin-metadata-proof"
+          python3 verify.py "$RUNNER_TEMP/darwin-metadata-proof"

@@ -1,0 +1,246 @@
+namespace metadata
+
+// Read-only negative probe: macOS 15 uses a distinct physical Data volume.
+// The snapshot mount gate must reject it when authorized for the root volume.
+// This does not mutate either mount or simulate a successful nested mount.
+fn probe_distinct_mounts() -> bool needs { Darwin, std.os.Libc } fails { std.os.Errno } {
+    let system=std.os.DirFd.open_dir_nofollow("/")?
+    let ok=try {
+        let data=std.os.DirFd.open_dir_nofollow("/System/Volumes/Data")?
+        let distinct=try {
+            let expected=mount_of(system.raw_fd())?
+            let actual=mount_of(data.raw_fd())?
+            let manifest=Map.new<str,str>()
+            let visited=Set.new<str>()
+            // /Users is on the Data volume through the ordinary macOS
+            // namespace. The physical identity must agree with the direct
+            // volume descriptor even where logical device display differs.
+            let alias=std.os.DirFd.open_dir_nofollow("/Users")?
+            let alias_mount=mount_of(alias.raw_fd()) ?? ""
+            alias.close_quiet()
+            !expected.is_empty() && !actual.is_empty() && expected != actual && alias_mount == actual &&
+               !snapshot(data,expected,0,"",mut manifest,mut visited)? && manifest.len() == 0
+        } catch {_=>false}
+        data.close_quiet()
+        distinct
+    } catch {_=>false}
+    system.close_quiet()
+    ok
+}
+
+fn write_marker(path: str, value: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.write(path,std.bytes.of_str(value))?
+}
+
+fn inspect_leaf(fd: std.os.DirFd, name: str, mount: str) -> bool needs { std.os.Libc, Darwin, std.sys.Stdio } fails { std.os.Errno, std.sys.IoError } {
+    let stat=std.sys.stat_meta(fd.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?)
+    let info=named(fd,name)?
+    let expected_kind=if stat.kind is .Symlink { 5u32 } else {1u32}
+    let identity=info.file_id==stat.inode && info.kind==expected_kind && !info.stable().is_empty()
+    std.sys.Stdio.write_out("metadata leaf $name kind=${info.kind} identity=$identity mount=${info.mount==mount}\n")?
+    identity && info.mount==mount
+}
+
+fn make_fifo(fd: std.os.DirFd, name: str) needs { Darwin } fails { std.os.Errno } {
+    assert component(name)
+    let raw=std.bytes.of_str(name)
+    raw.push(0)
+    let _=Darwin.fifo_at(fd.raw_fd(),raw,384)?
+}
+
+fn inspect_initial(base: std.os.DirFd, mount: str) -> bool needs { std.os.Libc, Darwin, std.sys.Stdio } fails { std.os.Errno, std.sys.IoError } {
+    let cache=base.open_dir_at_nofollow("cache")?
+    let ok=try {
+        let expected=name_stamp(base,"cache")?
+        let cache_id=dir_stamp(cache)?
+        let cache_mount=mount_of(cache.raw_fd())?
+        let entries=strict_names(cache)?
+        std.sys.Stdio.write_out("cache identity=${cache_id==expected} expected_nonempty=${!expected.is_empty()} mount=${cache_mount==mount} entries=${entries.len()}\n")?
+        let nested=cache.open_dir_at_nofollow("nested")?
+        let nested_ok=try {
+            let expected_nested=name_stamp(cache,"nested")?
+            let actual_nested=dir_stamp(nested)?
+            let nested_mount=mount_of(nested.raw_fd())?
+            let nested_entries=strict_names(nested)?
+            std.sys.Stdio.write_out("nested identity=${expected_nested==actual_nested} mount=${nested_mount==mount} entries=${nested_entries.len()}\n")?
+            let file_ok=inspect_leaf(nested,"data",mount)?
+            let link_ok=inspect_leaf(nested,"link",mount)?
+            file_ok && link_ok
+        } catch {std.os.Errno {code}=>{
+            std.sys.Stdio.write_out("nested probe errno=$code\n") ?? ()
+            false
+        },_=>false}
+        nested.close_quiet()
+        nested_ok
+    } catch {std.os.Errno {code}=>{
+        std.sys.Stdio.write_out("cache probe errno=$code\n") ?? ()
+        false
+    },_=>false}
+    cache.close_quiet()
+    ok
+}
+
+fn run_fixture(base: std.os.DirFd, path: str) needs { Darwin, std.os.Libc, std.sys.Fs, std.sys.Stdio } fails { std.os.Errno, std.sys.IoError } {
+    let mount = mount_of(base.raw_fd())?
+    assert !mount.is_empty()
+    assert !component("") && !component(".") && !component("..") && !component("a/b") && !component("bad\x00name")
+    // The harness starts us in a fresh temp directory. Our entire mutable
+    // namespace is a random 0700 child that this executable just created.
+    base.mkdir_at_bytes(std.bytes.of_str("outside"),448)?
+    base.mkdir_at_bytes(std.bytes.of_str("cache"),448)?
+    base.mkdir_at_bytes(std.bytes.of_str(".stage"),448)?
+    let stage = base.open_dir_at_nofollow(".stage")?
+    let ok = try {
+        let st = std.sys.stat_meta(stage.fstatat(".",std.os.AT_SYMLINK_NOFOLLOW)?)
+        assert st.mode & 511 == 448
+        assert mount_of(stage.raw_fd())? == mount
+        std.sys.Fs.create_dir_mode("$path/cache/nested",448)?
+        write_marker("$path/outside/keep","outside")?
+        write_marker("$path/cache/nested/data","original")?
+        std.sys.Fs.symlink("../../outside","$path/cache/nested/link")?
+        // Hardlink aliases share object identity; no leaf is opened by the
+        // guard. A large valid Unicode set exercises multiple raw chunks.
+        let cache=base.open_dir_at_nofollow("cache")?
+        let hardlink_ok=try {
+            let nested=cache.open_dir_at_nofollow("nested")?
+            let ok=try {
+                nested.link_at_bytes(std.bytes.of_str("data"),nested,std.bytes.of_str("data-alias"),0)?
+                for i in 0..180 {
+                    write_marker("$path/cache/nested/$i-abcdefghijklmnopqrstuvwxyz-abcdefghijklmnopqrstuvwxyz-雪","valid")?
+                }
+                true
+            } catch {_=>false}
+            nested.close_quiet()
+            ok
+        } catch {_=>false}
+        cache.close_quiet()
+        assert hardlink_ok
+        // Explicit nofollow checks against symlink itself and ancestor.
+        std.sys.Fs.symlink("outside","$path/alias")?
+        assert !(try {let d=base.open_dir_at_nofollow("alias")?;d.close_quiet();true} catch {_=>false})
+        assert !(guarded(base,"alias",stage,name_stamp(base,"alias")?,false) ?? false)
+        let expected = name_stamp(base,"cache")?
+        assert inspect_initial(base,mount)?
+        assert guarded(base,"cache",stage,expected,true)?
+        assert std.sys.Fs.exists("$path/cache/nested/data")?
+        assert guarded(base,"cache",stage,expected,false)?
+        assert !std.sys.Fs.exists("$path/cache")?
+        assert std.sys.Fs.read_text("$path/outside/keep")? == "outside"
+
+        // Stale target: old directory relocated, replacement in original name.
+        base.mkdir_at_bytes(std.bytes.of_str("cache"),448)?
+        write_marker("$path/cache/old","old")?
+        let before = name_stamp(base,"cache")?
+        move_new(base,"cache",base,"original")?
+        base.mkdir_at_bytes(std.bytes.of_str("cache"),448)?
+        write_marker("$path/cache/replacement","replacement")?
+        assert !guarded(base,"cache",stage,before,false)?
+        assert std.sys.Fs.read_text("$path/cache/replacement")? == "replacement"
+
+        // Prove RENAME_EXCL won't overwrite an existing private staging name.
+        write_marker("$path/.stage/pending","occupied")?
+        let refused = try {move_new(base,"cache",stage,"pending")?;false} catch {std.os.Errno {code}=>code == std.os.EEXIST}
+        assert refused
+        assert std.sys.Fs.read_text("$path/.stage/pending")? == "occupied"
+        assert std.sys.Fs.read_text("$path/cache/replacement")? == "replacement"
+        stage.unlink_at("pending",0)?
+
+        // Simulate a source-name replacement between pin/check and no-replace
+        // rename. The mismatched quarantined object must remain recoverable.
+        let held = base.open_dir_at_nofollow("cache")?
+        let refused_swap = try {
+            let pinned = dir_stamp(held)?
+            move_new(base,"cache",base,"saved")?
+            base.mkdir_at_bytes(std.bytes.of_str("cache"),448)?
+            write_marker("$path/cache/latest","latest")?
+            !(quarantine(base,"cache",stage,"interrupted",pinned,mount) ?? false)
+        } catch { _=>false }
+        held.close_quiet()
+        assert refused_swap
+        assert std.sys.Fs.read_text("$path/.stage/interrupted/latest")? == "latest"
+        assert std.sys.Fs.read_text("$path/saved/replacement")? == "replacement"
+        // Parent replacement with the same child identity: no path-based
+        // authorization may silently move to the replacement ancestor.
+        base.mkdir_at_bytes(std.bytes.of_str("parent"),448)?
+        base.mkdir_at_bytes(std.bytes.of_str("other-parent"),448)?
+        std.sys.Fs.create_dir_mode("$path/parent/child",448)?
+        write_marker("$path/parent/child/keep","ancestor guard")?
+        let p0=base.open_dir_at_nofollow("parent")?
+        let chain_ok=try {
+            let expected:Vec<str>=[dir_stamp(p0)?,name_stamp(p0,"child")?]
+            move_new(base,"parent",base,"original-parent")?
+            move_new(base,"other-parent",base,"parent")?
+            let p1=base.open_dir_at_nofollow("parent")?
+            let moved=try {move_new(p0,"child",p1,"child")?;true} catch {_=>false}
+            p1.close_quiet()
+            assert moved
+            !(guarded_from(base,["parent","child"],0,expected,stage,mount) ?? false)
+        } catch {_=>false}
+        p0.close_quiet()
+        assert chain_ok
+        assert std.sys.Fs.read_text("$path/parent/child/keep")? == "ancestor guard"
+
+        // Metadata-only observation of a file followed by a substituted FIFO.
+        // quarantine_leaf must neither open the FIFO nor unlink it; restoring
+        // the unexpected object to an absent source name is no-overwrite.
+        write_marker("$path/leaf","old leaf")?
+        let expected_leaf=named(base,"leaf")?.stable()
+        move_new(base,"leaf",base,"saved-leaf")?
+        make_fifo(base,"leaf")?
+        let fifo_identity=named(base,"leaf")?.stable()
+        assert !fifo_identity.is_empty() && fifo_identity!=expected_leaf
+        assert !quarantine_leaf(base,"leaf",stage,"leaf-interrupted",expected_leaf,mount)?
+        assert named(base,"leaf")?.stable()==fifo_identity
+        assert !(try {let _=stage.fstatat("leaf-interrupted",std.os.AT_SYMLINK_NOFOLLOW)?;true} catch {_=>false})
+        assert std.sys.Fs.read_text("$path/saved-leaf")? == "old leaf"
+
+        // A competing new source entry prevents rollback; preserve both.
+        write_marker("$path/restore-source","original")?
+        move_new(base,"restore-source",stage,"restore-pending")?
+        write_marker("$path/restore-source","newer")?
+        assert !restore_leaf(base,"restore-source",stage,"restore-pending",mount)
+        assert std.sys.Fs.read_text("$path/restore-source")?=="newer"
+        assert std.sys.Fs.read_text("$path/.stage/restore-pending")?=="original"
+
+        // Direct guard refusal of a FIFO in a fresh target, before any move.
+        base.mkdir_at_bytes(std.bytes.of_str("special-cache"),448)?
+        let special=base.open_dir_at_nofollow("special-cache")?
+        let special_ok=try {make_fifo(special,"fifo")?; true} catch {_=>false}
+        special.close_quiet()
+        assert special_ok
+        assert !(guarded(base,"special-cache",stage,name_stamp(base,"special-cache")?,false) ?? false)
+        // A supported raw stream must refuse an unrepresentable/conservatively
+        // unsupported component before mutation, not silently skip it.
+        base.mkdir_at_bytes(std.bytes.of_str("unsupported-cache"),448)?
+        write_marker("$path/unsupported-cache/keep","keep")?
+        write_marker("$path/unsupported-cache/unsupported\\name","special name")?
+        assert !(guarded(base,"unsupported-cache",stage,name_stamp(base,"unsupported-cache")?,false) ?? false)
+        assert std.sys.Fs.read_text("$path/unsupported-cache/keep")?=="keep"
+        assert std.sys.Fs.read_text("$path/unsupported-cache/unsupported\\name")?=="special name"
+        assert std.sys.Fs.read_text("$path/outside/keep")? == "outside"
+        true
+    } catch { _ => false }
+    stage.close_quiet()
+    assert ok
+}
+
+pub fn main() needs { std.os.Libc, std.sys.Fs, std.sys.Stdio, std.sys.Random } fails { std.sys.IoError } {
+    if !std.os.macos() { std.sys.Stdio.write_out("Darwin-only proof\n")?; return }
+    provide { Darwin } {
+        assert (probe_distinct_mounts() ?? false)
+        std.sys.Stdio.write_out("PASS real independent physical volume identity; cross-volume gate refused\n")?
+        let token=std.enc.hex_str(std.sys.Random.bytes(16) catch { _=>{ assert false; return } })
+        let cwd=std.os.DirFd.open_dir_nofollow(".") catch { _ => { assert false; return } }
+        let name="slay-darwin-proof-$token"
+        let result=try {
+            cwd.mkdir_at_bytes(std.bytes.of_str(name),448)?
+            let root=cwd.open_dir_at_nofollow(name)?
+            let ok=try { run_fixture(root,name)?; true } catch { _=>false }
+            root.close_quiet()
+            ok
+        } catch { _=>false }
+        cwd.close_quiet()
+        assert result
+        std.sys.Stdio.write_out("PASS Darwin metadata-only staging, restoration and no-follow fixture\n")?
+    }
+}
