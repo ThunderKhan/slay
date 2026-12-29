@@ -4,9 +4,9 @@
 | --- | --- |
 | ID | T009 |
 | Type | Vertical slice |
-| Status | DRAFT |
+| Status | BLOCKED |
 | Priority | P0 |
-| Owner | Unassigned |
+| Owner | Codex |
 | Reviewer | Unassigned |
 | Branch / worktree | ticket/t009-removal |
 | Parallel wave | 1 |
@@ -42,6 +42,6 @@ Record inputs and expected outcomes first. Run the above cases independently and
 ## Handoff / independent review
 
 - Commit and changed paths pending
-- Commands and observed results pending
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
-- Risks and integrated revision pending
+- blood check, blood test and python tests/removal/check.py passed on Linux.
+- Independent FAIL. Added ancestor IDs, nested identity and mount checks. Final unlink race unresolved.
+- Keep destructive behavior disconnected from CLI. An entry can be replaced between stat and unlink. Require isolation and race tests before live use.

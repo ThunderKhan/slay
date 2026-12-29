@@ -1,6 +1,7 @@
 namespace slay
 
 struct Row {
+    identity_at_scan: Option<Identity> = .None
     path: str
     reason: str
     bytes: Option<u64> = .None
@@ -63,7 +64,7 @@ test "display and day boundaries" {
 }
 
 fn measure(a: Invocation, path: str, reason: str, home: str) -> Row needs { std.sys.Fs } {
-    let row = Row { path: path.clone(), reason: reason.clone() }
+    let row = Row { identity_at_scan: identity(path), path: path.clone(), reason: reason.clone() }
     if a.has("--no-stats") { return row }
     if !a.has("--no-size") {
         let tree = measure_tree(path, false) ?? Row { path: "", reason: "" }

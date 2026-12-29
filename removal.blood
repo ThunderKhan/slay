@@ -1,0 +1,99 @@
+namespace slay
+
+// Linux AT_SYMLINK_NOFOLLOW and AT_REMOVEDIR. Other platforms fail closed.
+fn mount_id(fd: std.os.DirFd) -> u64 needs { std.os.Libc } fails { std.os.Errno } {
+    let st = std.os.zero_statx()
+    fd.statx_self(4096, mut st)?
+    if (st.mask & 4096) == 0 { return 0 }
+    st.spare[0]
+}
+
+struct Identity {
+    parents: Vec<u64> = []
+    dev: u64
+    ino: u64
+    changed: i64
+}
+
+fn identity(path: str) -> Option<Identity> needs { std.sys.Fs } {
+    let st = std.sys.Fs.lstat(path) catch { _ => { return .None } }
+    if !(st.kind is .Dir) { return .None }
+    let parents = Vec.new<u64>()
+    let base = ""
+    for name in path.split("/") {
+        if name.is_empty() { continue }
+        base = "$base/$name"
+        let part = std.sys.Fs.lstat(base) catch { _ => { return .None } }
+        if !(part.kind is .Dir) { return .None }
+        parents.push(part.dev)
+        parents.push(part.inode)
+    }
+    .Some(Identity { parents, dev: st.dev, ino: st.inode, changed: st.changed.ns })
+}
+
+fn same_dir(fd: std.os.DirFd, id: Identity, fresh: bool) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+    let st = std.sys.stat_meta(fd.fstatat(".", 256)?)
+    st.dev == id.dev && st.inode == id.ino && (!fresh || st.changed.ns == id.changed)
+}
+
+fn empty_tree(fd: std.os.DirFd, dev: u64, depth: u64, preview: bool) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+    if depth > 256 { return false }
+    for entry in fd.list_dir()? {
+        if !component(entry.name) { return false }
+        let st = std.sys.stat_meta(fd.fstatat(entry.name, 256)?)
+        if st.dev != dev { return false }
+        if st.kind is .Dir {
+            let child = fd.open_dir_at_nofollow(entry.name)?
+            let expected = Identity { dev: st.dev, ino: st.inode, changed: st.changed.ns }
+            let mount = mount_id(fd) ?? 0
+            let verified = mount != 0 && (mount_id(child) ?? 0) == mount && (same_dir(child, expected, true) ?? false)
+            let ok = verified && (empty_tree(child, dev, depth+1, preview) ?? false)
+            child.close_quiet()
+            if !ok { return false }
+            let again = std.sys.stat_meta(fd.fstatat(entry.name, 256)?)
+            if again.inode != st.inode || again.dev != dev { return false }
+            if !preview { fd.unlink_at(entry.name, 512)? }
+        } else if st.kind is .File || st.kind is .Symlink {
+            if !preview { fd.unlink_at(entry.name, 0)? }
+        } else { return false }
+    }
+    true
+}
+
+fn descend(fd: std.os.DirFd, parts: Vec<str>, at: u64, id: Identity, preview: bool) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+    let name = parts[at]
+    let child = fd.open_dir_at_nofollow(name)?
+    let actual = std.sys.stat_meta(child.fstatat(".", 256) catch { _ => {
+        child.close_quiet()
+        return false
+    } })
+    if actual.dev != id.parents[2*at] || actual.inode != id.parents[2*at+1] {
+        child.close_quiet()
+        return false
+    }
+    if at+1 < parts.len() {
+        let ok = descend(child, parts, at+1, id, preview) ?? false
+        child.close_quiet()
+        return ok
+    }
+    let mount = mount_id(fd) ?? 0
+    let ok = mount != 0 && (mount_id(child) ?? 0) == mount && (same_dir(child, id, true) ?? false) && (empty_tree(child, id.dev, 0, preview) ?? false)
+    child.close_quiet()
+    if !ok { return false }
+    let current = std.sys.stat_meta(fd.fstatat(name, 256)?)
+    if current.inode != id.ino || current.dev != id.dev { return false }
+    if !preview { fd.unlink_at(name, 512)? }
+    true
+}
+
+fn remove_checked(root: str, path: str, expected: Option<Identity>, preview: bool) -> bool needs { std.os.Libc } {
+    let .Some(id) = expected else { return false }
+    if !std.os.linux() || !root.starts_with("/") || root == "/" || !path.starts_with("$root/") { return false }
+    let parts = path[1..path.len()].clone().split("/")
+    if parts.is_empty() || parts.len() > 256 || id.parents.len() != 2*parts.len() { return false }
+    for part in parts { if !component(part) { return false } }
+    let fd = std.os.DirFd.open_dir_nofollow("/") catch { _ => { return false } }
+    let ok = descend(fd, parts, 0, id, preview) ?? false
+    fd.close_quiet()
+    ok
+}
