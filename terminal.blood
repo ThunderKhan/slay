@@ -57,6 +57,8 @@ fn frame(rows: Vec<Row>, unit: str, fd: std.os.Fd, mut ui: Browser, scanning: bo
         let input = std.bytes.Bytes.new()
         if std.sys.Stdio.read_in_max(mut input, 64)? == 0 { return false }
         for key in keys_in(input.to_str() ?? "") {
+        hits = visible(rows, ui.query)
+        last = if hits.is_empty() { 0 } else { hits.len()-1 }
         if ui.cursor > last { ui.cursor = last }
         if key.contains("\x03") { return false }
         if ui.editing {
