@@ -11,6 +11,7 @@ import msvcrt
 import os
 from pathlib import Path
 import subprocess
+import stat
 import sys
 import tempfile
 import time
@@ -48,6 +49,12 @@ class Event(c.Union):
 
 class Record(c.Structure):
     _fields_ = [("kind", w.WORD), ("event", Event)]
+
+
+# Validate expected Win32 ABI before touching any handles.
+assert c.sizeof(Coord) == 4 and c.sizeof(Rect) == 8
+assert c.sizeof(BufferInfo) == 22 and c.sizeof(CursorInfo) == 8
+assert c.sizeof(Key) == 16 and c.sizeof(Record) == 20
 
 
 def api(name, args, result=BOOL):
@@ -145,7 +152,8 @@ def run_instance(binary, root, out_vt, interrupt, log):
         checked(WriteChars(oh, sentinel + "\r\n", len(sentinel) + 2, c.byref(n), None))
         before = (mode(ih), mode(oh), cursor(oh))
         env = dict(os.environ, HOME=str(root), USERPROFILE=str(root))
-        proc = subprocess.Popen([str(binary), "--dry-run", "--no-stats", "-s", "path"],
+        proc = subprocess.Popen([str(binary), "-d", str(root), "-t", "node_modules",
+                                 "--dry-run", "--no-stats", "-s", "path"],
                                 cwd=root, env=env, stdin=inp, stdout=out, stderr=out)
 
         def expect(what, condition, timeout=7):
@@ -170,11 +178,11 @@ def run_instance(binary, root, out_vt, interrupt, log):
 
         try:
             if interrupt:
-                expect("interrupt session enters", lambda s: "3 matches" in s)
+                expect("interrupt session enters", lambda s: "3 matches" in s and "Scanning..." not in s)
                 assert (mode(ih) & 7) == 0
                 send(ih, "\x03", vk=ord("C"), ctrl=8)
             else:
-                seen = expect("enter real TUI", lambda s: "3 matches" in s)
+                seen = expect("enter real TUI", lambda s: "3 matches" in s and "Scanning..." not in s)
                 live = (mode(ih), mode(oh), cursor(oh))
                 log.append({"step": "console modes in TUI", "before": before, "during": live})
                 assert (live[0] & 7) == 0, ("input did not go raw", live)
@@ -202,7 +210,9 @@ def run_instance(binary, root, out_vt, interrupt, log):
                 key("j", "exclude row", "> Exclude")
                 key("\r", "exclude edit", "Editing:")
                 key("*\r", "invalid exclusion", "Invalid exclusion pattern")
-                key("\x1b", "cancel bad edit", "Sensitive results")
+                send(ih, "\x1b")
+                expect("cancel bad edit", lambda s: "Sensitive results" in s
+                       and "Editing:" not in s and "Invalid exclusion pattern" not in s)
                 key("l", "return results", "3 matches")
                 key("e", "error log", "Invalid exclusion pattern")
                 key("e", "close error log", "3 matches")
@@ -245,6 +255,18 @@ def worker(binary, root, report, out_vt, interrupt):
     log = []
     result = {"ok": False, "vt_pre_enabled": out_vt, "interrupt": interrupt, "steps": log}
     try:
+        # Worker mode is intentionally limited to the parent's fixture layout.
+        assert root.parent.name.startswith("slay-native-console-")
+        assert root.name in {"fixture0", "fixture1", "fixture2"}
+        paths = [root.parent, root]
+        for name in ("alpha", "beta", "zeta"):
+            paths.extend((root / name, root / name / "node_modules",
+                          root / name / "node_modules/marker"))
+        for path in paths:
+            assert not path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        assert {p.name for p in root.iterdir()} == {"alpha", "beta", "zeta"}
+        for name in ("alpha", "beta", "zeta"):
+            assert (root / name / "node_modules/marker").read_text() == "untouched"
         run_instance(binary, root, out_vt, interrupt, log)
         result["ok"] = True
     except BaseException:
@@ -259,7 +281,8 @@ def main():
         return
     assert binary.is_file()
     outcomes = []
-    with tempfile.TemporaryDirectory(dir=os.getenv("RUNNER_TEMP") or str(Path.cwd())) as name:
+    with tempfile.TemporaryDirectory(prefix="slay-native-console-",
+                                       dir=os.getenv("RUNNER_TEMP") or str(Path.cwd())) as name:
         root = Path(name).resolve()
         for i, (vt, interrupt) in enumerate(((False, False), (True, False), (False, True))):
             workspace = root / f"fixture{i}"
@@ -280,8 +303,16 @@ def main():
                     outcomes.append(json.loads(report.read_text(encoding="utf-8")))
             finally:
                 if child.poll() is None:
-                    child.kill()
-                    child.wait(timeout=5)
+                    # Bound the fallback to the PID that *we* created and
+                    # its descendants; never search for or kill named apps.
+                    try:
+                        subprocess.run([str(Path(os.environ["SystemRoot"]) / "System32/taskkill.exe"),
+                                        "/PID", str(child.pid), "/T", "/F"],
+                                       capture_output=True, timeout=8, check=False)
+                    finally:
+                        if child.poll() is None:
+                            child.kill()
+                        child.wait(timeout=5)
             for folder in ("alpha", "beta", "zeta"):
                 assert (workspace / folder / "node_modules/marker").read_text() == "untouched"
     print(json.dumps({"native_console_outcomes": outcomes}, ensure_ascii=True))
