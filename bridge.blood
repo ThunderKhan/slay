@@ -1,11 +1,15 @@
 namespace slay
 
-// Internal adapter requests use an exact absolute path, never a shell command.
-fn bridge(operation: str, path: str) needs { WinAllocation, std.sys.Fs, std.sys.Stdio, std.sys.Random, std.os.Libc, LinuxRename } fails { std.sys.IoError } {
-    if operation == "remove" {
-        let ok = adapter_remove(path)
-        std.sys.Stdio.write_out(std.json.encode(ok))?
-    } else if operation == "size" {
+// The explicit API remove operation is the only bridge entry with deletion
+// capability. The TS API handles dry-run without invoking this entry.
+fn bridge_remove(path: str) needs { std.sys.Stdio, std.sys.Random, std.os.Libc, LinuxRename } fails { std.sys.IoError } {
+    let ok = adapter_remove(path)
+    std.sys.Stdio.write_out(std.json.encode(ok))?
+}
+
+// Size/newest cannot dispatch removal, even if called with the wrong operation.
+fn bridge_read(operation: str, path: str) needs { WinAllocation, std.sys.Fs, std.sys.Stdio, std.os.Libc } fails { std.sys.IoError } {
+    if operation == "size" {
         // Explicit size requests can measure a file or the link itself.
         // Discovery still measures directory trees without following links.
         let kind = std.sys.Fs.lstat(path)?.kind

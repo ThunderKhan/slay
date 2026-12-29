@@ -84,15 +84,16 @@ fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool
         if ui.cursor > last { ui.cursor = last }
         if key.contains("\x03") { return false }
         if !ui.selection.requested.is_empty() {
+            let approval = terminal_approval(key, awaiting, scanning, true, preview)
             if key == "n" || key == "\x1b" {
                 ui.selection.requested = []
                 ui.status = "Cancelled"
                 break
-            } else if key == "y" && awaiting && !scanning {
+            } else if !(approval is .Refused) {
                 let b = Batch {}
                 for row in rows {
                     if ui.selection.requested.contains(row.path) && !ui.deleted.contains(row.path) && !ui.simulated.contains(row.path) {
-                        let ok = remove_checked(base, row.path, row.identity_at_scan, preview)
+                        let ok = apply_scanned_removal(base, row, approval)
                         if !ok { ui.panels.logs.push("Could not remove ${std.json.encode(row.path)}") }
                         else if preview { let _ = ui.simulated.insert(row.path.clone()) }
                         else { let _ = ui.deleted.insert(row.path.clone()) }

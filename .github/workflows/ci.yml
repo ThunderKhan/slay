@@ -33,6 +33,7 @@ jobs:
           python3 tests/terminal/theme.py "$RUNNER_TEMP/slay"
           python3 tests/removal/check.py
           python3 tests/removal/raw_names.py "$RUNNER_TEMP/slay"
+          python3 tests/authorization/check.py "$RUNNER_TEMP/slay"
           python3 tests/batch/check.py "$RUNNER_TEMP/slay"
           python3 tests/json/check.py "$RUNNER_TEMP/slay"
       - name: Build TypeScript adapter and run consumer
@@ -78,6 +79,7 @@ jobs:
           blood build --frozen -o slay.exe
           python tests/args/check.py ./slay.exe
           python tests/integration/native.py ./slay.exe
+          python tests/authorization/check.py ./slay.exe
           if [[ "$RUNNER_OS" == Windows ]]; then
             python tests/identity/windows.py
           fi
@@ -96,6 +98,10 @@ jobs:
           npm run build
           node ../tests/integration/native_consumer.mjs ../slay.exe
           node ../tests/integration/api_root.mjs ../slay.exe
+      - name: Verify explicitly unsupported Windows removal boundary
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: python tests/integration/windows_removal_acceptance.py ./slay.exe --profile readonly
   reference:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

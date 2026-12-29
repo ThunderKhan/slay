@@ -1,0 +1,63 @@
+namespace slay
+
+// The call sites authorize intent; remove_checked still owns every path,
+// identity, containment, and platform invariant. A refused approval never
+// reaches the filesystem guard, and a preview cannot fall through to live.
+enum RemovalApproval { Refused, Preview, Confirmed }
+
+fn approved_removal(preview: bool) -> RemovalApproval {
+    if preview { .Preview } else { .Confirmed }
+}
+
+// In text mode only, a positive prompt answer may substitute for -y.
+// Machine modes call this with false: JSON must never read a prompt.
+fn batch_approval(request: Invocation, text_confirmed: bool) -> RemovalApproval {
+    if request.code != 0 || !request.message.is_empty() || !request.has("--delete-all") || !request.has("--targets") { return .Refused }
+    let machine = request.has("--json") || request.has("--json-stream")
+    if !request.has("-y") && (machine || !text_confirmed) { return .Refused }
+    approved_removal(request.has("--dry-run"))
+}
+
+// Awaiting is the snapshot of the already displayed request taken at the read
+// boundary. A trailing 'y' in the input that created a request isn't approval.
+fn terminal_approval(key: str, awaiting: bool, scanning: bool, requested: bool, preview: bool) -> RemovalApproval {
+    if key != "y" || !awaiting || scanning || !requested { return .Refused }
+    approved_removal(preview)
+}
+
+fn apply_scanned_removal(root: str, row: Row, approval: RemovalApproval) -> bool needs { LinuxRename, std.os.Libc, std.sys.Random, std.sys.Stdio } {
+    match approval {
+        .Refused => false,
+        .Preview => remove_checked(root, row.path, row.identity_at_scan, true),
+        .Confirmed => remove_checked(root, row.path, row.identity_at_scan, false)
+    }
+}
+
+test "explicit batch approval excludes silent machine confirmation" {
+    assert batch_approval(parse([]), false) is .Refused
+    assert batch_approval(parse(["-D","-y"]), true) is .Refused
+    assert batch_approval(parse(["-D","-t","node_modules","-y","--bad"]), true) is .Refused
+    assert batch_approval(parse(["-D","-t","node_modules","--json"]), true) is .Refused
+    assert batch_approval(parse(["-D","-t","node_modules","--json-stream"]), true) is .Refused
+    // Even a request object changed after parse cannot treat a text answer
+    // as machine authorization.
+    let amended = parse(["-D","-t","node_modules","--json","-y"])
+    let _ = amended.flags.remove("-y")
+    assert batch_approval(amended, true) is .Refused
+    assert batch_approval(parse(["-D","-t","node_modules"]), false) is .Refused
+    assert batch_approval(parse(["-D","-t","node_modules","-y=false"]), false) is .Refused
+    assert batch_approval(parse(["-D","-t","node_modules"]), true) is .Confirmed
+    assert batch_approval(parse(["-D","-t","node_modules","-y"]), false) is .Confirmed
+    assert batch_approval(parse(["-D","-t","node_modules","-y","--dry-run"]), false) is .Preview
+    // Existing compatibility rule: --dry-run=false is still non-mutating.
+    assert batch_approval(parse(["-D","-t","node_modules","-y","--dry-run=false"]), false) is .Preview
+}
+
+test "interactive confirmation cannot approve a stale or in-flight request" {
+    assert terminal_approval("y", false, false, true, false) is .Refused
+    assert terminal_approval("y", true, true, true, false) is .Refused
+    assert terminal_approval("y", true, false, false, false) is .Refused
+    assert terminal_approval("n", true, false, true, false) is .Refused
+    assert terminal_approval("y", true, false, true, true) is .Preview
+    assert terminal_approval("y", true, false, true, false) is .Confirmed
+}

@@ -41,7 +41,11 @@ fn confirm(count: u64, base: str, theme: ThemeMode) -> bool needs { std.sys.Stdi
 
 fn batch(rows: Vec<Row>, a: Invocation, base: str, out_theme: ThemeMode, err_theme: ThemeMode) -> u8 needs { std.os.Libc, std.sys.Random, std.sys.Stdio, LinuxRename } fails { std.sys.IoError } {
     if !a.has("--targets") || !a.has("--delete-all") { return 1 }
-    if !rows.is_empty() && !a.has("-y") && !confirm(rows.len(), base, out_theme)? {
+    // A positive text prompt is the only alternative to an explicit -y.
+    // An empty result set never requests confirmation or touches the guard.
+    let text_confirmed = if !rows.is_empty() && !a.has("-y") { confirm(rows.len(), base, out_theme)? } else { false }
+    let approval = batch_approval(a, text_confirmed)
+    if !rows.is_empty() && approval is .Refused {
         std.sys.Stdio.write_out(paint_line(out_theme, .Neutral, "Cancelled.", "\n"))?
         return 0
     }
@@ -50,7 +54,7 @@ fn batch(rows: Vec<Row>, a: Invocation, base: str, out_theme: ThemeMode, err_the
     let unit = a.value("--size-unit")
     let b = Batch {}
     for row in rows {
-        let ok = remove_checked(base, row.path, row.identity_at_scan, preview)
+        let ok = apply_scanned_removal(base, row, approval)
         record(mut b, row, ok)
         if ok {
             let size = if row.bytes is .Some(n) { " (${format_size(n, unit)})" } else { "" }
