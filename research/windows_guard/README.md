@@ -28,7 +28,7 @@ the remaining fixture at job end.
 Sources for the x64 wire structures and flags:
 - [NtCreateFile](https://learn.microsoft.com/windows/win32/api/winternl/nf-winternl-ntcreatefile), [OBJECT_ATTRIBUTES](https://learn.microsoft.com/windows/win32/api/ntdef/ns-ntdef-_object_attributes).
 - [FILE_ID_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_id_info), [FILE_ATTRIBUTE_TAG_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_attribute_tag_info), [FILE_STANDARD_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_standard_info).
-- [FILE_RENAME_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_rename_info), [FILE_DISPOSITION_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_disposition_info).
+- [NtSetInformationFile](https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetinformationfile), [FILE_RENAME_INFORMATION](https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/ns-ntifs-_file_rename_information), [FILE_RENAME_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_rename_info), [FILE_DISPOSITION_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_disposition_info).
 - [GetSecurityInfo](https://learn.microsoft.com/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo), [SetSecurityDescriptorControl](https://learn.microsoft.com/windows/win32/api/securitybaseapi/nf-securitybaseapi-setsecuritydescriptorcontrol).
 - Blood v0.0.26's own Windows implementation uses the same x64 rename buffer offsets and metadata layouts ([runtime](https://github.com/anomalyco/blood/blob/v0.0.26/std/sys/pal/win/fs/mutate.blood#L629-L744), [types](https://github.com/anomalyco/blood/blob/v0.0.26/std/sys/pal/win/fs.blood)).
 
@@ -40,3 +40,13 @@ semantics, and native acceptance across supported filesystems. The test does not
 claim protection from adversarial processes with the same token, mounted volume
 changes, arbitrary ancestor reparsing, or non-NTFS/network filesystems. Do not
 enable a Windows cleanup feature from a green primitive result alone.
+
+The first native attempt (run 52531590097; diagnostic rerun 52531890836)
+failed at the free-target Win32 FileRenameInfo call. Both occupied and
+unoccupied names returned ERROR_INVALID_PARAMETER (87). All earlier junction,
+ACL and identity assertions passed; disposition was never reached and the
+junction marker was preserved. This revision exercises NtSetInformationFile
+with FileRenameInformation class 10 directly, as the pinned Blood runtime
+does, with exactly the same retained source/destination handles, private DACL,
+share flags and no-replace buffer. There is no fallback path. A failure here
+remains a blocker, not a reason to loosen the guard.

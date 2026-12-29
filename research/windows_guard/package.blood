@@ -3,13 +3,13 @@ Package {
     entry: "guard_probe.main"
     toolchain: "0.0.26"
     ffi: Ffi {
-        symbols: ["LocalAlloc", "GetLastError", "LocalFree", "GetCurrentProcess", "OpenProcessToken",
+        symbols: ["LocalAlloc", "LocalFree", "GetCurrentProcess", "OpenProcessToken",
                   "GetTokenInformation", "GetLengthSid", "IsValidSid", "EqualSid",
                   "InitializeSecurityDescriptor", "InitializeAcl", "AddAccessAllowedAceEx",
                   "SetSecurityDescriptorOwner", "SetSecurityDescriptorDacl",
                   "SetSecurityDescriptorControl", "GetSecurityInfo", "GetSecurityDescriptorControl",
                   "GetAclInformation", "GetAce", "NtCreateFile", "CloseHandle",
-                  "GetFileInformationByHandleEx", "SetFileInformationByHandle", "GetDriveTypeW", "GetVolumeInformationByHandleW", "WriteFile", "ReadFile"]
+                  "GetFileInformationByHandleEx", "SetFileInformationByHandle", "NtSetInformationFile", "GetDriveTypeW", "GetVolumeInformationByHandleW", "WriteFile", "ReadFile"]
         windows: Link { libs: ["advapi32", "ntdll"] }
     }
 }

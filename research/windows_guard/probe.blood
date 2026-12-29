@@ -22,7 +22,6 @@ struct Ace { typ: u8, flags: u8, len: u16, mask: u32 }
 
 extern service Win {
     fn allocate(flags: u32, n: u64) -> u64 = "LocalAlloc"
-    fn last_error()->u32 = "GetLastError"
     fn free(p: u64) -> u64 = "LocalFree"
     fn process() -> u64 = "GetCurrentProcess"
     fn token(p: u64, access: u32, mut h: u64) -> i32 = "OpenProcessToken"
@@ -50,6 +49,7 @@ extern service Win {
     fn volume_info(h:u64, label:u64, label_len:u32, mut serial:u32, mut max_name:u32, mut flags:u32, fs:std.ffi.MutPtr<u16>, fs_len:u32) -> i32 = "GetVolumeInformationByHandleW"
     fn get_info(h: u64, class: u32, p: std.ffi.MutPtr<u8>, size: u32) -> i32 = "GetFileInformationByHandleEx"
     fn set_info(h: u64, class: u32, p: std.ffi.Ptr<u8>, size: u32) -> i32 = "SetFileInformationByHandle"
+    fn nt_set_info(h:u64,mut iosb:IoStatus,p:std.ffi.Ptr<u8>,size:u32,class:u32)->i32 = "NtSetInformationFile"
 }
 
 fn alloc(n: u64) -> u64 needs { Win } {
@@ -143,17 +143,22 @@ fn check_private(h:u64,sid:u64) needs { Win,std.Unsafe } {
     let _=Win.free(sd)
 }
 
-fn rename_fixed(h:u64, stage:u64, occupied:bool) -> bool needs { Win,std.Unsafe,std.sys.Stdio } {
+fn rename_fixed(h:u64, stage:u64, occupied:bool) -> i32 needs { Win,std.Unsafe,std.sys.Stdio } {
     let info=RenameInfo { flags:0,pad:0,root:stage,len:if occupied {16} else {14},leaf:[0;16] }
     let name=std.bytes.of_str(if occupied {"occupied"} else {"pending"})
     for i in 0..name.len() { info.leaf[i]=name[i].to_u16() }
     let p=alloc(std.mem.size_of<RenameInfo>())
     std.ffi.MutPtr.from_raw<RenameInfo>(p).write(info)
-    let ok=Win.set_info(h,3,std.ffi.Ptr.from_raw<u8>(p), std.mem.size_of<RenameInfo>().to_u32()) !=0
-    let error=if ok { 0 } else { Win.last_error() }
+    // Windows Server 2022 rejected Win32 FileRenameInfo with a non-null
+    // RootDirectory (87) for both names. Exercise the kernel's documented
+    // FileRenameInformation class 10 directly, as pinned Blood does; no
+    // name-based fallback, sharing change, or replacement flags.
+    let iosb=IoStatus {status:0,info:0}
+    let status=Win.nt_set_info(h,mut iosb,std.ffi.Ptr.from_raw<u8>(p),std.mem.size_of<RenameInfo>().to_u32(),10)
     let _=Win.free(p)
-    std.sys.Stdio.write_out("Win32 rename fixture occupied=$occupied ok=$ok error=$error\n") ?? ()
-    ok
+    std.sys.Stdio.write_out("NT rename fixture occupied=$occupied status=$status iosb=${iosb.status}\n") ?? ()
+    if status==0 { assert iosb.status==0 }
+    status
 }
 
 // The workflow creates this separate fixture and marker first. This test is
@@ -219,11 +224,11 @@ fn verify(temp:str,token:u64,random:str) needs { Win,std.Unsafe,std.sys.Stdio } 
     assert source_id.volume == sid_file.volume && source_id != occupied_id
     // Preserve the occupied file and source, then rename only the verified,
     // still-open newly created source into the verified private directory.
-    assert !rename_fixed(source,stage,true)
+    assert rename_fixed(source,stage,true) == -1073741771 // STATUS_OBJECT_NAME_COLLISION
     let existing=open_new(stage,"occupied",false,false,0)
     assert identify(existing,false)==occupied_id && identify(source,false)==source_id
     assert Win.close(existing)!=0
-    assert rename_fixed(source,stage,false)
+    assert rename_fixed(source,stage,false)==0
     assert identify(source,false)==source_id
     let (old_status,old_handle,_)=open_raw(base,"item",false,false,0)
     if old_handle!=0 { let _=Win.close(old_handle) }
