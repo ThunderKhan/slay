@@ -1,0 +1,114 @@
+namespace slay
+
+fn canonical(key: str) -> str {
+    match key {
+        "-p" | "--profiles" => "--profiles",
+        "--config" => "--config",
+        "-d" | "--directory" => "--directory",
+        "-D" | "--delete-all" => "--delete-all",
+        "-y" => "-y",
+        "-e" | "--hide-errors" => "--hide-errors",
+        "-E" | "--exclude" => "--exclude",
+        "-f" | "--full" => "--full",
+        "--size-unit" => "--size-unit",
+        "-h" | "--help" | "?" => "--help",
+        "-s" | "--sort" => "--sort",
+        "-t" | "--targets" => "--targets",
+        "--include-sensitive" => "--include-sensitive",
+        "--no-ignore-default" => "--no-ignore-default",
+        "--dry-run" => "--dry-run",
+        "--json-stream" => "--json-stream",
+        "--json" => "--json",
+        "--no-size" => "--no-size",
+        "--no-age" => "--no-age",
+        "--no-stats" => "--no-stats",
+        "--older-than" => "--older-than",
+        "-v" | "--version" => "--version",
+        _ => ""
+    }
+}
+
+fn help_text() -> str {
+    r#" SLAY HELP
+Slay helps you find and manage “junk” directories left behind by development tools.
+These folders are essential while you’re actively working on a project, but over time they pile up, eating tons of space long after you’ve moved on.
+Slay scans your directories, lists these directories with their sizes, and shows when you last touched each project, so you can quickly decide what to keep and what to clean. Easy!
+
+ How to interact
+ SPACE / DEL             Delete selected result.
+ ↑ / k                   Move up.
+ ↓ / j                   Move down.
+ → / ←                   Switch between panels.
+ t                       Multi-selection mode.
+ PgUp / Ctrl+u / u / h   Move one page up.
+ PgDown / Ctrl+d / d / l Move one page down.
+ Home, End               Jump to first / last result.
+ o                       Open the parent directory.
+ /                       Search (Regex supported).
+ e                       Show errors.
+ q                       Quit.
+
+ Header information
+Potential space: The total size of all detected directories. Not everything needs to be deleted. This represents the maximum possible space you could free.
+Freed space: The space actually recovered in this session.
+
+The progress bar provides information on the search process. It has 3 parts differentiated by colors.
+
+ (green) Results ready (stats calculated).
+    🭲  (white) Directories examined.
+    🭲     🭲     ┌ (gray) Directories pending to be analyzed.
+ ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+
+The header will also display other relevant contextual information, such as when selection mode is activated or slay is started in "dry-run mode".
+
+
+ Options
+   -p, --profiles          Specifies profiles (presets) of folders to search, separated by commas (e.g., `-p python,java`, `-p all`). If used without a value, lists the available profiles. Default: `node`.
+
+   --config                Path to a custom .npkillrc configuration file. By default, slay looks for ~/.npkillrc.
+
+   -d, --directory         Set directory from which to start searching. By default, starting-point is .
+
+   -D, --delete-all        Auto-delete all targets that are found. Requires --targets. Add -y to delete without the interface.
+
+   -y                      Skip the --delete-all confirmation and delete without the interface: prints each deleted folder and a summary, then exits. Exits with code 1 if any deletion fails.
+
+   -e, --hide-errors       Hide errors if any.
+
+   -E, --exclude           Exclude directories: name matches anywhere, ./path or path/subpath matches from the scan root, **/path matches anywhere, absolute path matches exactly. Separate multiple patterns with commas. On Unix, backslash escapes literal *, ?, and backslash.
+
+   -f, --full              Start searching from the home of the user (example: "/home/user" in linux).
+
+   --size-unit             Set the unit for displaying folder sizes. Options: auto (default), mb, gb. With auto, sizes < 1024MB are shown in MB, larger sizes in GB.
+
+   -h, --help, ?           Show this help page, with all options.
+
+   -s, --sort              Sort results by: size, path or age (last time the most recent file was modified in the workspace)
+
+   -t, --targets           Disable profiles feature and specify the name of the directories you want to search for. You can define multiple targets separating with comma. Ej. `-t node_modules,.cache`.
+
+   --include-sensitive     Show sensitive results too, like the dependencies some applications need to work. They are hidden by default.
+
+   --no-ignore-default     Also look inside the folders skipped by default, like .git or .nvm.
+
+   --dry-run               It does not delete anything (will simulate it with a random delay).
+
+   --json-stream           Output results in a stream JSON format.
+
+   --json                  Output results in a JSON format.
+
+   --no-size               Skip size calculation. Useful for faster scanning and deletion when space info is not needed.
+
+   --no-age                Skip age (last modification time) calculation.
+
+   --no-stats              Skip both size and age calculation. Shortcut for --no-size --no-age.
+
+   --older-than            Only show results whose project has not been modified in more than the given number of days (based on age). Example: `--older-than 90`.
+
+   -v, --version           Show version.
+
+
+ Important note
+Not all results listed are bad! Some applications (like vscode, Discord, etc) need those dependencies to work. If their directory is deleted, the application will probably break (until the dependencies are reinstalled). SLAY will try to show you these results by highlighting them ⚠️.
+"#
+}

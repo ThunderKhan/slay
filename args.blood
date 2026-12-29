@@ -1,0 +1,113 @@
+namespace slay
+
+struct Invocation {
+    flags: Map<str, str>
+    message: str = ""
+    code: u8 = 0
+}
+
+fn Invocation.value(a: Invocation, key: str) -> str {
+    a.flags.lookup(key).unwrap_or("")
+}
+
+fn Invocation.has(a: Invocation, key: str) -> bool {
+    a.flags.contains(key) && a.value(key) != "false"
+}
+
+fn Invocation.root(a: Invocation, cwd: str, home: str, configured: str) -> str {
+    if a.has("--full") { return home.clone() }
+    if a.has("--directory") { return a.value("--directory") }
+    if configured.is_empty() { cwd.clone() } else { configured.clone() }
+}
+
+fn parse(args: Vec<str>) -> Invocation {
+    let words = Vec.new<str>()
+    for arg in args {
+        if arg.starts_with("-") && arg.contains("=") {
+            let cut = arg.find("=") ?? arg.len()
+            words.push(arg[0..cut].clone())
+            words.push(arg[cut+1..arg.len()].clone())
+        } else {
+            words.push(arg.clone())
+        }
+    }
+    let flags = Map.new<str, str>()
+    let unknown = Vec.new<str>()
+    for i in 0..words.len() {
+        let word = words[i]
+        if !word.starts_with("-") && word != "?" { continue }
+        let key = canonical(word)
+        if key.is_empty() {
+            unknown.push(word.clone())
+            continue
+        }
+        let following = words.get_cloned(i+1).unwrap_or("")
+        if (key == "--targets" || key == "--directory" || key == "--config" || key == "--exclude") && (following.trim().is_empty() || following.starts_with("-")) {
+            return Invocation { flags, code: 1, message: "Missing value for $key\n" }
+        }
+        let value = if following.is_empty() || following.starts_with("-") { "true" } else { following.clone() }
+        flags.insert(key, value)
+    }
+    let a = Invocation { flags }
+    if !unknown.is_empty() {
+        let bad = std.text.join(unknown, ", ")
+        a.message = "Unknown options: $bad\nRun slay --help to see the available options.\n"
+        a.code = 1
+    } else if a.has("--help") {
+        a.message = help_text()
+    } else if a.has("--version") {
+        a.message = version()
+    } else if a.has("--profiles") && a.has("--targets") {
+        a.message = "Cannot use both --profiles and --targets options together.\n"
+    } else {
+        a.message = validate(a)
+        if !a.message.is_empty() { a.code = 1 }
+    }
+    a
+}
+
+fn validate(a: Invocation) -> str {
+    if a.has("--delete-all") && !a.has("--targets") {
+        return "--delete-all only can be used with --targets.\nTo use profiles, run slay without --delete-all and pick the results.\n"
+    }
+    let sort = a.value("--sort")
+    if a.has("--sort") && sort != "age" && sort != "size" && sort != "path" {
+        return "Invalid sort option. Available: path | size | age\n"
+    }
+    let unit = a.value("--size-unit")
+    if a.has("--size-unit") && unit != "auto" && unit != "mb" && unit != "gb" {
+        return "Invalid size-unit option. Available: auto | mb | gb\n"
+    }
+    if a.has("--older-than") {
+        let days = a.value("--older-than")
+        if (std.num.parse_u64(days) ?? 0) == 0 || days.starts_with("+") {
+            return "Invalid --older-than value. It must be a positive whole number of days (e.g. --older-than 90).\n"
+        }
+        if a.has("--no-stats") || a.has("--no-age") {
+            return "--older-than needs the age of each result, so it cannot be used with --no-age or --no-stats.\n"
+        }
+    }
+    if a.has("--json") && a.has("--json-stream") {
+        return "Cannot use both --json and --json-stream options simultaneously.\n"
+    }
+    if a.has("--delete-all") && (a.has("--json") || a.has("--json-stream")) && !a.has("-y") {
+        return "--delete-all cannot ask for confirmation with --json or --json-stream. Add -y to delete the results.\n"
+    }
+    ""
+}
+
+test "root precedence" {
+    assert parse([]).root("cwd","home","") == "cwd"
+    assert parse(["-d","a","-f"]).root("cwd","home","conf") == "home"
+    assert parse(["--directory=x=y"]).root("cwd","home","conf") == "x=y"
+}
+
+test "errors and conflicts" {
+    assert parse(["--bad"]).code == 1
+    assert parse(["--json","--json-stream"]).code == 1
+    assert parse(["--older-than","7","--no-stats"]).code == 1
+    assert parse(["-D"]).code == 1
+    assert parse(["-D","-t","-y"]).code == 1
+    assert parse(["-p","node","-t","x"]).code == 0
+    assert parse(["-e"]).has("--hide-errors")
+}
