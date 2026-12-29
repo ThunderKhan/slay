@@ -140,3 +140,17 @@ emptiness. Only then mark the original stage creation handle for disposition.
 If adding DELETE authority conflicts with the internal target-directory
 rename, stop and preserve the empty stage; do not close/reopen it for removal.
 This is a prerequisite test, not a cleanup policy or production enablement.
+
+The corrected native leaf run 52536295745 proved hardlink and all three
+known reparse name-only dispositions with intact outside markers. Its original
+creation-handle DELETE-stage experiment returned STATUS_SHARING_VIOLATION,
+so no stage disposition occurred. The separate private-parent experiment
+below only considers an already empty verified stage: retain and verify
+parent ID and owner-only protected ACL, capture full stage ID and raw
+FILE_BASIC_INFO creation/change times, verify stage ACL/attachment/emptiness,
+release the EMPTY lower-access anchor, then reopen by its exact component
+relative to retained parent with DELETE and no-write/no-delete sharing.
+Recheck all metadata and attachment, then disposition only that exact reopened
+handle. Controlled replacement is a required failure. This never authorizes
+a nonempty/changed stage; it is not a claim against malicious same-token
+processes, privileged or previously granted handles, or arbitrary parent ACLs.

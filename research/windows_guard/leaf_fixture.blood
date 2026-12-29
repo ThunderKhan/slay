@@ -181,6 +181,100 @@ fn cleanup_fixture(base:u64,sec:Security)->bool needs { Win,std.Unsafe,std.sys.S
     std.sys.Stdio.write_out("PASS empty-stage same-creation-handle disposition and exact attachment verified.\n") ?? ()
     true
 }
+@derive(Copy,Eq)
+struct EmptyStageStamp { object:Stamp, created:i64 }
+fn creation_ticks(h:u64)->Option<i64> needs { Win,std.Unsafe } {
+    let .Some(p)=own_info(h,0,40) else {return .None}
+    let b=std.ffi.Ptr.from_raw<std.sys.WinFileBasicInfo>(p).read()
+    let _=Win.free(p)
+    if b.creation_time<=0 {return .None}
+    .Some(b.creation_time)
+}
+fn empty_attached(parent:u64,name:str,stage:u64,sid:u64)->Option<EmptyStageStamp> needs { Win,std.Unsafe } {
+    check_private(stage,sid)
+    let .Some(st)=stamp(stage) else {return .None}
+    if !st.dir || !supported(st) {return .None}
+    let .Some(created)=creation_ticks(stage) else {return .None}
+    let e=open_new(parent,name,false,false,0)
+    let exact=stamp(e)==.Some(st) && creation_ticks(e)==.Some(created)
+    let empty=if list_native(e) is .Some(rows) {rows.is_empty()} else {false}
+    let closed=Win.close(e)!=0
+    if !exact || !empty || !closed {return .None}
+    .Some(EmptyStageStamp {object:st,created})
+}
+// Narrow private-parent experiment. The lower-access stage anchor was
+// released only after ALL user contents were verified absent. No cleanup
+// of a nonempty, changed, replaced, unverified, or non-private stage.
+fn cleanup_empty_reopened(parent:u64,parent_id:Identity,name:str,expected:EmptyStageStamp,sid:u64)->bool needs { Win,std.Unsafe } {
+    if identify(parent,true)!=parent_id {return false}
+    check_private(parent,sid)
+    let (status,h,_)=open_named(parent,name,0,0x001300A1,1,1,0x00200020)
+    if status!=0 || h==0 {if h!=0 {let _=Win.close(h)};return false}
+    if stamp(h)!=.Some(expected.object) || creation_ticks(h)!=.Some(expected.created) {
+        let _=Win.close(h)
+        return false
+    }
+    // New handle is itself the validated original empty directory. Verify
+    // nofollow name attachment and owner/ACL before applying disposition.
+    if identify(parent,true)!=parent_id {let _=Win.close(h);return false}
+    check_private(parent,sid)
+    check_private(h,sid)
+    let same=empty_attached(parent,name,h,sid)==.Some(expected)
+    if !same {let _=Win.close(h);return false}
+    fixture_disposition(h,parent,name,expected.object)
+    true
+}
+fn cleanup_reopened_fixture(base:u64,sec:Security)->bool needs { Win,std.Unsafe,std.sys.Stdio } {
+    let parent_id=identify(base,true)
+    check_private(base,sec.sid)
+    let (status,stage,created)=open_named(base,"cleanup-reopen",sec.sd,0x001200A0,3,2,0x21)
+    assert status==0 && stage!=0 && created==2
+    check_private(stage,sec.sid)
+    let source=open_new(base,"reopen-source",false,true,0)
+    let id=identify(source,false)
+    assert rename_fixed(source,stage,false)==0
+    let .Some(st)=stamp(source) else {assert false;return false}
+    assert st.id==id && st.links==1 && st.length==0 && !st.dir && st.tag==0
+    fixture_disposition(source,stage,"pending",st)
+    let .Some(snapshot)=empty_attached(base,"cleanup-reopen",stage,sec.sid) else {assert false;return false}
+    check_private(base,sec.sid)
+    assert identify(base,true)==parent_id
+    assert Win.close(stage)!=0 // empty, verified stage only
+    assert cleanup_empty_reopened(base,parent_id,"cleanup-reopen",snapshot,sec.sid)
+    assert absent(base,ascii_wide("cleanup-reopen").view_of())
+    std.sys.Stdio.write_out("PASS empty-stage cleanup after identity/time/ACL-bound reopen under retained private parent.\n") ?? ()
+
+    // Controlled replacement after releasing an empty stage anchor. Move the
+    // original into a separate private holding directory, create a DIFFERENT
+    // self-created directory at the former stage name, and verify refusal.
+    let (r_status,r_stage,r_created)=open_named(base,"replace-stage",sec.sd,0x001200A0,3,2,0x21)
+    assert r_status==0 && r_stage!=0 && r_created==2
+    let .Some(old)=empty_attached(base,"replace-stage",r_stage,sec.sid) else {assert false;return false}
+    assert Win.close(r_stage)!=0
+    let (old_status,old_handle,_)=open_named(base,"replace-stage",0,0x001300A1,1,1,0x00200020)
+    assert old_status==0 && old_handle!=0
+    assert stamp(old_handle)==.Some(old.object) && creation_ticks(old_handle)==.Some(old.created)
+    let (save_status,save,save_created)=open_named(base,"saved-stage",sec.sd,0x001200A0,3,2,0x21)
+    assert save_status==0 && save!=0 && save_created==2
+    check_private(save,sec.sid)
+    assert rename_fixed(old_handle,save,false)==0
+    assert Win.close(old_handle)!=0
+    let new_stage=open_new(base,"replace-stage",true,false,sec.sd)
+    let replacement_id=identify(new_stage,true)
+    assert replacement_id!=old.object.id
+    let replacement_marker=make_marker(new_stage,"keep","do-not-delete-replacement")
+    assert Win.close(new_stage)!=0
+    assert !cleanup_empty_reopened(base,parent_id,"replace-stage",old,sec.sid)
+    let retained=open_new(save,"pending",false,false,0)
+    assert identify(retained,true)==old.object.id
+    assert Win.close(retained)!=0 && Win.close(save)!=0
+    let replacement=open_new(base,"replace-stage",false,false,0)
+    assert identify(replacement,true)==replacement_id
+    assert marker_ok(replacement,"keep","do-not-delete-replacement",replacement_marker)
+    assert Win.close(replacement)!=0
+    std.sys.Stdio.write_out("PASS stage-name replacement refused; original saved object and replacement marker preserved.\n") ?? ()
+    true
+}
 fn verify_leaves(temp:str,token:u64,random:str) needs { Win,std.Unsafe,std.sys.Stdio } {
     let sec=security(token)
     let chain=collect_ancestors(temp)
@@ -199,11 +293,12 @@ fn verify_leaves(temp:str,token:u64,random:str) needs { Win,std.Unsafe,std.sys.S
     junction_fixture(base,full)
     let file_link=symlink_fixture(base,full,false)
     let dir_link=symlink_fixture(base,full,true)
-    let cleaned=cleanup_fixture(base,sec)
+    let direct_cleaned=cleanup_fixture(base,sec)
+    let reopened_cleaned=cleanup_reopened_fixture(base,sec)
     assert marker_ok(base,"outside","leaf-outer-sentinel",outside)
     assert validate_chain(chain)
     for i in 0..chain.handles.len() {assert Win.close(chain.handles[chain.handles.len()-1-i])!=0}
     release_security(sec)
     std.sys.Stdio.write_out("Leaf/cleanup research completed; see each individual PASS/unverified result. No product enablement.\n") ?? ()
-    assert file_link && dir_link && cleaned
+    assert file_link && dir_link && (direct_cleaned || reopened_cleaned)
 }
