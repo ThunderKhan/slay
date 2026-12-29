@@ -42,3 +42,12 @@ with tempfile.TemporaryDirectory() as tmp:
         result = subprocess.run([exe, '-d', bad], cwd=root, env=dict(os.environ, HOME=tmp),
                                 capture_output=True, timeout=5)
         assert result.returncode == 1 and b'directory' in result.stdout
+    protected = Path(tmp) / '.config'
+    (protected / 'node_modules').mkdir(parents=True)
+    assert scan('-d', str(protected)) == []
+    visible = subprocess.run([exe, '-d', str(protected), '--include-sensitive'],
+                             env=dict(os.environ, HOME=tmp), cwd=root, capture_output=True,
+                             check=True, text=True, timeout=5)
+    assert json.loads(visible.stdout) == str(protected / 'node_modules')
+    assert 'Contains user configuration data' in visible.stderr
+    assert (protected / 'node_modules').is_dir()

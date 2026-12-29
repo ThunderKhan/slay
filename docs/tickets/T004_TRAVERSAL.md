@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | T004 |
 | Type | Vertical slice |
-| Status | IN_REVIEW |
+| Status | DONE |
 | Priority | P0 |
 | Owner | Codex |
 | Reviewer | Unassigned |
@@ -43,5 +43,5 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - Commit and changed paths pending
 - blood check, blood test (11 passed), native build and three CLI suites passed. Linux only.
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
+- Independent Linux PASS, PR #6 merged f53f149. Native Windows and cancellation integration pending.
 - Risks and integrated revision pending

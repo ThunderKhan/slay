@@ -4,9 +4,9 @@
 | --- | --- |
 | ID | T005 |
 | Type | Vertical slice |
-| Status | DRAFT |
+| Status | IN_REVIEW |
 | Priority | P0 |
-| Owner | Unassigned |
+| Owner | Codex |
 | Reviewer | Unassigned |
 | Branch / worktree | ticket/t005-risk |
 | Parallel wave | 1 |
@@ -42,6 +42,6 @@ Record inputs and expected outcomes first. Run the above cases independently and
 ## Handoff / independent review
 
 - Commit and changed paths pending
-- Commands and observed results pending
+- blood check, blood test (13 passed), build and CLI suites passed. JSON and TUI integration pending.
 - Reviewer and PASS / FAIL / INCONCLUSIVE pending
 - Risks and integrated revision pending
