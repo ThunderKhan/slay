@@ -4,9 +4,9 @@
 | --- | --- |
 | ID | T009 |
 | Type | Vertical slice |
-| Status | IN_REVIEW |
+| Status | DRAFT |
 | Priority | P0 |
-| Owner | Codex |
+| Owner | Unassigned |
 | Reviewer | Unassigned |
 | Branch / worktree | ticket/t009-removal |
 | Parallel wave | 1 |
@@ -42,8 +42,6 @@ Record inputs and expected outcomes first. Run the above cases independently and
 ## Handoff / independent review
 
 - Commit and changed paths pending
-- blood check, blood test and python tests/removal/check.py passed on Linux.
-- Initial review failed on concurrent replacements. The Linux implementation now verifies the ancestor chain, mount IDs and preflight manifest, then detaches each entry into private staging before unlinking.
-- tests/removal/check.py injects swaps immediately before the outer and leaf renames in separate disposable builds. Both replacement objects survived. Diagnostics locate the staging directory. An interrupted removal can be partial. Inspect item and pending before any manual recovery. Never retry automatically.
-- Scope assumes a trusted account and private staging. No defense claimed against a process with the same privileges intentionally modifying that staging area. No production CLI wiring in this ticket. Non-Linux operations fail closed.
-- Linux renameat2 with RENAME_NOREPLACE prevents overwriting staging entries. Fixture includes two hard links to the same inode.
+- Commands and observed results pending
+- Reviewer and PASS / FAIL / INCONCLUSIVE pending
+- Risks and integrated revision pending
