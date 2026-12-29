@@ -43,5 +43,5 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - Commit and changed paths pending
 - blood check, blood test and python tests/removal/check.py passed on Linux.
-- Independent FAIL. Added ancestor IDs, nested identity and mount checks. Final unlink race unresolved.
-- Keep destructive behavior disconnected from CLI. An entry can be replaced between stat and unlink. Require isolation and race tests before live use.
+- Independent FAIL. Added ancestor IDs, nested identity and mount checks. Private staging isolates the original name after rename. Concurrent modifications through previously opened handles remain unresolved.
+- Keep destructive behavior disconnected from CLI. A replacement before rename can become stranded at .slay-<token>/item. Return recovery details before any production integration. Require isolation and race tests before live use.

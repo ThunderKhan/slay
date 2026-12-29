@@ -60,7 +60,24 @@ fn empty_tree(fd: std.os.DirFd, dev: u64, depth: u64, preview: bool) -> bool nee
     true
 }
 
-fn descend(fd: std.os.DirFd, parts: Vec<str>, at: u64, id: Identity, preview: bool) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+// A new directory created at the original user-visible name after the
+// rename is never touched. Preserve a mismatched staged object for recovery.
+fn staged_remove(parent: std.os.DirFd, stage: std.os.DirFd, name: str, id: Identity) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+    parent.rename_at_bytes(std.bytes.of_str(name), stage, std.bytes.of_str("item"))?
+    let mount = mount_id(stage)?
+    if mount == 0 { return false }
+    let held = stage.open_dir_at_nofollow("item")?
+    let verified = (same_dir(held, id, false) ?? false) && (mount_id(held) ?? 0) == mount
+    let ok = verified && (empty_tree(held, id.dev, 0, false) ?? false)
+    held.close_quiet()
+    if !ok { return false }
+    let st = std.sys.stat_meta(stage.fstatat("item", 256)?)
+    if st.dev != id.dev || st.inode != id.ino { return false }
+    stage.unlink_at("item", 512)?
+    true
+}
+
+fn descend(fd: std.os.DirFd, parts: Vec<str>, at: u64, id: Identity, preview: bool) -> bool needs { std.os.Libc, std.sys.Random } fails { std.os.Errno } {
     let name = parts[at]
     let child = fd.open_dir_at_nofollow(name)?
     let actual = std.sys.stat_meta(child.fstatat(".", 256) catch { _ => {
@@ -77,16 +94,32 @@ fn descend(fd: std.os.DirFd, parts: Vec<str>, at: u64, id: Identity, preview: bo
         return ok
     }
     let mount = mount_id(fd) ?? 0
-    let ok = mount != 0 && (mount_id(child) ?? 0) == mount && (same_dir(child, id, true) ?? false) && (empty_tree(child, id.dev, 0, preview) ?? false)
+    let ok = mount != 0 && (mount_id(child) ?? 0) == mount && (same_dir(child, id, true) ?? false) && (empty_tree(child, id.dev, 0, true) ?? false)
     child.close_quiet()
     if !ok { return false }
     let current = std.sys.stat_meta(fd.fstatat(name, 256)?)
     if current.inode != id.ino || current.dev != id.dev { return false }
-    if !preview { fd.unlink_at(name, 512)? }
+    if preview { return true }
+    let token = std.enc.hex_str(std.sys.Random.bytes(16)?)
+    let temp = ".slay-$token"
+    fd.mkdir_at_bytes(std.bytes.of_str(temp), 448)?
+    let original = std.sys.stat_meta(fd.fstatat(temp, 256)?)
+    let stage = fd.open_dir_at_nofollow(temp)?
+    let staged_id = Identity { dev: original.dev, ino: original.inode, changed: original.changed.ns }
+    if !(same_dir(stage, staged_id, true) ?? false) {
+        stage.close_quiet()
+        return false
+    }
+    let removed = staged_remove(fd, stage, name, id) ?? false
+    stage.close_quiet()
+    if !removed { return false }
+    let after = std.sys.stat_meta(fd.fstatat(temp, 256)?)
+    if after.dev != original.dev || after.inode != original.inode { return false }
+    fd.unlink_at(temp, 512)?
     true
 }
 
-fn remove_checked(root: str, path: str, expected: Option<Identity>, preview: bool) -> bool needs { std.os.Libc } {
+fn remove_checked(root: str, path: str, expected: Option<Identity>, preview: bool) -> bool needs { std.os.Libc, std.sys.Random } {
     let .Some(id) = expected else { return false }
     if !std.os.linux() || !root.starts_with("/") || root == "/" || !path.starts_with("$root/") { return false }
     let parts = path[1..path.len()].clone().split("/")

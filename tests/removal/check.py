@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (code / "main.blood").write_text(r'''
 namespace slay
 fn version() -> str { "test" }
-pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Stdio } fails { std.sys.IoError } {
+pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError } {
     let root = std.path.resolve("work")?
     let target = "$root/node_modules"
     let old = identity(target)
