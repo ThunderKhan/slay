@@ -59,12 +59,13 @@ import {resolve} from 'node:path';
 import {lastValueFrom,toArray} from 'rxjs';
 import {Npkill} from 'slay-npkill-adapter';
 const api = new Npkill();
+assert.equal(api.getVersion(), process.argv[3]);
 const rows = await lastValueFrom(api.startScan$(process.argv[2], {targets:['node_modules']}).pipe(toArray()));
 assert.deepEqual(rows.map(row => resolve(row.path)), [resolve(process.argv[2], 'node_modules')]);
 """)
         home = root/"home"
         home.mkdir()
-        subprocess.run(["node",probe,target.parent], env=dict(os.environ,SLAY_BIN=str(binary), HOME=str(home), USERPROFILE=str(home), XDG_CONFIG_HOME=str(home)),
+        subprocess.run(["node",probe,target.parent,dist.VERSION], env=dict(os.environ,SLAY_BIN=str(binary), HOME=str(home), USERPROFILE=str(home), XDG_CONFIG_HOME=str(home)),
                        cwd=consumer,check=True,timeout=20)
         subprocess.run([npm,"uninstall","--ignore-scripts","--no-audit","--no-fund", "slay-npkill-adapter"],
                        cwd=consumer,check=True,timeout=30)
