@@ -1,10 +1,10 @@
 // Public type contracts adapted from npkill 1.0.0. See ../docs/NOTICE.md.
-import {spawn} from 'node:child_process'
+import {execFile,spawn} from 'node:child_process'
 import {createInterface} from 'node:readline'
 import {basename, dirname, join, resolve} from 'node:path'
-import {statSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs'
+import {accessSync, constants as fsConstants, statSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {Observable, Subject, defer, from, of, map, take, takeUntil, tap, finalize, catchError} from 'rxjs'
+import {Observable, Subject, ReplaySubject, EMPTY, defer, from, of, map, filter, take, takeUntil, tap, finalize, catchError} from 'rxjs'
 /**
  * A directory to find, by name alone or with a rule.
  */
@@ -128,7 +128,7 @@ export interface NpkillInterface {
 }
 interface Services {
   binary?:string
-  logger?:{info(s:string):void; getEntries$():Observable<LogEntry>}
+  logger?:{info(s:string):void; error?(s:string):void; getEntries$():Observable<LogEntry>}
   fileService?:{
     isValidRootFolder(path:string):ValidateRootResult
     listDir(path:string,o:ScanOptions):Observable<string>
@@ -145,20 +145,93 @@ function absolute(path:string) {
   return resolve(path)
 }
 
+function scanOptions(input: ScanOptions): ScanOptions {
+  // Capture only supported options, at subscription time. Unknown properties
+  // may contain callbacks and are deliberately ignored.
+  const options = structuredClone({
+    targets: input?.targets,
+    exclude: input?.exclude,
+    useDefaultIgnore: input?.useDefaultIgnore,
+    performRiskAnalysis: input?.performRiskAnalysis,
+  })
+  const name = (value: unknown) => {
+    if(typeof value!=='string' || !value.trim() || ['.','..'].includes(value) || value.includes('\0'))
+      throw Error('ScanOptions.targets requires non-empty directory names')
+    if(/[*?[\]{}\/\\]/.test(value))
+      throw Error('ScanOptions.targets names cannot use characters reserved for patterns')
+  }
+  if(!Array.isArray(options.targets) || !options.targets.length)
+    throw Error('ScanOptions.targets must be a non-empty array')
+  for(const target of options.targets) {
+    if(typeof target === 'string') { name(target); continue }
+    if(!target || typeof target !== 'object' || Array.isArray(target) ||
+       Object.keys(target).some(k=>!['target','nextTo','contains'].includes(k)))
+      throw Error('Invalid rule in ScanOptions.targets')
+    name(target.target)
+    for(const list of [target.nextTo,target.contains]) {
+      if(list===undefined) continue
+      if(!Array.isArray(list) || !list.length)
+        throw Error('ScanOptions.targets rule requires non-empty nextTo/contains arrays')
+      for(const item of list) name(item)
+    }
+  }
+  if(options.exclude!==undefined && (!Array.isArray(options.exclude) || options.exclude.some(s=>typeof s!=='string'||!s.trim())))
+    throw Error('ScanOptions.exclude must contain path strings')
+  for(const key of ['useDefaultIgnore','performRiskAnalysis'] as const) {
+    if(options[key]!==undefined && typeof options[key]!=='boolean') throw Error(`ScanOptions.${key} must be a boolean`)
+  }
+  return options
+}
+
+function failedDeletion(path:string,error:unknown):DeleteResult {
+  const detail=error as {message?:unknown,code?:unknown}|null|undefined
+  return {path,success:false,error:{
+    message:typeof detail?.message==='string'?detail.message:String(error),
+    ...(typeof detail?.code==='string'?{code:detail.code}:{})
+  }}
+}
+
 export class Npkill implements NpkillInterface {
-  private logs = new Subject<LogEntry>()
-  private stop = new Subject<void>()
-  constructor(private services:Services = {}) {}
-  private log(message:string) {
-    this.services.logger?.info(message)
-    this.logs.next({level:'info', message, timestamp:Date.now()})
+  private entries: LogEntry[] = []
+  private logUpdates = new Subject<void>()
+  private activeScan?: {stop:ReplaySubject<void>; stopped:boolean}
+  constructor(private services:Services = {}) {
+    this.log(`Slay started! v${this.getVersion()}`)
+  }
+  private log(message:string, level:'info'|'error'='info') {
+    const logger=this.services.logger
+    if(logger) {
+      if(level==='error' && logger.error) logger.error(message)
+      else logger.info(message)
+      return
+    }
+    this.entries.push({level,message,timestamp:Date.now()})
+    this.logUpdates.next()
   }
   getVersion(){return '0.1.0'}
-  getLogs$(){return this.services.logger?.getEntries$() ?? this.logs.asObservable()}
+  getLogs$() {
+    if(this.services.logger) return this.services.logger.getEntries$()
+    return new Observable<LogEntry>(observer=>{
+      let cursor=0
+      const deliver=()=>{
+        while(cursor<this.entries.length && !observer.closed) observer.next(this.entries[cursor++])
+      }
+      observer.add(this.logUpdates.subscribe(deliver))
+      deliver()
+    })
+  }
   validateRoot(path:string):ValidateRootResult {
     if(this.services.fileService) return this.services.fileService.isValidRootFolder(path)
-    try { if(statSync(absolute(path)).isDirectory()) return {isValid:true} } catch {}
-    return {isValid:false,invalidReason:'Expected an accessible folder'}
+    let root:string
+    // Validation follows the public readable-directory contract. The native
+    // scanner currently refuses a final root symlink rather than following it.
+    try {
+      root=absolute(path)
+      if(!statSync(root).isDirectory()) return {isValid:false,invalidReason:'The path must point to a directory.'}
+    } catch { return {isValid:false,invalidReason:'The path does not exist.'} }
+    try { accessSync(root,fsConstants.R_OK|fsConstants.X_OK) }
+    catch { return {isValid:false,invalidReason:'Cannot read the specified path.'} }
+    return {isValid:true}
   }
   private execute<T>(args:string[]) {
     return new Observable<T>(observer=>{
@@ -174,58 +247,114 @@ export class Npkill implements NpkillInterface {
       return ()=>{lines.close(); if(child.exitCode===null) child.kill()}
     })
   }
+  private executeRemoval(path:string):Observable<DeleteResult> {
+    // Removal is a one-result command, unlike a streaming scan. Wait for
+    // both streams and the exit status so recovery diagnostics are not lost
+    // when stdout arrives before stderr. Invoke only the trusted native binary.
+    return new Observable(observer=>{
+      const child=execFile(this.services.binary ?? process.env.SLAY_BIN ?? 'slay',
+        ['--internal-v1','remove',path],{encoding:'utf8',maxBuffer:64*1024},
+        (error,stdout,stderr)=>{
+          const diagnostic=stderr.trim()
+          if(error) {
+            observer.next(failedDeletion(path,{message:diagnostic||'Native removal process failed',code:error.code}))
+          } else {
+            let removed:unknown
+            try {removed=JSON.parse(stdout)} catch {}
+            observer.next(removed===true
+              ?{path,success:true}
+              :failedDeletion(path,Error(diagnostic||(removed===false?'Removal refused':'Invalid native removal response'))))
+          }
+          observer.complete()
+        })
+      return ()=>{if(child.exitCode===null && child.signalCode===null) child.kill()}
+    })
+  }
   startScan$(path:string,o:ScanOptions):Observable<ScanResult> {
     return defer(()=>{
+      if(this.activeScan) throw Error('A scan is already running on this instance')
+      const options=scanOptions(o)
       const root=absolute(path)
-      if(!this.validateRoot(root).isValid || !Array.isArray(o?.targets) || !o.targets.length) throw Error('Invalid scan')
-      const name=(s:unknown)=>typeof s==='string' && !!s.trim() && !['.','..'].includes(s) && !/[\\/\x00]/.test(s)
-      const target=(t:TargetDefinition)=>typeof t==='string'?name(t):t && name(t.target)
-        && Object.keys(t).every(k=>['target','nextTo','contains'].includes(k))
-        && [t.nextTo,t.contains].every(v=>v===undefined || Array.isArray(v) && v.length>0 && v.every(name))
-      if(!o.targets.every(target) || [o.performRiskAnalysis,o.useDefaultIgnore].some(v=>v!==undefined && typeof v!=='boolean')
-         || o.exclude!==undefined && (!Array.isArray(o.exclude)||o.exclude.some(s=>typeof s!=='string'||!s.trim()))) throw Error('Invalid scan options')
-      const file=this.services.fileService
-      this.log('Scanning '+root)
-      if(file) return file.listDir(root,o).pipe(map(path=>o.performRiskAnalysis===false?{path}:{path,riskAnalysis:file.isDangerous(path)}))
-      const tmp=mkdtempSync(join(tmpdir(),'slay-'))
-      const config=join(tmp,'.npkillrc')
-      try {
-        writeFileSync(config,JSON.stringify({profiles:{api:{description:'adapter',targets:o.targets}},exclude:o.exclude??[]}))
-      } catch(e) {rmSync(tmp,{recursive:true}); throw e}
-      const args=['--json-stream','--no-stats','--include-sensitive','--config',config,'-d',root,'-p','api']
-      if(o.useDefaultIgnore===false) args.push('--no-ignore-default')
-      return this.execute<{result:ScanResult}>(args).pipe(
-        map(({result})=>o.performRiskAnalysis===false?{path:result.path}:{path:result.path,riskAnalysis:result.riskAnalysis}),
-        finalize(()=>rmSync(tmp,{recursive:true,force:true})))
-    }).pipe(takeUntil(this.stop),tap(r=>this.log('Found '+r.path)))
+      const validation=this.validateRoot(root)
+      if(!validation.isValid) throw Error(`Cannot scan ${root}. ${validation.invalidReason??'Invalid root'}`)
+      const run={stop:new ReplaySubject<void>(1),stopped:false}
+      this.activeScan=run
+      const release=()=>{if(this.activeScan===run) this.activeScan=undefined}
+      const start=Date.now()
+      return defer(()=>{
+        this.log('Scan started in '+root)
+        if(run.stopped) return EMPTY
+        const file=this.services.fileService
+        const analyze=options.performRiskAnalysis!==false
+        if(file) return file.listDir(root,options).pipe(map(path=>analyze?{path,riskAnalysis:file.isDangerous(path)}:{path}))
+        const tmp=mkdtempSync(join(tmpdir(),'slay-'))
+        const config=join(tmp,'.npkillrc')
+        try {
+          writeFileSync(config,JSON.stringify({profiles:{api:{description:'adapter',targets:options.targets}},exclude:options.exclude??[]}))
+        } catch(e) {rmSync(tmp,{recursive:true}); throw e}
+        const args=['--json-stream','--no-stats','--include-sensitive','--config',config,'-d',root,'-p','api']
+        if(options.useDefaultIgnore===false) args.push('--no-ignore-default')
+        return this.execute<{result:ScanResult}>(args).pipe(
+          map(({result})=>analyze?{path:result.path,riskAnalysis:result.riskAnalysis}:{path:result.path}),
+          finalize(()=>rmSync(tmp,{recursive:true,force:true})))
+      }).pipe(
+        filter(()=>!run.stopped),
+        tap(r=>this.log('Target found: '+r.path)),
+        takeUntil(run.stop),
+        tap({
+          complete:()=>{release(); this.log(run.stopped?'Scan stopped':`Search completed after ${(Date.now()-start)/1000}s`)},
+          error:release,
+        }),
+        finalize(release),
+      )
+    })
   }
-  stopScan(){this.stop.next();this.services.fileService?.stopScan()}
+  stopScan(){
+    const run=this.activeScan
+    if(run?.stopped) return
+    if(run) run.stopped=true
+    try {
+      this.log('Stopping scan...')
+      // Logging can invoke a consumer callback which replaces the run.
+      if(this.activeScan===run) this.services.fileService?.stopScan()
+    } finally {run?.stop.next()}
+  }
   getSize$(path:string) {
     return defer(()=>{
       const p=absolute(path)
-      this.log("Size "+p)
-      return this.services.fileService?.getSize(p) ?? this.execute<number>(['--internal-v1','size',p])
-    }).pipe(take(1),map(size=>({size})))
+      this.log("Calculating size for "+p)
+      return (this.services.fileService?.getSize(p) ?? this.execute<number>(['--internal-v1','size',p])).pipe(
+        take(1), map(size=>({size})), tap(({size})=>this.log(`Size of ${p}: ${size} bytes`)))
+    })
   }
   getNewestFile$(path:string) {
     return defer(()=>{
       const p=absolute(path)
-      this.log("Newest "+p)
-      if(this.services.fileService) return from(this.services.fileService.getRecentModificationInDir(p))
-      return this.execute<GetNewestFileResult|null>(['--internal-v1','newest',p]).pipe(map(r=>r && {...r,name:basename(r.path)}))
+      this.log("Calculating last mod. of "+p)
+      const result=this.services.fileService
+        ?from(this.services.fileService.getRecentModificationInDir(p))
+        :this.execute<GetNewestFileResult|null>(['--internal-v1','newest',p]).pipe(map(r=>r && {...r,name:basename(r.path)}))
+      return result.pipe(tap(r=>{if(r) this.log(`Last mod. of ${p}: ${r.modificationTime}`)}))
     })
   }
   delete$(path:string,o:DeleteOptions={}):Observable<DeleteResult> {
     return defer(()=>{
       const p=absolute(path)
       if(dirname(p)===p || ['.','..'].includes(basename(path)) || !o || typeof o!=='object' || Array.isArray(o) ||
-         Object.keys(o).some(k=>k!=='dryRun') || ('dryRun' in o && typeof o.dryRun!=='boolean')) throw Error('Invalid deletion request')
-      this.log("Delete request "+p)
-      if(o.dryRun) return of<DeleteResult>({path:p,success:true})
+         Object.keys(o).some(k=>k!=='dryRun') || (o.dryRun!==undefined && typeof o.dryRun!=='boolean')) throw Error('Invalid deletion request')
+      const dryRun=o.dryRun===true
+      this.log(`Delete request ${p}${dryRun?' (dry run)':''}`)
+      if(dryRun) return of<DeleteResult>({path:p,success:true})
       const file=this.services.fileService
-      const result=file?from(file.delete(p)):this.execute<boolean>(['--internal-v1','remove',p])
-      return result.pipe(map((ok):DeleteResult=>ok?{path:p,success:true}:{path:p,success:false,error:{message:'Removal refused'}}),
-        catchError(e=>of<DeleteResult>({path:p,success:false,error:{message:String(e)}})))
+      const result=file
+        ?defer(()=>from(file.delete(p))).pipe(map((ok):DeleteResult=>ok?{path:p,success:true}:failedDeletion(p,Error('Removal refused'))))
+        :this.executeRemoval(p)
+      return result.pipe(
+        catchError(e=>of(failedDeletion(p,e))),
+        tap(r=>{
+          if(r.success) this.log(`Removed ${p}`)
+          else this.log(`Failed to delete ${p}: ${r.error.message}`,'error')
+        }))
     })
   }
 }
