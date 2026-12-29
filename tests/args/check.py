@@ -8,7 +8,7 @@ import tempfile
 
 binary = Path(sys.argv[1]).resolve()
 reference = json.loads((Path(__file__).parents[1] / 'foundation/reference.json').read_text())
-for args in ['--invalid', '-D', '-p node -t x', '--version', '--help']:
+for args in ['-p', '--invalid', '-D', '-p node -t x', '--version', '--help']:
     trace = reference['traces']['T000.' + args]
     expected = trace['stdout'].replace('v1.0.0', 'v0.1.0').replace('NPKILL', 'SLAY').replace('Npkill', 'Slay').replace('npkill', 'slay').replace('.slayrc', '.npkillrc')
     for _ in range(2):

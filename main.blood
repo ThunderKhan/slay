@@ -22,6 +22,15 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Fs } 
                 return
             }
         }
+        if request.value("--profiles") == "true" {
+            std.sys.Stdio.write_out(listing(request))?
+            return
+        }
+        if selection(request).is_empty() {
+            std.sys.Stdio.write_out("Unknown profile\n")?
+            std.sys.Process.exit(1)
+            return
+        }
         std.sys.Stdio.write_out("Scanning unavailable in this build.\n")?
         std.sys.Process.exit(2)
     } else {
