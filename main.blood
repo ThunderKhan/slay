@@ -49,7 +49,14 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env, std.sys.Process, std.sys.Fs } 
             return
         }
         let base = std.path.resolve(root)?
+        let home_abs = if home.is_empty() { "" } else { std.path.resolve(home)? }
+        let include_sensitive = request.has("--include-sensitive")
         walk(base, request) { path =>
+            let reason = risk_reason(path, home_abs)
+            if !reason.is_empty() {
+                if !include_sensitive { return true }
+                std.sys.Stdio.write_err_bytes(std.bytes.of_str("Warning: $reason\n"))?
+            }
             std.sys.Stdio.write_out(std.json.encode(path))?
             std.sys.Stdio.write_out("\n")?
             true

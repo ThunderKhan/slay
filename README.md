@@ -2,7 +2,7 @@
 
 A developer disk cleaner written in [Blood](https://github.com/anomalyco/blood), planned as a feature-complete rewrite of [npkill](https://github.com/voidcosmos/npkill).
 
-**Foundation stage.** The Blood CLI lists candidate paths in read-only mode. Use slay -p to list profiles. Sensitive-result filtering is pending. Never assume a match is safe to delete. No installer exists yet. The release target includes the full terminal experience, profiles, automation and public API.
+**Foundation stage.** The Blood CLI lists candidate paths in read-only mode. Use slay -p to list profiles. Sensitive results are hidden by default. Never assume a match is safe to delete. No installer exists yet. The release target includes the full terminal experience, profiles, automation and public API.
 
 - [Documentation](docs/01_INDEX.md) · [Compatibility contract](docs/contract.md)
 - [Tickets](docs/11_IMPLEMENTATION_PLAN.md) · [Current state](STATE.md)

@@ -1,0 +1,62 @@
+namespace slay
+
+fn normalize_risk(path: str) -> str {
+    let s = std.text.lower(path.replace("\\", "/"))
+    if s.len() >= 3 && s.byte(0) >= 97 && s.byte(0) <= 122 && s.byte(1) == 58 && s.byte(2) == 47 {
+        return s[2..s.len()].clone()
+    }
+    s
+}
+
+fn risk_reason(path: str, home: str) -> str {
+    let full = normalize_risk(path)
+    let base = trim_slash(normalize_risk(home))
+    let prefix = if base == "/" { "/" } else { "$base/" }
+    if !base.is_empty() && full.starts_with(prefix) {
+        let rel = full[prefix.len()..full.len()].clone()
+        let parts = rel.split("/")
+        let top = parts.get_cloned(0).unwrap_or("")
+        if top == ".config" { return "Contains user configuration data (~/.config)" }
+        if rel == ".local/share" || rel.starts_with(".local/share/") { return "User data folder (~/.local/share)" }
+        if top == "library" { return "macOS user library (~/Library)" }
+        if top == ".cache" { return "System-wide cache directory (~/.cache)" }
+        if top == ".npm" || top == ".pnpm" { return "" }
+        if top.starts_with(".") && top != "." && top != ".." { return "Contains unsafe hidden folder" }
+    }
+    let parts = full.split("/")
+    for i in 0..parts.len() {
+        if parts[i] == "applications" && i+2 < parts.len() && parts[i+1].len() > 4 && parts[i+1].ends_with(".app") {
+            return "Inside macOS .app package"
+        }
+    }
+    if full.starts_with("//") {
+        for part in parts {
+            if part.starts_with(".") && part.len() > 1 { return "Hidden path in network share" }
+        }
+    }
+    if full.contains("/appdata/roaming") { return "Inside Windows AppData Roaming folder" }
+    if full.contains("/appdata/local") {
+        if parts.contains(".cache") || parts.contains(".npm") || parts.contains(".pnpm") { return "" }
+        return "Inside Windows AppData Local folder"
+    }
+    if full.contains("program files/") || full.contains("program files (x86)/") {
+        return "Inside Program Files folder"
+    }
+    ""
+}
+
+test "home boundaries" {
+    assert risk_reason("/user/.config/node_modules", "/user/") == "Contains user configuration data (~/.config)"
+    assert risk_reason("/user2/.config/node_modules", "/user") == ""
+    assert risk_reason("/user/project/.hidden/node_modules", "/user") == ""
+    assert risk_reason("/user/.pnpm/node_modules", "/user") == ""
+    assert risk_reason("/user/.local/share/data", "/user") == "User data folder (~/.local/share)"
+}
+
+test "platform warnings" {
+    assert risk_reason(r#"C:\Program Files (x86)\App\node_modules"#, "") == "Inside Program Files folder"
+    assert risk_reason("//host/share/.data/node_modules", "") == "Hidden path in network share"
+    assert risk_reason("/Applications/App.app/data", "") == "Inside macOS .app package"
+    assert risk_reason("D:/AppData/Local/.npm/node_modules", "") == ""
+    assert risk_reason("D:/AppData/Roaming/data", "") == "Inside Windows AppData Roaming folder"
+}
