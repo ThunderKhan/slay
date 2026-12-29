@@ -80,7 +80,15 @@ fn quarantine(parent: std.os.DirFd, name: str, stage: std.os.DirFd, slot: str, e
 // O_EVTONLY descriptor alone does not guarantee this. This is NOT a claim
 // that opening an arbitrary special-file replacement is side-effect-free.
 fn pin_leaf(parent: std.os.DirFd, name: str) -> std.os.Fd needs { std.os.Libc } fails { std.os.Errno } {
-    let flags = 0x01000000 | 0x00200000 | 0x00008000 | 0x4 | std.os.o_nofollow()
+    if !component(name) { fail std.os.Errno { code: std.os.EINVAL } }
+    let kind=std.sys.stat_meta(parent.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?).kind
+    // Darwin rejects O_SYMLINK|O_NOFOLLOW together with ELOOP. O_SYMLINK
+    // opens the final link itself; the single component cannot hide another
+    // ancestor. Ordinary-file pins use O_NOFOLLOW and both paths verify
+    // the pinned fd against the original no-follow stat before mutation.
+    let nofollow = if kind is .Symlink { 0x00200000 } else if kind is .File { std.os.o_nofollow() }
+        else { fail std.os.Errno { code: std.os.EINVAL } }
+    let flags = 0x01000000 | 0x00008000 | 0x4 | nofollow
     parent.open_at_bytes(std.bytes.of_str(name), flags, 0)?
 }
 

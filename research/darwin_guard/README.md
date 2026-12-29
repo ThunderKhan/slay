@@ -34,8 +34,11 @@ objects are inside a newly made 0700 child of that directory.
   rename and staged verification. Each nested directory receives a private
   staging slot *before* recursive processing rather than deleting from its
   former user-visible location. A path component must be a single name.
-- For controlled fixture leaves, try Darwin `O_EVTONLY|O_NONBLOCK|O_SYMLINK|
-  O_NOFOLLOW|O_CLOEXEC` with expected kind/identity and mount checks. This
+- For controlled fixture leaves, use `O_EVTONLY|O_NONBLOCK|O_CLOEXEC`
+  with `O_SYMLINK` for a no-follow-observed link, or `O_NOFOLLOW` for
+  a regular file, and verify kind, identity and mount after open.
+  The native diagnostic proved combining both final-component flags fails
+  with ELOOP, rather than safely opening the link. This
   is **not** a verified general-purpose Linux O_PATH replacement.
   Apple's [open documentation](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/man/man2/open.2)
   explicitly warns an O_EVTONLY fd alone does not prevent unmount. The
