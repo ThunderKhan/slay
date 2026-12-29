@@ -78,6 +78,9 @@ jobs:
           blood build --frozen -o slay.exe
           python tests/args/check.py ./slay.exe
           python tests/integration/native.py ./slay.exe
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python tests/identity/windows.py
+          fi
       - name: Verify isolated Windows console sessions
         if: runner.os == 'Windows'
         shell: pwsh

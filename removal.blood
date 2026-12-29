@@ -20,14 +20,8 @@ fn mount_id(fd: std.os.DirFd) -> u64 needs { LinuxRename, std.os.Libc } fails { 
     st.spare[0]
 }
 
-struct Identity {
-    parents: Vec<u64> = []
-    dev: u64
-    ino: u64
-    changed: i64
-}
-
 fn identity(path: str) -> Option<Identity> needs { std.sys.Fs } {
+    if !std.os.linux() && !(std.os.target() is .MacOs) { return .None }
     let st = std.sys.Fs.lstat(path) catch { _ => { return .None } }
     if !(st.kind is .Dir) { return .None }
     let parents = Vec.new<u64>()
@@ -40,7 +34,7 @@ fn identity(path: str) -> Option<Identity> needs { std.sys.Fs } {
         parents.push(part.dev)
         parents.push(part.inode)
     }
-    .Some(Identity { parents, dev: st.dev, ino: st.inode, changed: st.changed.ns })
+    .Some(Identity { platform: if std.os.linux() { .Linux } else { .Darwin }, parents, dev: st.dev, ino: st.inode, changed: st.changed.ns })
 }
 
 fn same_dir(fd: std.os.DirFd, id: Identity, fresh: bool) -> bool needs { LinuxRename, std.os.Libc } fails { std.os.Errno } {
@@ -175,7 +169,7 @@ fn descend(fd: std.os.DirFd, parts: Vec<str>, at: u64, id: Identity, preview: bo
 
 fn remove_checked(root: str, path: str, expected: Option<Identity>, preview: bool) -> bool needs { LinuxRename, std.os.Libc, std.sys.Random, std.sys.Stdio } {
     let .Some(id) = expected else { return false }
-    if !std.os.linux() || !root.starts_with("/") || root == "/" || !path.starts_with("$root/") { return false }
+    if !std.os.linux() || !(id.platform is .Linux) || id.win.is_some() || !root.starts_with("/") || root == "/" || !path.starts_with("$root/") { return false }
     let parts = path[1..path.len()].clone().split("/")
     if parts.is_empty() || parts.len() > 256 || id.parents.len() != 2*parts.len() { return false }
     for part in parts { if !component(part) { return false } }

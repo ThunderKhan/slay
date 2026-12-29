@@ -1,0 +1,101 @@
+namespace slay
+
+@repr(C)
+struct WinVolumeName { units: [u16; 16] = [0; 16] }
+
+struct WinDirStamp {
+    id: WinFileId
+    changed_ticks: i64
+    attrs: u32
+    tag: u32
+}
+
+// Read-only metadata functions. No mutation rights, rename, disposition, or
+// DELETE-capable native service is imported at the scan boundary.
+extern service WinIdentityRead {
+    fn drive_type(@ptr name: [u16]) -> u32 = "GetDriveTypeW"
+    fn volume(handle: u64, label: u64, label_len: u32, mut serial: u32,
+        mut max_name: u32, mut flags: u32, mut name: WinVolumeName, name_len: u32) -> i32 = "GetVolumeInformationByHandleW"
+    fn file_id(handle: u64, class: i32, mut id: WinFileId, size: u32) -> i32 = "GetFileInformationByHandleEx"
+    fn basic(handle: u64, class: i32, mut info: std.sys.WinFileBasicInfo, size: u32) -> i32 = "GetFileInformationByHandleEx"
+    fn tag(handle: u64, class: i32, mut info: std.sys.WinFileAttrTagInfo, size: u32) -> i32 = "GetFileInformationByHandleEx"
+    fn standard(handle: u64, class: i32, mut info: std.sys.WinFileStandardInfo, size: u32) -> i32 = "GetFileInformationByHandleEx"
+}
+
+fn win_read_dir_stamp(h: u64) -> Option<WinDirStamp> needs { WinIdentityRead } {
+    let id = WinFileId { volume: 0, low: 0, high: 0 }
+    if WinIdentityRead.file_id(h, 18, mut id, 24) == 0 || (id.low == 0 && id.high == 0) { return .None }
+    let basic = std.sys.WinFileBasicInfo { creation_time:0,last_access_time:0,last_write_time:0,change_time:0,file_attributes:0,_pad:0 }
+    if WinIdentityRead.basic(h, 0, mut basic, 40) == 0 || basic.change_time <= 0 { return .None }
+    let tag = std.sys.WinFileAttrTagInfo { attrs:0,reparse_tag:0 }
+    if WinIdentityRead.tag(h, 9, mut tag, 8) == 0 || (tag.attrs & 0x410) != 0x10 || tag.reparse_tag != 0 { return .None }
+    let standard = std.sys.WinFileStandardInfo { alloc_size:0,eof_size:0,num_links:0,delete_pending:0,dir:0,_pad:0 }
+    if WinIdentityRead.standard(h, 1, mut standard, 24) == 0 || standard.dir == 0 || standard.delete_pending != 0 { return .None }
+    // A disagreement between two metadata queries is not authorization.
+    if (basic.file_attributes & 0x410) != 0x10 { return .None }
+    .Some(WinDirStamp { id, changed_ticks: basic.change_time, attrs: tag.attrs, tag: tag.reparse_tag })
+}
+
+fn win_stamp_fd(dir: std.os.DirFd) -> Option<WinDirStamp> needs { WinIdentityRead } {
+    let .Some(result) = std.os.with_win32_handle(dir.borrow_dir().as_fd()) { h => win_read_dir_stamp(h) } else { return .None }
+    result
+}
+
+fn win_ntfs_anchor(dir: std.os.DirFd) -> bool needs { WinIdentityRead } {
+    let .Some(ok) = std.os.with_win32_handle(dir.borrow_dir().as_fd()) { h =>
+        let serial:u32=0
+        let max_name:u32=0
+        let flags:u32=0
+        let fs = WinVolumeName {}
+        WinIdentityRead.volume(h,0,0,mut serial,mut max_name,mut flags,mut fs,16) != 0 &&
+            fs.units[0] == 78 && fs.units[1] == 84 && fs.units[2] == 70 && fs.units[3] == 83 && fs.units[4] == 0
+    } else { return false }
+    ok
+}
+
+// Every child is a single validated UTF-8 component opened relative to
+// its live parent descriptor. Blood 0.0.26 lowers this to NtCreateFile with
+// RootDirectory and OPEN_REPARSE_POINT; no path-join fallback is used for
+// a valid single component. Capturing metadata does not authorize mutation.
+fn win_capture_below(parent: std.os.DirFd, parts: Vec<str>, at: u64, volume: u64, mut chain: Vec<WinFileId>) -> Option<WinDirStamp> needs { std.os.Libc, WinIdentityRead } {
+    let child = parent.open_dir_at_nofollow(parts[at]) catch { _ => { return .None } }
+    let result = if win_stamp_fd(child) is .Some(meta) {
+        if meta.id.volume != volume { .None }
+        else {
+            chain.push(meta.id)
+            if at+1 == parts.len() { .Some(meta) }
+            else { win_capture_below(child, parts, at+1, volume, mut chain) }
+        }
+    } else { .None }
+    child.close_quiet()
+    result
+}
+
+fn win_scan_capture(path: str) -> Option<WinScanIdentity> needs { std.os.Libc, WinIdentityRead } {
+    if !std.os.windows() { return .None }
+    let .Some(parsed) = win_drive_path(path) else { return .None }
+    if parsed.parts.is_empty() { return .None }
+    let root_wide:[u16;4] = [parsed.root.byte(0).to_u16(),58,92,0]
+    if WinIdentityRead.drive_type(root_wide) != 3 { return .None } // DRIVE_FIXED
+    let anchor = std.os.DirFd.open_dir_nofollow(parsed.root) catch { _ => { return .None } }
+    let result = if win_ntfs_anchor(anchor) {
+        if win_stamp_fd(anchor) is .Some(meta) {
+            let chain: Vec<WinFileId> = [meta.id]
+            if win_capture_below(anchor, parsed.parts, 0, meta.id.volume, mut chain) is .Some(leaf) {
+                .Some(WinScanIdentity { chain, changed_ticks: leaf.changed_ticks, attrs: leaf.attrs, tag: leaf.tag, dir: true })
+            } else { .None }
+        } else { .None }
+    } else { .None }
+    anchor.close_quiet()
+    result
+}
+
+// Existing CLI traversal identifies candidates before any UI/JSON confirmation.
+// Windows read-only identity is tagged and cannot reach Linux cleanup.
+fn scan_identity(path: str) -> Option<Identity> needs { std.sys.Fs, std.os.Libc, WinIdentityRead } {
+    if std.os.windows() {
+        let .Some(win) = win_scan_capture(path) else { return .None }
+        return .Some(Identity { platform: .Windows, dev: 0, ino: 0, changed: 0, win: .Some(win) })
+    }
+    identity(path)
+}

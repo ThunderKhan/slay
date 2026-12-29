@@ -195,7 +195,7 @@ fn snapshot(a: Invocation) -> Invocation {
     Invocation { flags: a.flags.clone(), profiles: a.profiles.clone(), exclusions: a.exclusions.clone(), defaults: a.defaults.clone() }
 }
 
-fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) needs { std.sys.Env, WinConsole, WinAllocation, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) needs { std.sys.Env, WinConsole, WinAllocation, WinIdentityRead, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(if std.os.windows() { "CONIN$" } else { "/dev/tty" }, .Read)?
     let native: Option<NativeConsole> = if std.os.windows() { win_console_begin() } else { .None }
     if std.os.windows() && native.is_none() {

@@ -79,10 +79,10 @@ pub fn main() needs { std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Env, s
         let failed = false
         let interactive = !machine && std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
         if interactive && !request.has("--delete-all") {
-            provide { LinuxRename, WinAllocation, WinConsole } { terminal(base, request, home_abs, now, days)? }
+            provide { LinuxRename, WinAllocation, WinIdentityRead, WinConsole } { terminal(base, request, home_abs, now, days)? }
             return
         }
-        provide { LinuxRename, WinAllocation } {
+        provide { LinuxRename, WinAllocation, WinIdentityRead } {
             walk(base, request) { path =>
                 let reason = risk_reason(path, home_abs)
                 if !reason.is_empty() && !include_sensitive { return true }

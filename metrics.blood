@@ -88,8 +88,8 @@ test "display and day boundaries" {
     assert !older(.Some(1), 86400200, 1)
 }
 
-fn measure(a: Invocation, path: str, reason: str, home: str) -> Row needs { std.sys.Fs, std.os.Libc, WinAllocation } {
-    let row = Row { identity_at_scan: identity(path), path: path.clone(), reason: reason.clone() }
+fn measure(a: Invocation, path: str, reason: str, home: str) -> Row needs { std.sys.Fs, std.os.Libc, WinAllocation, WinIdentityRead } {
+    let row = Row { identity_at_scan: scan_identity(path), path: path.clone(), reason: reason.clone() }
     if a.has("--no-stats") { return row }
     if !a.has("--no-size") {
         let tree = measure_tree(path, false) ?? Row { path: "", reason: "" }
