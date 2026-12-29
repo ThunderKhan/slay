@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "directories": ["app/node_modules", "app/src", "node_modules_backup"],
+  "files": {"app/node_modules/sample": "fixture", "app/package.json": "{}"},
+  "expected": ["app/node_modules"]
+}

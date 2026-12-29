@@ -1,0 +1,13 @@
+namespace slay
+
+pub fn version() -> str {
+    "v0.1.0\n"
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(version())?
+}
+
+test "version includes CLI prefix and line terminator" {
+    assert version() == "v0.1.0\n"
+}

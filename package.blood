@@ -1,0 +1,6 @@
+Package {
+    name: "slay"
+    version: "0.1.0"
+    entry: "slay.main"
+    toolchain: "0.0.26"
+}
