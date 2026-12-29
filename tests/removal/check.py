@@ -15,6 +15,7 @@ with tempfile.TemporaryDirectory() as tmp:
 namespace slay
 fn version() -> str { "test" }
 pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError } {
+    provide { LinuxRename } {
     let root = std.path.resolve("work")?
     let target = "$root/node_modules"
     let old = identity(target)
@@ -38,6 +39,7 @@ pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } f
     assert remove_checked(root, "$root/saved", current, false)
     assert !remove_checked(root, "$root/saved", current, false)
     std.sys.Stdio.write_out("ok")?
+    }
 }
 ''')
     subprocess.run(['blood', 'build', '-o', str(base / 'probe')], cwd=code, check=True)
@@ -46,6 +48,7 @@ pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } f
     nested = work / 'node_modules/nested'
     nested.mkdir(parents=True)
     (nested / 'item').write_text('data')
+    (nested / 'dup').hardlink_to(nested / 'item')
     (work / 'replacement').mkdir()
     (work / 'replacement/keep').write_text('new')
     outside = base / 'outside'
@@ -65,10 +68,10 @@ pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } f
     original = (code / 'removal.blood').read_text()
     for mode in ['outer', 'leaf']:
         if mode == 'outer':
-            marker = '    parent.rename_at_bytes(std.bytes.of_str(name)'
+            marker = '    move_new(parent, name, stage,'
             handle = 'parent'
         else:
-            marker = '    fd.rename_at_bytes(std.bytes.of_str(name)'
+            marker = '    move_new(fd, name, stage,'
             handle = 'fd'
         hook = f'''    {handle}.rename_at_bytes(std.bytes.of_str(name), {handle}, std.bytes.of_str("original"))?
     {handle}.rename_at_bytes(std.bytes.of_str("replacement"), {handle}, std.bytes.of_str(name))?
@@ -85,9 +88,11 @@ pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } f
 namespace slay
 fn version() -> str { "test" }
 pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } fails { std.sys.IoError } {
+    provide { LinuxRename } {
     let root = std.path.resolve("work")?
     let target = "$root/cache"
     assert !remove_checked(root, target, identity(target), false)
+    }
 }
 ''')
         subprocess.run(['blood', 'build', '-o', str(base / 'probe')], cwd=code, check=True)

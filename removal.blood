@@ -1,7 +1,19 @@
 namespace slay
 
+extern service LinuxRename {
+    fn move_new(src: i32, @ptr name: [u8], dst: i32, @ptr slot: [u8], flags: u32) -> i32 fails { std.os.Errno } = "renameat2"
+}
+
+fn move_new(src: std.os.DirFd, name: str, dst: std.os.DirFd, slot: str) needs { LinuxRename } fails { std.os.Errno } {
+    let from = std.bytes.of_str(name)
+    let to = std.bytes.of_str(slot)
+    from.push(0)
+    to.push(0)
+    let _ = LinuxRename.move_new(src.raw_fd(), from, dst.raw_fd(), to, 1)?
+}
+
 // Linux AT_SYMLINK_NOFOLLOW and AT_REMOVEDIR. Other platforms fail closed.
-fn mount_id(fd: std.os.DirFd) -> u64 needs { std.os.Libc } fails { std.os.Errno } {
+fn mount_id(fd: std.os.DirFd) -> u64 needs { LinuxRename, std.os.Libc } fails { std.os.Errno } {
     let st = std.os.zero_statx()
     fd.statx_self(4096, mut st)?
     if (st.mask & 4096) == 0 { return 0 }
@@ -31,32 +43,34 @@ fn identity(path: str) -> Option<Identity> needs { std.sys.Fs } {
     .Some(Identity { parents, dev: st.dev, ino: st.inode, changed: st.changed.ns })
 }
 
-fn same_dir(fd: std.os.DirFd, id: Identity, fresh: bool) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+fn same_dir(fd: std.os.DirFd, id: Identity, fresh: bool) -> bool needs { LinuxRename, std.os.Libc } fails { std.os.Errno } {
     let st = std.sys.stat_meta(fd.fstatat(".", 256)?)
     st.dev == id.dev && st.inode == id.ino && (!fresh || st.changed.ns == id.changed)
 }
 
 // Capture names and identities before staging. Never unlink through a
 // descendant handle that another process may already have open.
-fn detach(fd: std.os.DirFd, stage: std.os.DirFd, name: str, st: std.sys.Stat, flags: i32) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+fn detach(fd: std.os.DirFd, stage: std.os.DirFd, name: str, st: std.sys.Stat, flags: i32) -> bool needs { LinuxRename, std.os.Libc } fails { std.os.Errno } {
     let slot = "pending"
     if (try { let _ = stage.fstatat(slot, 256)?
         true } catch { _ => false }) { return false }
-    fd.rename_at_bytes(std.bytes.of_str(name), stage, std.bytes.of_str(slot))?
+    move_new(fd, name, stage, slot)?
     let held = std.sys.stat_meta(stage.fstatat(slot, 256)?)
     if held.dev != st.dev || held.inode != st.inode { return false }
     stage.unlink_at(slot, flags)?
     true
 }
 
-fn empty_tree(fd: std.os.DirFd, stage: std.os.DirFd, dev: u64, depth: u64, preview: bool, prefix: str, mut manifest: Map<str, str>) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+fn empty_tree(fd: std.os.DirFd, stage: std.os.DirFd, dev: u64, depth: u64, preview: bool, prefix: str, mut manifest: Map<str, str>) -> bool needs { LinuxRename, std.os.Libc } fails { std.os.Errno } {
     if depth > 256 { return false }
     for entry in fd.list_dir()? {
         if !component(entry.name) { return false }
         let st = std.sys.stat_meta(fd.fstatat(entry.name, 256)?)
         if st.dev != dev { return false }
         let key = "$prefix/${entry.name}"
-        let stamp = "${st.dev}:${st.inode}:${st.changed.ns}"
+        // Removing one link updates ctime on every alias. Keep dev/inode as
+        // the required identity for leaves and recheck after detaching.
+        let stamp = if st.kind is .Dir { "${st.dev}:${st.inode}:${st.changed.ns}" } else { "${st.dev}:${st.inode}" }
         if preview { manifest.insert(key.clone(), stamp.clone()) }
         else if manifest.lookup(key).unwrap_or("") != stamp { return false }
         if st.kind is .Dir {
@@ -79,8 +93,8 @@ fn empty_tree(fd: std.os.DirFd, stage: std.os.DirFd, dev: u64, depth: u64, previ
 
 // A new directory created at the original user-visible name after the
 // rename is never touched. Preserve a mismatched staged object for recovery.
-fn staged_remove(parent: std.os.DirFd, stage: std.os.DirFd, name: str, id: Identity, mut manifest: Map<str, str>) -> bool needs { std.os.Libc } fails { std.os.Errno } {
-    parent.rename_at_bytes(std.bytes.of_str(name), stage, std.bytes.of_str("item"))?
+fn staged_remove(parent: std.os.DirFd, stage: std.os.DirFd, name: str, id: Identity, mut manifest: Map<str, str>) -> bool needs { LinuxRename, std.os.Libc } fails { std.os.Errno } {
+    move_new(parent, name, stage, "item")?
     let mount = mount_id(stage)?
     if mount == 0 { return false }
     let held = stage.open_dir_at_nofollow("item")?
@@ -94,7 +108,7 @@ fn staged_remove(parent: std.os.DirFd, stage: std.os.DirFd, name: str, id: Ident
     true
 }
 
-fn descend(fd: std.os.DirFd, parts: Vec<str>, at: u64, id: Identity, preview: bool) -> bool needs { std.os.Libc, std.sys.Random, std.sys.Stdio } fails { std.os.Errno } {
+fn descend(fd: std.os.DirFd, parts: Vec<str>, at: u64, id: Identity, preview: bool) -> bool needs { LinuxRename, std.os.Libc, std.sys.Random, std.sys.Stdio } fails { std.os.Errno } {
     let name = parts[at]
     let child = fd.open_dir_at_nofollow(name)?
     let actual = std.sys.stat_meta(child.fstatat(".", 256) catch { _ => {
@@ -142,7 +156,7 @@ fn descend(fd: std.os.DirFd, parts: Vec<str>, at: u64, id: Identity, preview: bo
     true
 }
 
-fn remove_checked(root: str, path: str, expected: Option<Identity>, preview: bool) -> bool needs { std.os.Libc, std.sys.Random, std.sys.Stdio } {
+fn remove_checked(root: str, path: str, expected: Option<Identity>, preview: bool) -> bool needs { LinuxRename, std.os.Libc, std.sys.Random, std.sys.Stdio } {
     let .Some(id) = expected else { return false }
     if !std.os.linux() || !root.starts_with("/") || root == "/" || !path.starts_with("$root/") { return false }
     let parts = path[1..path.len()].clone().split("/")
