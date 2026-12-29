@@ -1,0 +1,72 @@
+namespace slay
+
+struct Batch {
+    count: u64 = 0
+    failed: u64 = 0
+    total: u64 = 0
+    unknown: bool = false
+}
+
+fn record(mut b: Batch, row: Row, ok: bool) {
+    if !ok {
+        b.failed += 1
+        return
+    }
+    b.count += 1
+    if row.bytes is .Some(n) { b.total += n }
+    else { b.unknown = true }
+}
+
+fn summary(b: Batch, preview: bool, unit: str, sizes: bool) -> str {
+    if b.count == 0 && b.failed == 0 { return "No folders found to delete.\n" }
+    let action = if preview { "Dry run: would delete" } else { "Done: deleted" }
+    let noun = if b.count == 1 { "folder" } else { "folders" }
+    let message = "$action ${b.count} $noun"
+    if sizes && !b.unknown {
+        let verb = if preview { "would free" } else { "freed" }
+        message.push(", $verb ${format_size(b.total, unit)}")
+    }
+    if b.failed > 0 { message.push(", ${b.failed} failed") }
+    message.push(".\n")
+    message
+}
+
+fn confirm(count: u64, base: str) -> bool needs { std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out("Remove $count folders under ${std.json.encode(base)}? [y/N] ")?
+    let input = std.bytes.Bytes.new()
+    if std.sys.Stdio.read_in_max(mut input, 16)? == 0 { return false }
+    let answer = std.text.lower((input.to_str() ?? "").trim())
+    answer == "y" || answer == "yes"
+}
+
+fn batch(rows: Vec<Row>, a: Invocation, base: str) -> u8 needs { std.os.Libc, std.sys.Random, std.sys.Stdio, LinuxRename } fails { std.sys.IoError } {
+    if !a.has("--targets") || !a.has("--delete-all") { return 1 }
+    if !rows.is_empty() && !a.has("-y") && !confirm(rows.len(), base)? {
+        std.sys.Stdio.write_out("Cancelled.\n")?
+        return 0
+    }
+    let preview = a.has("--dry-run")
+    let verb = if preview { "Would delete" } else { "Deleted" }
+    let unit = a.value("--size-unit")
+    let b = Batch {}
+    for row in rows {
+        let ok = remove_checked(base, row.path, row.identity_at_scan, preview)
+        record(mut b, row, ok)
+        if ok {
+            let size = if row.bytes is .Some(n) { " (${format_size(n, unit)})" } else { "" }
+            std.sys.Stdio.write_out("$verb ${std.json.encode(row.path)}$size\n")?
+        } else {
+            std.sys.Stdio.write_err_bytes(std.bytes.of_str("Failed: ${std.json.encode(row.path)}\n"))?
+        }
+    }
+    std.sys.Stdio.write_out(summary(b, preview, unit, !a.has("--no-stats") && !a.has("--no-size")))?
+    if b.failed > 0 { 1 } else { 0 }
+}
+
+test "only successful results count toward totals" {
+    let b = Batch {}
+    let r = Row { path: "x", reason: "", bytes: .Some(1048576) }
+    record(mut b, r, true)
+    record(mut b, r, false)
+    assert summary(b, false, "auto", true) == "Done: deleted 1 folder, freed 1 MB, 1 failed.\n"
+}

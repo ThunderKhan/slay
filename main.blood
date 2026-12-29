@@ -4,8 +4,10 @@ pub fn version() -> str {
     "v0.1.0\n"
 }
 
-pub fn main() needs { std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Tty, std.sys.Clock, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
-    let request = parse(std.os.args())
+pub fn main() needs { std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Tty, std.sys.Clock, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    let argv = std.os.args()
+    let request = parse(argv)
+    let explicit_root = request.has("--directory") || request.has("--full")
     if request.message.is_empty() {
         let home = std.os.env("HOME") ?? (std.os.env("USERPROFILE") ?? "")
         let path = config_path(request.value("--config"), ".", home)?
@@ -31,9 +33,14 @@ pub fn main() needs { std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Tty, std.
             std.sys.Process.exit(1)
             return
         }
-        if request.has("--delete-all") || request.has("--json") || request.has("--json-stream") {
+        if request.has("--json") || request.has("--json-stream") {
             std.sys.Stdio.write_out("Unsupported mode in read-only build.\n")?
             std.sys.Process.exit(2)
+            return
+        }
+        if request.has("--delete-all") && !explicit_root && request.has("--directory") {
+            std.sys.Stdio.write_out("Specify -d to confirm a configuration-defined batch root.\n")?
+            std.sys.Process.exit(1)
             return
         }
         let root = request.root(".", home, "")
@@ -55,7 +62,7 @@ pub fn main() needs { std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Tty, std.
         let days = std.num.parse_u64(request.value("--older-than")) ?? 0
         let rows = Vec.new<Row>()
         let interactive = std.sys.Stdio.is_tty(0) && std.sys.Stdio.is_tty(1)
-        if interactive {
+        if interactive && !request.has("--delete-all") {
             terminal(base, request, home_abs, now, days)?
             return
         }
@@ -67,6 +74,13 @@ pub fn main() needs { std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Tty, std.
             true
         }?
         sorted_rows(mut rows, request.value("--sort"))
+        if request.has("--delete-all") {
+            provide { LinuxRename } {
+                let code = batch(rows, request, base)?
+                if code != 0 { std.sys.Process.exit(code) }
+            }
+            return
+        }
         for row in rows {
             if !row.reason.is_empty() {
                 std.sys.Stdio.write_err_bytes(std.bytes.of_str("Warning: ${row.reason}\n"))?
