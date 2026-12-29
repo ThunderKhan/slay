@@ -22,6 +22,8 @@ struct Ace { typ: u8, flags: u8, len: u16, mask: u32 }
 
 extern service Win {
     fn allocate(flags: u32, n: u64) -> u64 = "LocalAlloc"
+    fn last_error()->u32 = "GetLastError"
+    fn make_link(@ptr new_name:[u16],@ptr old_name:[u16],security:u64)->i32="CreateHardLinkW"
     fn free(p: u64) -> u64 = "LocalFree"
     fn process() -> u64 = "GetCurrentProcess"
     fn token(p: u64, access: u32, mut h: u64) -> i32 = "OpenProcessToken"
@@ -82,29 +84,40 @@ fn identify(h:u64,dir:bool)->Identity needs { Win,std.Unsafe } {
     raw_identity(h)
 }
 
-fn open_named(parent:u64,text:str,sd:u64,access:u32,share:u32,disposition:u32,options:u32)->(i32,u64,u64) needs { Win,std.Unsafe } {
-    let s = std.bytes.of_str(text)
-    assert !s.is_empty() && s.len() < 1024
-    if parent != 0 {
-        assert text != "." && text != ".."
-        assert !text.contains("/") && !text.contains("\\") && !text.contains(":")
+fn ascii_wide(text:str) -> Vec<u16> {
+    let s=std.bytes.of_str(text)
+    let units=Vec.new<u16>()
+    for byte in s {
+        assert byte>0 && byte<128
+        units.push(byte.to_u16())
     }
-    let p = alloc((s.len()+1)*2)
-    for i in 0..s.len() {
-        assert s[i] > 0 && s[i] < 128
-        std.ffi.MutPtr.from_raw<u16>(p).write_at(i, s[i].to_u16())
-    }
-    let u = alloc(16)
+    units
+}
+fn relative_name(name:[u16])->bool {
+    if name.is_empty() || name.len()>255 { return false }
+    if name[name.len()-1]==46 || name[name.len()-1]==32 { return false }
+    for unit in name { if unit==0 || unit==47 || unit==92 || unit==58 { return false } }
+    true
+}
+fn open_wide(parent:u64,name:[u16],sd:u64,access:u32,share:u32,disposition:u32,options:u32)->(i32,u64,u64) needs { Win,std.Unsafe } {
+    assert !name.is_empty() && name.len()<1024
+    if parent!=0 && !relative_name(name) { return (-1073741773,0,0) } // invalid name
+    let p=alloc((name.len()+1)*2)
+    for i in 0..name.len() { std.ffi.MutPtr.from_raw<u16>(p).write_at(i,name[i]) }
+    let u=alloc(16)
     std.ffi.MutPtr.from_raw<UnicodeString>(u).write(UnicodeString {
-        len:(s.len()*2).to_u16(), max:((s.len()+1)*2).to_u16(), pad:0, data:p
+        len:(name.len()*2).to_u16(),max:((name.len()+1)*2).to_u16(),pad:0,data:p
     })
-    let attrs = ObjectAttributes { len:48, pad0:0, dir:parent, name:u, flags:0x40, pad1:0, security:sd, qos:0 }
+    let attrs=ObjectAttributes {len:48,pad0:0,dir:parent,name:u,flags:0x40,pad1:0,security:sd,qos:0}
     let iosb=IoStatus {status:0,info:0}
     let h:u64=0
-    let result=Win.create(mut h, access, attrs, mut iosb, 0, 0, share, disposition, options, 0, 0)
-    let _ = Win.free(u)
-    let _ = Win.free(p)
+    let result=Win.create(mut h,access,attrs,mut iosb,0,0,share,disposition,options,0,0)
+    let _=Win.free(u)
+    let _=Win.free(p)
     (result,h,iosb.info)
+}
+fn open_named(parent:u64,text:str,sd:u64,access:u32,share:u32,disposition:u32,options:u32)->(i32,u64,u64) needs { Win,std.Unsafe } {
+    open_wide(parent,ascii_wide(text).view_of(),sd,access,share,disposition,options)
 }
 
 fn open_raw(parent:u64,text:str,new_dir:bool,new_file:bool,sd:u64)->(i32,u64,u64) needs { Win,std.Unsafe } {
@@ -320,6 +333,7 @@ pub fn main() needs { std.sys.Env,std.sys.Random,std.sys.Stdio } fails { std.sys
             assert Win.token(Win.process(),8,mut token)!=0
             verify_reparse(temp)
             verify(temp,token,random)
+            verify_recursive(temp,token,random)
             assert Win.close(token)!=0
         }
     }

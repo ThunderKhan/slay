@@ -1,0 +1,48 @@
+name: Isolated Windows recursive guard research
+on:
+  push:
+    branches: [research/native-win-recursion]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prove:
+    # Never run this experimental fixture on a user-owned or self-hosted machine.
+    if: github.ref == 'refs/heads/research/native-win-recursion'
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Create separate read-only junction fixture
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP 'slay-win-reparse-fixture'
+          if (Test-Path -LiteralPath $root) { throw "unexpected pre-existing fixture" }
+          New-Item -Path $root -ItemType Directory | Out-Null
+          $target = Join-Path $root 'target'
+          New-Item -Path $target -ItemType Directory | Out-Null
+          Set-Content -LiteralPath (Join-Path $target 'marker') -Value 'untouched'
+          New-Item -Path (Join-Path $root 'junction') -ItemType Junction -Target $target | Out-Null
+      - name: Build and run separate disposable proof
+        shell: bash
+        run: |
+          archive=blood-0.0.26-windows-x86_64.zip
+          curl -fsSL --retry 3 "https://github.com/anomalyco/blood/releases/download/v0.0.26/$archive" -o "$archive"
+          python -c 'import hashlib,sys;assert hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()==sys.argv[2]' "$archive" 99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb
+          compiler="$(mktemp -d)"
+          python -m zipfile -e "$archive" "$compiler"
+          binary=$(find "$compiler" -iname blood.exe -print -quit)
+          test -n "$binary"
+          export PATH="$(dirname "$binary"):/c/Program Files/LLVM/bin:$PATH"
+          cd research/windows_guard
+          blood check
+          blood build -o guard-probe.exe
+          ./guard-probe.exe
+      - name: Verify junction marker was preserved
+        if: always()
+        shell: pwsh
+        run: |
+          $marker = Join-Path $env:RUNNER_TEMP 'slay-win-reparse-fixture/target/marker'
+          if ((Get-Content -LiteralPath $marker) -ne 'untouched') { throw "read-only marker changed" }

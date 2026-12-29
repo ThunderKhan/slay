@@ -1,0 +1,284 @@
+namespace guard_probe
+
+// FILE_ID_EXTD_DIR_INFO fixed prefix; FileName starts at byte 88.
+// Enumeration is not authority: compare each returned ID to a fresh, retained
+// no-follow handle before using that entry. Never open paths from display text.
+@repr(C) @derive(Copy)
+struct ExtendedEntry {
+    next: u32, index: u32,
+    created: i64, accessed: i64, written: i64, changed: i64,
+    eof: i64, allocated: i64,
+    attrs: u32, name_bytes: u32, ea: u32, reparse: u32,
+    low: u64, high: u64,
+}
+struct Enumerated { name: Vec<u16>, attrs: u32, tag: u32, low: u64, high: u64 }
+@derive(Copy,Eq)
+struct Stamp {
+    id: Identity, attrs: u32, tag: u32, dir: bool,
+    changed: i64, links: u32, length: i64,
+}
+
+fn own_info(h:u64,class:u32,bytes:u64)->Option<u64> needs { Win,std.Unsafe } {
+    let p=alloc(bytes)
+    if Win.get_info(h,class,std.ffi.MutPtr.from_raw<u8>(p),bytes.to_u32())==0 {
+        let _=Win.free(p)
+        return .None
+    }
+    .Some(p)
+}
+fn stamp(h:u64)->Option<Stamp> needs { Win,std.Unsafe } {
+    let .Some(t)=own_info(h,9,8) else { return .None }
+    let tag=std.ffi.Ptr.from_raw<TagInfo>(t).read()
+    let _=Win.free(t)
+    let .Some(p)=own_info(h,18,24) else { return .None }
+    let id=std.ffi.Ptr.from_raw<Identity>(p).read()
+    let _=Win.free(p)
+    if id.low==0 && id.high==0 { return .None }
+    let .Some(b)=own_info(h,0,40) else { return .None }
+    let basic=std.ffi.Ptr.from_raw<std.sys.WinFileBasicInfo>(b).read()
+    let _=Win.free(b)
+    let .Some(s)=own_info(h,1,24) else { return .None }
+    let standard=std.ffi.Ptr.from_raw<std.sys.WinFileStandardInfo>(s).read()
+    let _=Win.free(s)
+    if basic.change_time<=0 || standard.delete_pending!=0 || standard.eof_size<0 ||
+       ((tag.attrs & 0x10)!=0)!=(standard.dir!=0) { return .None }
+    .Some(Stamp {id,attrs:tag.attrs,tag:if (tag.attrs & 0x400)!=0 {tag.tag} else {0},dir:standard.dir!=0,
+        changed:basic.change_time,links:standard.num_links,length:standard.eof_size})
+}
+fn supported(st:Stamp)->bool {
+    // Ordinary unlinked-from-other-names files and ordinary directories only.
+    // Refuse readonly, reparse, all unclear identity kinds and hardlink aliases.
+    (st.attrs & 0x401)==0 && st.tag==0 && (st.dir || st.links==1)
+}
+fn same_object(a:Stamp,b:Stamp)->bool {
+    a.id==b.id && a.dir==b.dir && a.tag==b.tag && supported(a) && supported(b)
+}
+fn dot_name(name:[u16])->bool {
+    (name.len()==1 && name[0]==46) ||
+    (name.len()==2 && name[0]==46 && name[1]==46)
+}
+
+fn list_native(dir:u64)->Option<Vec<Enumerated>> needs { Win,std.Unsafe } {
+    assert std.mem.size_of<ExtendedEntry>()==88
+    let entries=Vec.new<Enumerated>()
+    let class:u32=20 // FileIdExtdDirectoryRestartInfo
+    let batches:u64=0
+    while true {
+        if batches>=256 { return .None }
+        batches+=1
+        let p=alloc(65536)
+        let result=Win.get_info(dir,class,std.ffi.MutPtr.from_raw<u8>(p),65536)
+        let code=if result!=0 { 0 } else { Win.last_error() }
+        if result==0 {
+            let _=Win.free(p)
+            if code==18 { return .Some(entries) } // ERROR_NO_MORE_FILES
+            return .None
+        }
+        class=19 // FileIdExtdDirectoryInfo, continue this enumeration
+        let offset:u64=0
+        while true {
+            if offset>65536-88 { let _=Win.free(p); return .None }
+            let raw=std.ffi.Ptr.from_raw<ExtendedEntry>(p+offset).read()
+            let name_bytes=raw.name_bytes.to_u64()
+            if name_bytes==0 || name_bytes>510 || (name_bytes & 1)!=0 || offset+88+name_bytes>65536 {
+                let _=Win.free(p)
+                return .None
+            }
+            let name=Vec.new<u16>()
+            for i in 0..name_bytes/2 {
+                name.push(std.ffi.Ptr.from_raw<u16>(p+offset+88).read_at(i))
+            }
+            if !dot_name(name.view_of()) {
+                if !relative_name(name.view_of()) || entries.len()>=4096 {
+                    let _=Win.free(p)
+                    return .None
+                }
+                entries.push(Enumerated {name,attrs:raw.attrs,tag:if (raw.attrs & 0x400)!=0 {raw.reparse} else {0},low:raw.low,high:raw.high})
+            }
+            if raw.next==0 { break }
+            let step=raw.next.to_u64()
+            if step<88+name_bytes || (step & 7)!=0 || offset+step>65536-88 {
+                let _=Win.free(p)
+                return .None
+            }
+            offset+=step
+        }
+        let _=Win.free(p)
+    }
+    .None
+}
+fn key_for(prefix:str,name:[u16])->str {
+    let bytes=Vec.new<u8>()
+    for unit in name {
+        bytes.push((unit & 255).to_u8())
+        bytes.push((unit >> 8).to_u8())
+    }
+    "$prefix/${std.enc.hex_str(bytes)}"
+}
+fn child_open(parent:u64,entry:Enumerated,volume:u64)->Option<(u64,Stamp)> needs { Win,std.Unsafe } {
+    if (entry.attrs & 0x401)!=0 || entry.tag!=0 { return .None }
+    let dir=(entry.attrs & 0x10)!=0
+    let rights:u32=if dir {0x001100A1} else {0x00110080}
+    // Request DELETE without applying it; test sharing/capability at preflight.
+    // Retained handle never shares DELETE or WRITE, and existing reparse points
+    // are opened themselves, not through a followed target.
+    let (status,h,_)=open_wide(parent,entry.name.view_of(),0,rights,1,1,0x00200020)
+    if status!=0 || h==0 { if h!=0 {let _=Win.close(h)}; return .None }
+    let observed=stamp(h)
+    if observed is .Some(st) {
+        if supported(st) && st.dir==dir && st.id.volume==volume &&
+           st.id.low==entry.low && st.id.high==entry.high { return .Some((h,st)) }
+    }
+    let _=Win.close(h)
+    .None
+}
+fn preflight(dir:u64,volume:u64,prefix:str,depth:u64,mut manifest:Map<str,Stamp>)->bool needs { Win,std.Unsafe } {
+    if depth>64 { return false }
+    let .Some(entries)=list_native(dir) else { return false }
+    for entry in entries {
+        let key=key_for(prefix,entry.name.view_of())
+        if manifest.len()>=4096 || manifest.contains_str(key) { return false }
+        let .Some((h,st))=child_open(dir,entry,volume) else { return false }
+        manifest.insert(key.clone(),st)
+        let ok=if st.dir { preflight(h,volume,key,depth+1,mut manifest) } else { true }
+        let closed=Win.close(h)!=0
+        if !ok || !closed { return false }
+    }
+    true
+}
+fn same_manifest(a:Map<str,Stamp>,b:Map<str,Stamp>)->bool {
+    if a.len()!=b.len() { return false }
+    for key in a.keys_view() {
+        if a.lookup_str(key)!=b.lookup_str(key) { return false }
+    }
+    true
+}
+fn absent(parent:u64,name:[u16])->bool needs { Win,std.Unsafe } {
+    let (status,h,_)=open_wide(parent,name,0,0x00100080,7,1,0x00200020)
+    if h!=0 { let _=Win.close(h) }
+    status==-1073741772 && h==0
+}
+fn attached_child(parent:u64,name:[u16],expected:Stamp)->bool needs { Win,std.Unsafe } {
+    let (status,h,_)=open_wide(parent,name,0,0x00100080,7,1,0x00200020)
+    if status!=0 || h==0 {if h!=0 {let _=Win.close(h)};return false}
+    let same=if stamp(h) is .Some(st) {if expected.dir {same_object(st,expected)} else {st==expected}} else {false}
+    let closed=Win.close(h)!=0
+    same && closed
+}
+fn dispose_owned(h:u64,parent:u64,name:[u16],expected:Stamp)->bool needs { Win,std.Unsafe } {
+    let observed=stamp(h)
+    let eligible=if observed is .Some(st) {
+        if expected.dir {
+            same_object(st,expected) && (if list_native(h) is .Some(rows) { rows.is_empty() } else { false })
+        } else {
+            st==expected && supported(st)
+        }
+    } else { false }
+    if !eligible || !attached_child(parent,name,expected) { let _=Win.close(h); return false }
+    let flag=alloc(1)
+    std.ffi.MutPtr.from_raw<u8>(flag).write(1)
+    let ok=Win.set_info(h,4,std.ffi.Ptr.from_raw<u8>(flag),1)!=0
+    let _=Win.free(flag)
+    let closed=Win.close(h)!=0
+    ok && closed && absent(parent,name)
+}
+fn remove_children(dir:u64,volume:u64,prefix:str,depth:u64,manifest:Map<str,Stamp>,mut remaining:u64)->bool needs { Win,std.Unsafe } {
+    if depth>64 { return false }
+    let .Some(entries)=list_native(dir) else { return false }
+    for entry in entries {
+        if remaining==0 { return false } // explicit fixture cancellation budget
+        let key=key_for(prefix,entry.name.view_of())
+        let .Some(expected)=manifest.lookup_str(key) else { return false }
+        let .Some((h,observed))=child_open(dir,entry,volume) else { return false }
+        if observed!=expected { let _=Win.close(h); return false }
+        if observed.dir {
+            if !remove_children(h,volume,key,depth+1,manifest,mut remaining) {
+                let _=Win.close(h)
+                return false
+            }
+        }
+        if remaining==0 { let _=Win.close(h); return false }
+        if !dispose_owned(h,dir,entry.name.view_of(),expected) { return false }
+        remaining-=1
+    }
+    true
+}
+
+struct Staged {
+    dir:u64, stage:u64, manifest:Map<str,Stamp>, expected:Stamp,
+    stage_id:Identity,
+}
+fn open_target(parent:u64,name:str)->Option<(u64,Stamp)> needs { Win,std.Unsafe } {
+    let (status,h,_)=open_named(parent,name,0,0x001100A1,1,1,0x00200020)
+    if status!=0 || h==0 { if h!=0 {let _=Win.close(h)}; return .None }
+    if stamp(h) is .Some(st) {
+        if st.dir && supported(st) { return .Some((h,st)) }
+    }
+    let _=Win.close(h)
+    .None
+}
+fn snapshot_target(parent:u64,name:str)->Option<Stamp> needs { Win,std.Unsafe } {
+    let .Some((h,st))=open_target(parent,name) else { return .None }
+    if Win.close(h)==0 { return .None }
+    .Some(st)
+}
+fn stage_tree(chain:Ancestors,name:str,expected:Stamp,slot:str,sd:u64,sid:u64)->Option<Staged> needs { Win,std.Unsafe,std.sys.Stdio } {
+    if !validate_chain(chain) { return .None }
+    let parent=chain.handles[chain.handles.len()-1]
+    let .Some((dir,observed))=open_target(parent,name) else { return .None }
+    if observed!=expected { let _=Win.close(dir); return .None }
+    let before=Map.new<str,Stamp>()
+    if !preflight(dir,observed.id.volume,"",0,mut before) {
+        let _=Win.close(dir)
+        return .None
+    }
+    if stamp(dir)!=.Some(observed) || !validate_chain(chain) { let _=Win.close(dir); return .None }
+    let (status,stage,info)=open_named(parent,slot,sd,0x001200A0,3,2,0x21)
+    if status!=0 || stage==0 || info!=2 {
+        if stage!=0 { let _=Win.close(stage) }
+        let _=Win.close(dir)
+        return .None
+    }
+    let stage_id=identify(stage,true)
+    check_private(stage,sid)
+    if stage_id.volume!=observed.id.volume || rename_fixed(dir,stage,false)!=0 {
+        let _=Win.close(stage)
+        let _=Win.close(dir)
+        return .None
+    }
+    let after=Map.new<str,Stamp>()
+    let intact=if stamp(dir) is .Some(now) { same_object(now,observed) } else { false }
+    let (opened,h,_)=open_raw(stage,"pending",false,false,0)
+    let anchored=opened==0 && h!=0 && (if stamp(h) is .Some(now) { same_object(now,observed) } else { false })
+    if h!=0 { let _=Win.close(h) }
+    if !intact || !anchored || !preflight(dir,observed.id.volume,"",0,mut after) || !same_manifest(before,after) {
+        std.sys.Stdio.write_out("Research recovery: $slot/pending (manifest or identity mismatch)\n") ?? ()
+        let _=Win.close(dir)
+        let _=Win.close(stage)
+        return .None
+    }
+    .Some(Staged {dir,stage,manifest:before,expected,stage_id})
+}
+fn finish_tree(chain:Ancestors,slot:str,session:Staged,sid:u64,budget:u64)->bool needs { Win,std.Unsafe,std.sys.Stdio } {
+    let remaining=budget
+    check_private(session.stage,sid)
+    let parent=chain.handles[chain.handles.len()-1]
+    let attached=open_raw(parent,slot,false,false,0)
+    let (status,h,_)=attached
+    let anchored=status==0 && h!=0 && (if stamp(h) is .Some(st) {st.id==session.stage_id && supported(st) && st.dir} else {false})
+    if h!=0 {let _=Win.close(h)}
+    let retained_root=if stamp(session.dir) is .Some(now) {same_object(now,session.expected)} else {false}
+    let intact=validate_chain(chain) && anchored && retained_root && identify(session.stage,true)==session.stage_id && attached_child(session.stage,ascii_wide("pending").view_of(),session.expected)
+    let after=Map.new<str,Stamp>()
+    let ready=intact && preflight(session.dir,session.expected.id.volume,"",0,mut after) && same_manifest(session.manifest,after)
+    let children=ready && remove_children(session.dir,session.expected.id.volume,"",0,session.manifest,mut remaining)
+    if !children || remaining==0 || budget-remaining!=session.manifest.len() {
+        std.sys.Stdio.write_out("Research recovery: staged directory retained (cancelled or incomplete).\n") ?? ()
+        let _=Win.close(session.dir)
+        let _=Win.close(session.stage)
+        return false
+    }
+    let removed=dispose_owned(session.dir,session.stage,ascii_wide("pending").view_of(),session.expected)
+    let closed=Win.close(session.stage)!=0
+    removed && closed
+}

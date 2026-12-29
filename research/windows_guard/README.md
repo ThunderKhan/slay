@@ -64,3 +64,48 @@ changes; source and base share/access remain intact. Other principals remain
 excluded by the private DACL; processes using the same token are outside the
 trusted-stage threat model. No dropped ancestry, identity, no-replace or
 no-follow checks, name-based fallback, or production enablement.
+
+## Recursive extension (separate experimental branch)
+
+The green primitive is recorded at d0356b190a384c0019739a59c5103bc6520426f5.
+This branch extends only its independent hosted fixture package. It is not
+linked to Slay, has no arbitrary path inputs, and may never be distributed as
+the CLI. The disposable Windows 2022 runner owns all created targets and the
+outside markers; the separate junction fixture is only opened read-only.
+
+- Retained drive-root / temporary-root / fixture-ancestor handles are opened
+  component by component with no-follow, no-delete sharing, and full identities.
+  Reopening the attached path must match recorded identities before quarantine
+  and before disposition. Root candidates retain scan-time ID and change time.
+- Directory enumeration uses the documented FILE_ID_EXTD_DIR_INFO record with
+  GetFileInformationByHandleEx classes 20 (restart) and 19 (continue). Each
+  raw UTF-16 name is length/alignment/bounds checked. Directory-entry 128-bit
+  IDs are compared with fresh retained child handle IDs and volume IDs;
+  enumeration is never used as mutation authorization. Depth/count/batch
+  limits refuse oversized fixtures. No path-based recursion or fallback.
+- Preflight checks a full manifest of ordinary directory/file IDs, attributes,
+  change times, lengths and link counts. Target directory is moved by its
+  verified open handle to an atomically new protected least-access stage
+  without replacing anything. Reopen at the staged name and repeat the
+  manifest before mutation. Postorder removal requests DELETE by a relative
+  no-follow handle, matches the entry's captured identity, and dispositions
+  that exact handle. Verify exact name absence, directory emptiness and total
+  matched entry count. The empty stage is intentionally retained; stage
+  cleanup is not yet proven.
+- Research cases: nested ordinary dirs/files and raw UTF-16 supplementary
+  characters; original-name replacement after quarantine; stale scan ID;
+  controlled cancellation preserving staged root/marker; locked, hardlinked,
+  readonly and junction entries safely refused before quarantine; outside
+  sentinel. This is not npkill parity for refused categories.
+
+See [FILE_ID_EXTD_DIR_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_id_extd_dir_info)
+and [FILE_INFO_BY_HANDLE_CLASS](https://learn.microsoft.com/windows/win32/api/minwinbase/ne-minwinbase-file_info_by_handle_class).
+Windows default bypass-traverse-checking privilege means an owner's private
+stage ACL does not necessarily make the *moved descendants* immutable against
+other principals with pre-existing access. The fixture descendants are private;
+the general production design must not rely on ACL secrecy for correctness.
+Explicitly retain and match every traversed handle/manifest identity, handle
+share and reparse state and account for interruption/partial disposition.
+Unsupported names/filesystems, non-private concurrent actors, mount namespace
+changes, hardlink/readonly/reparse deletion behavior and stage cleanup remain
+separate production gates. No user-tree cleanup is enabled.

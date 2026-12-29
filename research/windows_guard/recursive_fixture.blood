@@ -1,0 +1,300 @@
+namespace guard_probe
+
+// Test-only ancestry and fixture builders. No input path is accepted. The
+// fixed runner temporary directory is walked from its local drive root by
+// retained no-follow handles and the new fixture is created by FILE_CREATE.
+struct Ancestors { handles:Vec<u64>, ids:Vec<Identity>, names:Vec<str> }
+struct Security { user:u64, sd:u64, acl:u64, sid:u64 }
+fn security(token:u64)->Security needs { Win,std.Unsafe } {
+    let user=alloc(4096)
+    let used:u32=0
+    assert Win.token_info(token,1,std.ffi.MutPtr.from_raw<u8>(user),4096,mut used)!=0
+    assert used>=16 && used<=4096
+    let sid=std.ffi.Ptr.from_raw<u64>(user).read()
+    assert sid>=user && sid+8<=user+used.to_u64()
+    assert Win.valid_sid(sid)!=0 && sid+Win.sid_len(sid).to_u64()<=user+used.to_u64()
+    let sd=alloc(64)
+    let acl=alloc(256)
+    assert Win.init_sd(sd,1)!=0 && Win.init_acl(acl,256,2)!=0
+    assert Win.ace(acl,2,3,0x001F01FF,sid)!=0
+    assert Win.owner(sd,sid,0)!=0 && Win.dacl(sd,1,acl,0)!=0
+    assert Win.protect(sd,0x1000,0x1000)!=0
+    Security {user,sd,acl,sid}
+}
+fn release_security(s:Security) needs { Win } {
+    let _=Win.free(s.sd)
+    let _=Win.free(s.acl)
+    let _=Win.free(s.user)
+}
+fn collect_ancestors(temp:str)->Ancestors needs { Win,std.Unsafe } {
+    let components=temp.split("\\")
+    assert components.len()>=2
+    let first=components[0]
+    assert first.len()==2 && first.ends_with(":")
+    let drive="\\??\\$first\\"
+    let names=Vec.new<str>()
+    let ids=Vec.new<Identity>()
+    let handles=Vec.new<u64>()
+    let parent:u64=0
+    for i in 0..components.len() {
+        let name=if i==0 {drive.clone()} else {components[i].clone()}
+        assert !name.is_empty()
+        let (status,h,_)=open_named(parent,name,0,0x001000A0,3,1,0x00200020)
+        assert status==0 && h!=0
+        let id=identify(h,true)
+        if i>0 {assert id.volume==ids[0].volume}
+        handles.push(h)
+        ids.push(id)
+        names.push(name)
+        parent=h
+    }
+    Ancestors {handles,ids,names}
+}
+fn validate_chain(chain:Ancestors)->bool needs { Win,std.Unsafe } {
+    if chain.handles.is_empty() || chain.handles.len()!=chain.ids.len() || chain.names.len()!=chain.ids.len() { return false }
+    let parent:u64=0
+    for i in 0..chain.ids.len() {
+        let retained=chain.handles[i]
+        if stamp(retained) is .Some(s) {
+            if !s.dir || !supported(s) || s.id!=chain.ids[i] { return false }
+        } else { return false }
+        let (status,h,_)=open_named(parent,chain.names[i],0,0x001000A0,7,1,0x00200020)
+        if status!=0 || h==0 { if h!=0 {let _=Win.close(h)};return false }
+        let observed=stamp(h)
+        let closed=Win.close(h)!=0
+        if !closed { return false }
+        if observed is .Some(s) {
+            if !s.dir || !supported(s) || s.id!=chain.ids[i] {return false}
+        } else {return false}
+        parent=retained
+    }
+    true
+}
+fn make_marker(parent:u64,name:str,content:str)->Identity needs { Win,std.Unsafe } {
+    let h=open_new(parent,name,false,true,0)
+    let id=identify(h,false)
+    let marker=std.bytes.of_str(content)
+    let written:u32=0
+    assert Win.write(h,marker.view_of(),marker.len().to_u32(),mut written,0)!=0
+    assert written==marker.len().to_u32()
+    assert Win.close(h)!=0
+    id
+}
+fn marker_ok(parent:u64,name:str,content:str,id:Identity)->bool needs { Win,std.Unsafe } {
+    let h=open_new(parent,name,false,false,0)
+    let ok=identify(h,false)==id
+    let marker=std.bytes.of_str(content)
+    let p=alloc(marker.len()+1)
+    let count:u32=0
+    let got=Win.read(h,std.ffi.MutPtr.from_raw<u8>(p),(marker.len()+1).to_u32(),mut count,0)!=0
+    let equal=ok && got && count==marker.len().to_u32()
+    for i in 0..marker.len() { if std.ffi.Ptr.from_raw<u8>(p).read_at(i)!=marker[i] {equal=false} }
+    let _=Win.free(p)
+    let closed=Win.close(h)!=0
+    equal && closed
+}
+fn make_tree(parent:u64,name:str)->Identity needs { Win,std.Unsafe } {
+    let target=open_new(parent,name,true,false,0)
+    let id=identify(target,true)
+    let _=make_marker(target,"top","ordinary")
+    // Raw UTF-16 filename with non-ASCII and a surrogate pair; the guard
+    // must preserve these code units from enumeration without a text roundtrip.
+    let unicode:Vec<u16>=[0x03B1,0xD83D,0xDE80,46,98,105,110]
+    let (u_status,u_handle,u_created)=open_wide(target,unicode.view_of(),0,0x00110083,1,2,0x60)
+    assert u_status==0 && u_handle!=0 && u_created==2
+    let uid=identify(u_handle,false)
+    assert uid.low!=0 || uid.high!=0
+    let u_bytes=std.bytes.of_str("raw-name")
+    let u_written:u32=0
+    assert Win.write(u_handle,u_bytes.view_of(),u_bytes.len().to_u32(),mut u_written,0)!=0
+    assert u_written==u_bytes.len().to_u32() && Win.close(u_handle)!=0
+    let nested=open_new(target,"nested",true,false,0)
+    let _=make_marker(nested,"inside","nested-file")
+    let deeper=open_new(nested,"deeper",true,false,0)
+    let _=make_marker(deeper,"leaf","deep-file")
+    let empty=open_new(deeper,"empty",true,false,0)
+    assert Win.close(empty)!=0 && Win.close(deeper)!=0 && Win.close(nested)!=0 && Win.close(target)!=0
+    id
+}
+fn refused_tree(chain:Ancestors,name:str,slot:str,s:Security) needs { Win,std.Unsafe,std.sys.Stdio } {
+    let parent=chain.handles[chain.handles.len()-1]
+    let expected=snapshot_target(parent,name)
+    let .Some(st)=expected else { assert false; return }
+    assert stage_tree(chain,name,st,slot,s.sd,s.sid).is_none()
+    assert absent(parent,ascii_wide(slot).view_of()) // refuse before quarantine
+    let .Some(after)=snapshot_target(parent,name) else {assert false;return}
+    assert after.id==st.id
+}
+fn verify_recursive(temp:str,token:u64,random:str) needs { Win,std.Unsafe,std.sys.Stdio } {
+    let sec=security(token)
+    let chain=collect_ancestors(temp)
+    let p=chain.handles[chain.handles.len()-1]
+    let fresh="slay-win-recursion-$random"
+    let base=open_new(p,fresh,true,false,sec.sd)
+    let id=identify(base,true)
+    check_private(base,sec.sid)
+    chain.handles.push(base)
+    chain.ids.push(id)
+    chain.names.push(fresh.clone())
+    assert validate_chain(chain)
+    let outside=make_marker(base,"outside","sentinel")
+
+    // Ordinary nested directories/files; snapshot then stage, keep the
+    // original-name replacement and an external sibling untouched.
+    let original=make_tree(base,"target")
+    let .Some(old)=snapshot_target(base,"target") else {assert false;return}
+    assert old.id==original
+    let .Some(session)=stage_tree(chain,"target",old,"private-stage",sec.sd,sec.sid) else {assert false;return}
+    let replacement=open_new(base,"target",true,false,0)
+    let new_marker=make_marker(replacement,"replacement","preserve-new")
+    assert Win.close(replacement)!=0
+    assert finish_tree(chain,"private-stage",session,sec.sid,100)
+    let keep=open_new(base,"target",false,false,0)
+    assert marker_ok(keep,"replacement","preserve-new",new_marker)
+    assert Win.close(keep)!=0
+    let stage=open_new(base,"private-stage",false,false,0)
+    assert absent(stage,ascii_wide("pending").view_of())
+    assert Win.close(stage)!=0
+    assert marker_ok(base,"outside","sentinel",outside)
+    std.sys.Stdio.write_out("PASS recursive nested disposition and preserved replacement/outside markers.\n") ?? ()
+
+    // Capture identity, then recreate a different ordinary tree under the same
+    // candidate name via a known no-replace handle rename (not deletion).
+    let _=make_tree(base,"stale")
+    let .Some(stale)=snapshot_target(base,"stale") else {assert false;return}
+    let .Some((old_handle,old_stamp))=open_target(base,"stale") else {assert false;return}
+    assert old_stamp==stale
+    // Destination is its own known fixture directory. No source deletion.
+    let saved=open_named(base,"saved",sec.sd,0x001200A0,3,2,0x21)
+    let (saved_status,saved_h,saved_info)=saved
+    assert saved_status==0 && saved_h!=0 && saved_info==2
+    check_private(saved_h,sec.sid)
+    assert rename_fixed(old_handle,saved_h,false)==0
+    assert Win.close(old_handle)!=0 && Win.close(saved_h)!=0
+    let new_tree=make_tree(base,"stale")
+    assert new_tree!=stale.id
+    assert stage_tree(chain,"stale",stale,"should-not-stage",sec.sd,sec.sid).is_none()
+    assert absent(base,ascii_wide("should-not-stage").view_of())
+    let .Some(now)=snapshot_target(base,"stale") else {assert false;return}
+    assert now.id==new_tree
+    std.sys.Stdio.write_out("PASS stale scan identity refused before quarantine.\n") ?? ()
+
+    // Simulated cancellation after quarantine: no automatic retry, staged
+    // pending tree and its original identity remain recoverable.
+    let cancel=open_new(base,"cancel",true,false,0)
+    let cancel_marker=make_marker(cancel,"keep","pending-recovery")
+    assert Win.close(cancel)!=0
+    let .Some(cancel_expected)=snapshot_target(base,"cancel") else {assert false;return}
+    let .Some(cancel_session)=stage_tree(chain,"cancel",cancel_expected,"cancel-stage",sec.sd,sec.sid) else {assert false;return}
+    assert !finish_tree(chain,"cancel-stage",cancel_session,sec.sid,0)
+    let holder=open_new(base,"cancel-stage",false,false,0)
+    let pending=open_new(holder,"pending",false,false,0)
+    assert identify(pending,true)==cancel_expected.id
+    assert marker_ok(pending,"keep","pending-recovery",cancel_marker)
+    assert Win.close(pending)!=0 && Win.close(holder)!=0
+    assert absent(base,ascii_wide("cancel").view_of())
+    std.sys.Stdio.write_out("PASS cancellation retained staged root and marker.\n") ?? ()
+
+    // A second controlled stop after one leaf disposition must leave exactly
+    // the remaining leaf under the staged root, not touch outer markers.
+    let partial=open_new(base,"partial",true,false,0)
+    let one=make_marker(partial,"one","one-marker")
+    let two=make_marker(partial,"two","two-marker")
+    assert Win.close(partial)!=0
+    let .Some(partial_expected)=snapshot_target(base,"partial") else {assert false;return}
+    let .Some(partial_session)=stage_tree(chain,"partial",partial_expected,"partial-stage",sec.sd,sec.sid) else {assert false;return}
+    assert !finish_tree(chain,"partial-stage",partial_session,sec.sid,1)
+    let partial_holder=open_new(base,"partial-stage",false,false,0)
+    let partial_pending=open_new(partial_holder,"pending",false,false,0)
+    assert identify(partial_pending,true)==partial_expected.id
+    let one_gone=absent(partial_pending,ascii_wide("one").view_of())
+    let two_gone=absent(partial_pending,ascii_wide("two").view_of())
+    assert one_gone!=two_gone
+    if one_gone {assert marker_ok(partial_pending,"two","two-marker",two)}
+    else {assert marker_ok(partial_pending,"one","one-marker",one)}
+    assert Win.close(partial_pending)!=0 && Win.close(partial_holder)!=0
+    std.sys.Stdio.write_out("PASS partial cancellation retained the remaining verified marker.\n") ?? ()
+
+    // Force multiple enumeration batches without needing a destructive test
+    // of a large tree; names alone exceed the fixed 64 KiB native buffer.
+    let many=open_new(base,"many",true,false,0)
+    for i in 0..620 {
+        let item=open_new(many,"entry-with-long-name-$i",false,true,0)
+        assert Win.close(item)!=0
+    }
+    let .Some(many_entries)=list_native(many) else {assert false;return}
+    assert many_entries.len()==620
+    let seen=Set.new<str>()
+    for item in many_entries {assert seen.insert(key_for("",item.name.view_of()))}
+    assert Win.close(many)!=0
+    std.sys.Stdio.write_out("PASS multi-batch raw directory enumeration (620 unique entries).\n") ?? ()
+
+    // Locked child: hold a normal non-share-delete handle at preflight.
+    let locked_dir=open_new(base,"locked",true,false,0)
+    let held=open_new(locked_dir,"hold",false,true,0)
+    let held_id=identify(held,false)
+    let lock_bytes=std.bytes.of_str("locked-data")
+    let written:u32=0
+    assert Win.write(held,lock_bytes.view_of(),lock_bytes.len().to_u32(),mut written,0)!=0
+    assert written==lock_bytes.len().to_u32()
+    assert Win.close(locked_dir)!=0
+    refused_tree(chain,"locked","locked-stage",sec)
+    assert Win.close(held)!=0
+    let locked=open_new(base,"locked",false,false,0)
+    assert marker_ok(locked,"hold","locked-data",held_id)
+    assert Win.close(locked)!=0
+    std.sys.Stdio.write_out("PASS locked child refused before quarantine.\n") ?? ()
+
+    // Hardlink alias outside the candidate tree: conservative refusal.
+    let alias=make_marker(base,"alias-original","alias-data")
+    let linked=open_new(base,"linked",true,false,0)
+    assert Win.close(linked)!=0
+    let full="$temp\\$fresh"
+    let to=ascii_wide("$full\\linked\\alias")
+    let from=ascii_wide("$full\\alias-original")
+    to.push(0)
+    from.push(0)
+    assert Win.make_link(to.view_of(),from.view_of(),0)!=0
+    refused_tree(chain,"linked","linked-stage",sec)
+    let linked_again=open_new(base,"linked",false,false,0)
+    assert marker_ok(linked_again,"alias","alias-data",alias)
+    assert Win.close(linked_again)!=0
+    assert marker_ok(base,"alias-original","alias-data",alias)
+    std.sys.Stdio.write_out("PASS hardlink alias refused and both links preserved.\n") ?? ()
+
+    // Read-only entry: conservative refusal, never change existing attributes.
+    let readonly=open_new(base,"readonly",true,false,0)
+    let (ro_status,ro,_)=open_named(readonly,"read",0,0x00110183,1,2,0x60)
+    assert ro_status==0 && ro!=0
+    let ro_id=identify(ro,false)
+    let ro_bytes=std.bytes.of_str("read-only")
+    let wrote:u32=0
+    assert Win.write(ro,ro_bytes.view_of(),ro_bytes.len().to_u32(),mut wrote,0)!=0
+    assert wrote==ro_bytes.len().to_u32()
+    let basic=std.sys.WinFileBasicInfo {creation_time:0,last_access_time:0,last_write_time:0,change_time:0,file_attributes:1,_pad:0}
+    let raw=alloc(40)
+    std.ffi.MutPtr.from_raw<std.sys.WinFileBasicInfo>(raw).write(basic)
+    assert Win.set_info(ro,0,std.ffi.Ptr.from_raw<u8>(raw),40)!=0
+    let _=Win.free(raw)
+    assert Win.close(ro)!=0 && Win.close(readonly)!=0
+    refused_tree(chain,"readonly","readonly-stage",sec)
+    let ro_dir=open_new(base,"readonly",false,false,0)
+    assert marker_ok(ro_dir,"read","read-only",ro_id)
+    assert Win.close(ro_dir)!=0
+    std.sys.Stdio.write_out("PASS readonly child refused before quarantine.\n") ?? ()
+
+    // Previously created independent junction fixture, read-only manifest.
+    let junction_root=open_named(p,"slay-win-reparse-fixture",0,0x001000A1,3,1,0x00200020)
+    let (jr_status,jr,_)=junction_root
+    assert jr_status==0 && jr!=0
+    let jid=identify(jr,true)
+    let junction_manifest=Map.new<str,Stamp>()
+    assert !preflight(jr,jid.volume,"",0,mut junction_manifest)
+    assert Win.close(jr)!=0
+    std.sys.Stdio.write_out("PASS junction preflight refusal, independent marker checked by workflow.\n") ?? ()
+    assert marker_ok(base,"outside","sentinel",outside)
+    assert validate_chain(chain)
+    for i in 0..chain.handles.len() {assert Win.close(chain.handles[chain.handles.len()-1-i])!=0}
+    release_security(sec)
+    std.sys.Stdio.write_out("PASS bounded recursive research fixtures; no production enablement.\n") ?? ()
+}
