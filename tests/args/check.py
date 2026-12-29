@@ -14,7 +14,7 @@ for args in ['-p', '--invalid', '-D', '-p node -t x', '--version', '--help']:
     for _ in range(2):
         with tempfile.TemporaryDirectory() as root:
             p = subprocess.run([binary, *args.split()], cwd=root, env=dict(os.environ, HOME=root),
-                               text=True, capture_output=True, timeout=5)
+                               encoding="utf-8", capture_output=True, timeout=5)
             assert p.returncode == trace['exit'] and p.stderr == trace['stderr'], (args, p)
             assert [s.rstrip() for s in p.stdout.splitlines()] == [s.rstrip() for s in expected.splitlines()], args
             assert not list(Path(root).iterdir())

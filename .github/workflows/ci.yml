@@ -71,6 +71,7 @@ jobs:
           blood test
           blood build -o slay.exe
           python tests/args/check.py ./slay.exe
+          python tests/integration/native.py ./slay.exe
   reference:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

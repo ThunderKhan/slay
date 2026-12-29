@@ -1,13 +1,31 @@
 # slay
 
-A developer disk cleaner written in [Blood](https://github.com/anomalyco/blood), planned as a feature-complete rewrite of [npkill](https://github.com/voidcosmos/npkill).
+A developer disk cleaner written in [Blood](https://github.com/anomalyco/blood). Slay targets the behavior of [npkill](https://github.com/voidcosmos/npkill). Full parity and release verification are still in progress.
 
-**Foundation stage.** The Blood CLI supports read-only browsing and Linux batch deletion. Review --dry-run output before removing anything. Batch deletion is permanent. Use slay -p to list profiles. Sensitive results are hidden by default. Never assume a match is safe to delete. No installer exists yet. The release target includes the full terminal experience, profiles, automation and public API.
+## Build from source
 
-- [Documentation](docs/01_INDEX.md) · [Compatibility contract](docs/contract.md)
-- [Tickets](docs/11_IMPLEMENTATION_PLAN.md) · [Current state](STATE.md)
-- [Contributing](AGENTS.md) · [Engineering](ENGINEERING.md)
+Install Blood 0.0.26 and Clang 16 or newer. Run these from the repository root on Linux.
 
-A matched directory can contain valuable work. Review its path and project before authorizing removal. Size estimates cannot guarantee reclaimed space.
+```sh
+blood check
+blood test
+blood build -o ./slay
+./slay -p
+./slay -d ~/Projects --json --no-stats
+./slay -d ~/Projects -t node_modules -D -y --dry-run
+```
 
-[MIT](LICENSE) · See [upstream attribution](docs/NOTICE.md).
+The last command simulates an unattended batch. **Removing --dry-run makes it permanent.** A matching directory can contain valuable work. Review the full path, root and target names first. Size estimates count file lengths and may differ from reclaimed disk space.
+
+## Browse
+
+Run Slay in a terminal. Use j/k or arrows to move, / to filter, l for details and o to open the parent. Use t for multi-select, Space to toggle, v for a range and Enter to review. Review the listed paths before confirming. Use n to cancel. Use q to quit.
+
+## Compatibility and recovery
+
+- Linux supports staged removal. Native macOS and Windows removal is disabled. Do not assume a successful read-only build proves deletion support.
+- Automatic settings use .npkillrc. For destructive batches, explicitly pass -d if the configuration sets a root. Sensitive results are hidden unless requested.
+- Removal can fail partway through. If Slay reports a recovery folder, inspect its item and pending entries before moving anything. A new folder may already exist at the old path. Do not overwrite it or rerun cleanup blindly.
+- The [Node adapter](adapter/index.ts) uses RxJS and a separate native process. Set SLAY_BIN to the absolute executable path. Only use a trusted build.
+
+[Documentation](docs/01_INDEX.md) · [Compatibility contract](docs/contract.md) · [Tickets](docs/11_IMPLEMENTATION_PLAN.md) · [State](STATE.md) · [Engineering](ENGINEERING.md) · [MIT](LICENSE) · [Attribution](docs/NOTICE.md)

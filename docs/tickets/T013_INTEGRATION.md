@@ -42,6 +42,6 @@ Record inputs and expected outcomes first. Run the above cases independently and
 ## Handoff / independent review
 
 - Commit and changed paths pending
-- Commands and observed results pending
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
-- Risks and integrated revision pending
+- Linux check, 18 tests, CLI suites and 6 comparisons against pinned npkill passed. Platform CI checks read-only behavior.
+- Linux PTY review PASS after confirmation fix. Full product verdict pending.
+- Native macOS and Windows removal unavailable. Complete parity and release remain blocked.
