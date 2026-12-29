@@ -26,3 +26,7 @@ with tempfile.TemporaryDirectory() as tmp:
         actual = capture([binary],options)
         assert actual == expected,(options,actual,expected)
         print('PASS', options)
+
+# Audit every frozen built-in rule through both public machine formats.
+from profile_matrix import main as compare_profiles
+compare_profiles(binary, ref)

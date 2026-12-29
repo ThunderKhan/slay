@@ -40,3 +40,8 @@ with tempfile.TemporaryDirectory(dir=os.getenv("RUNNER_TEMP") or Path.cwd()) as 
             if sensitive:
                 assert "AppData Local" in rows[0]["riskAnalysis"]["reason"], rows
             assert marker.read_text() == "preserve"
+
+from native_guard import verify as verify_guards
+
+with tempfile.TemporaryDirectory(dir=os.getenv("RUNNER_TEMP") or Path.cwd()) as tmp:
+    verify_guards(binary, Path(tmp).resolve())
