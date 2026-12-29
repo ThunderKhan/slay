@@ -1,0 +1,241 @@
+namespace slay
+
+// Session-only preferences. No settings file is written. The active walk uses
+// its own invocation: a scope change must drop the old candidates before use.
+struct Panels {
+    request: Invocation
+    base: str
+    view: str = "results"
+    option: u64 = 0
+    edit: bool = false
+    buffer: str = ""
+    error: str = ""
+    logs: Vec<str> = []
+    page: u64 = 0
+    section: u64 = 0
+    offset: u64 = 0
+    rescan: bool = false
+    resort: bool = false
+}
+
+fn option_titles() -> Vec<str> { ["Sensitive results", "Sort by", "Dry-run", "Exclude", "Size unit", "Cwd", "Targets"] }
+fn help_titles() -> Vec<str> { ["Welcome", "Quick Reference", "Header Info", "Warnings", "Panels", "Profiles", "Tips & Tricks", "About"] }
+
+fn help_lines(section: u64) -> Vec<str> {
+    match section {
+        0 => ["Slay finds project directories you can inspect before removing.", "Browse results with the arrow keys.", "Start with Dry-run in Options to preview an action."],
+        1 => ["j/k or arrows: move between results.", "Home/End: move to the first or last match.", "PgUp/PgDn: move by a screen.", "/: search results by path; Enter accepts a search.", "l: details; o: open the parent folder.", "Space: review a single removal or mark in multi-select.", "t: toggle multi-select. v: range. a: toggle visible results.", "Enter reviews the marked set. y confirms and n cancels.", "h: options. e: error log. q: leave."],
+        2 => ["Matches counts the rows in the current filter.", "A question mark means the measurement is unavailable.", "The ! marker calls out a sensitive result."],
+        3 => ["A missing size is not zero.", "Review the exact selected paths before confirming removal.", "Changing the scan scope clears your old selection."],
+        4 => ["Left from results opens Options; Left again opens this guide.", "Right returns toward results; Esc leaves the current panel.", "Use e in Results to inspect session errors."],
+        5 => ["Profiles describe which directories to look for.", "Some rules also require files inside or alongside the target.", "Editing Targets retains marker checks for existing entries."],
+        6 => ["Use a filter to work on a subset of matches.", "In multi-select, only visible matches are affected by a.", "Dry-run lets you preview the outcome without changing files."],
+        _ => ["Slay is a Blood command-line tool for finding project dependencies.", "Options affect this session only."]
+    }
+}
+
+fn target_label(rule: std.json.Value) -> str {
+    if rule.is_str() { return rule.as_str().unwrap_or("") }
+    (rule.get("target") ?? std.json.Value.Null).as_str().unwrap_or("")
+}
+
+fn option_value(p: Panels, index: u64) -> str {
+    let a = p.request
+    if index == 0 { return if a.has("--include-sensitive") { "on" } else { "off" } }
+    if index == 1 { return if a.value("--sort").is_empty() { "none" } else { a.value("--sort") } }
+    if index == 2 { return if a.has("--dry-run") { "on" } else { "off" } }
+    if index == 3 {
+        let items = a.exclusions.clone()
+        for item in a.value("--exclude").split(",") { if !item.trim().is_empty() { items.push(item.trim()) } }
+        return std.text.join(items, ",")
+    }
+    if index == 4 { return if a.value("--size-unit").is_empty() { "auto" } else { a.value("--size-unit") } }
+    if index == 5 { return p.base.clone() }
+    let items = Vec.new<str>()
+    for rule in selection(a) {
+        let name = target_label(rule)
+        if !items.contains(name) { items.push(name) }
+    }
+    std.text.join(items, ",")
+}
+
+fn write_targets(mut a: Invocation, names: Vec<str>) -> bool {
+    if names.is_empty() { return false }
+    let rules = selection(a)
+    let kept = Vec.new<std.json.Value>()
+    for name in names {
+        if !component(name) { return false }
+        let found = false
+        for rule in rules {
+            if target_label(rule) == name { kept.push(rule.clone()); found = true }
+        }
+        if !found { kept.push(.Str { value: name.clone() }) }
+    }
+    // Scope this synthetic profile to the in-memory invocation. Carry the full
+    // rule objects, not just names, so removing an exclusion never broadens a marker rule.
+    let raw = "{\"terminal\":{\"targets\":${std.json.encode(kept)}}}"
+    let v = std.json.Value.parse(raw) ?? std.json.Value.Null
+    if v.is_null() { return false }
+    a.profiles = v
+    let _ = a.flags.remove("--targets")
+    a.flags.insert("--profiles", "terminal")
+    true
+}
+
+fn panel_error(mut p: Panels, message: str) {
+    p.error = message.clone()
+    p.logs.push(message.clone())
+}
+
+fn apply_edit(mut p: Panels) needs { std.sys.Fs } {
+    let text = p.buffer.trim()
+    let parts = Vec.new<str>()
+    for part in text.split(",") {
+        let name = part.trim()
+        if !name.is_empty() && !parts.contains(name) { parts.push(name) }
+    }
+    if p.option == 3 {
+        let trial = Invocation { flags: Map.new<str, str>(), exclusions: parts.clone() }
+        if !valid_patterns(trial) { panel_error(mut p, "Invalid exclusion pattern"); return }
+        p.request.exclusions = parts.clone()
+        let _ = p.request.flags.remove("--exclude")
+    } else if p.option == 5 {
+        // Match CLI root validation: do not let canonicalization turn a supplied
+        // final symlink into an accepted directory. Ancestor semantics match main.
+        let valid = !text.is_empty() && (try { std.sys.Fs.lstat(text)?.kind is .Dir } catch { _ => false })
+        if !valid { panel_error(mut p, "Expected an accessible directory as scan root"); return }
+        let path = std.path.resolve(text) ?? ""
+        if path.is_empty() { panel_error(mut p, "Expected an accessible directory as scan root"); return }
+        p.base = path
+    } else if p.option == 6 {
+        if !write_targets(mut p.request, parts) { panel_error(mut p, "Expected at least one valid target directory name"); return }
+    }
+    p.edit = false
+    p.error = ""
+    p.rescan = true
+}
+
+fn activate_option(mut p: Panels) {
+    p.error = ""
+    match p.option {
+        0 => {
+            let next = if p.request.has("--include-sensitive") { "false" } else { "true" }
+            p.request.flags.insert("--include-sensitive", next); p.rescan = true
+        },
+        1 => {
+            let next = match option_value(p, 1) { "path" => "size", "size" => "age", _ => "path" }
+            p.request.flags.insert("--sort", next); p.resort = true
+        },
+        2 => {
+            let next = if p.request.has("--dry-run") { "false" } else { "true" }
+            p.request.flags.insert("--dry-run", next)
+        },
+        4 => {
+            let next = match option_value(p, 4) { "auto" => "mb", "mb" => "gb", _ => "auto" }
+            p.request.flags.insert("--size-unit", next)
+        },
+        _ => { p.buffer = option_value(p, p.option); p.edit = true }
+    }
+}
+
+fn help_max(p: Panels, height: u64) -> u64 {
+    let n = help_lines(p.section).len()
+    if n > height { n-height } else { 0 }
+}
+
+fn log_page(p: Panels, height: u64) -> u64 {
+    if p.logs.is_empty() { return 0 }
+    let last = (p.logs.len()-1)/height
+    if p.page > last { last } else { p.page }
+}
+
+fn panel_key(mut p: Panels, key: str, height: u64) needs { std.sys.Fs } {
+    if p.view == "logs" {
+        p.page = log_page(p, height)
+        if key == "\x1b" { p.view = "results" }
+        else if key == "e" {
+            if (p.page+1)*height < p.logs.len() { p.page += 1 } else { p.view = "results" }
+        }
+        return
+    }
+    if p.view == "help" {
+        let end = help_max(p, height)
+        match key {
+            "\x1b[A" => { if p.section > 0 { p.section -= 1 }; p.offset = 0 },
+            "\x1b[B" => { if p.section+1 < help_titles().len() { p.section += 1 }; p.offset = 0 },
+            "j" => { if p.offset < end { p.offset += 1 } },
+            "k" => { if p.offset > 0 { p.offset -= 1 } },
+            "\x1b[H" | "\r" | "\n" => { p.offset = 0 },
+            "\x1b[F" => { p.offset = end },
+            "d" | "\x1b[6~" => { p.offset += height; if p.offset > end { p.offset = end } },
+            "u" | "\x1b[5~" => { p.offset = if p.offset > height { p.offset-height } else { 0 } },
+            "?" | "q" | "l" | "\x1b[C" | "\x1b" => { p.view = "options" },
+            _ => {}
+        }
+        return
+    }
+    if p.edit {
+        if key == "\x1b" { p.edit = false; p.error = "" }
+        else if key == "\r" || key == "\n" { apply_edit(mut p) }
+        else if key == "\x15" { p.buffer = "" }
+        else if key == "\x7f" || key == "\x08" {
+            if !p.buffer.is_empty() { p.buffer = p.buffer[0..p.buffer.floor_char_boundary(p.buffer.len()-1)].clone() }
+        } else if !key.starts_with("\x1b") && key >= " " { p.buffer.push(key) }
+        return
+    }
+    match key {
+        "h" | "\x1b[D" | "?" => { p.section = 0; p.offset = 0; p.view = "help" },
+        "q" | "l" | "\x1b[C" | "\x1b" => { p.view = "results"; p.error = "" },
+        "j" | "\x1b[B" => { p.option = (p.option+1)%7 },
+        "k" | "\x1b[A" => { p.option = (p.option+6)%7 },
+        " " | "\r" | "\n" => { activate_option(mut p) },
+        _ => {}
+    }
+}
+
+fn panel_draw(p: Panels, height: u64, width: u64) -> str {
+    let out = "\x1b[H\x1b[2J"
+    if p.view == "options" {
+        out.push("Options   j/k move · Enter change · h help · l return\r\n")
+        let titles = option_titles()
+        let first = if p.option >= height { p.option-height+1 } else { 0 }
+        for i in first..titles.len() {
+            if i >= first+height { break }
+            let mark = if i == p.option { "> " } else { "  " }
+            let value = if i == p.option && p.edit { p.buffer.clone() } else { option_value(p, i) }
+            let label = std.json.encode(value)
+            out.push("$mark${titles[i]}: ${clip(label, if width>20 { width-20 } else { 8 })}\r\n")
+        }
+        if p.edit { out.push("Editing: Enter saves · Esc cancels · Ctrl+U clears\r\n") }
+        if !p.error.is_empty() { out.push("${p.error}\r\n") }
+    } else if p.view == "help" {
+        let titles = help_titles()
+        out.push("Help · ${titles[p.section]}   ↑/↓ section · PgUp/PgDn scroll · l Options\r\n")
+        let lines = help_lines(p.section)
+        let start = if p.offset > help_max(p,height) { help_max(p,height) } else { p.offset }
+        for i in start..lines.len() { if i >= start+height { break }; out.push("${lines[i]}\r\n") }
+    } else {
+        out.push("Error log   e next/close · Esc close\r\n")
+        if p.logs.is_empty() { out.push("No errors!\r\n") }
+        let start = log_page(p, height)*height
+        for i in start..p.logs.len() {
+            if i >= start+height { break }
+            out.push("${clip(p.logs[i],width)}\r\n")
+        }
+    }
+    out
+}
+
+test "terminal target edits retain all same-name marker variants" {
+    let a = parse(["--profiles", "java"])
+    assert write_targets(mut a, ["build","extra"])
+    let rules = selection(a)
+    assert rules.len() == 3
+    assert rule_matches(rules[0], "build", ["build.gradle"], [])
+    assert rule_matches(rules[1], "build", ["build.gradle.kts"], [])
+    assert !rule_matches(rules[0], "build", [], [])
+    assert !rule_matches(rules[1], "build", [], [])
+    assert rule_matches(rules[2], "extra", [], [])
+    assert !write_targets(mut a, [".."])
+    assert selection(a).len() == 3
+}

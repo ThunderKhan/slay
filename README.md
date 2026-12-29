@@ -19,7 +19,7 @@ The last command simulates an unattended batch. **Removing --dry-run makes it pe
 
 ## Browse
 
-Run Slay in a terminal. Use j/k or arrows to move, / to filter, l for details and o to open the parent. Use t for multi-select, Space to toggle, v for a range and Enter to review. Review the listed paths before confirming. Use n to cancel. Use q to quit.
+Run Slay in a terminal. Use j/k or arrows to move, / to filter, l for details and o to open the parent. Use t for multi-select, Space to toggle, v for a range and Enter to review. Review the listed paths before confirming. Use n to cancel. Press h or Left for session options, ? for the guide, e for session errors, and q to quit. Changing the scan scope clears the old selection. Completed rows stay visible but cannot be removed again without a fresh scan.
 
 ## Compatibility and recovery
 
