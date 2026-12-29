@@ -40,7 +40,18 @@ def check(binary, toolchain):
         bad = root/bundle.name
         with zipfile.ZipFile(io.BytesIO(bundle.read_bytes())) as src:
             files = {k:src.read(k) for k in src.namelist()}
-        for changed in (dict(files, **{"../escape": b"reject"}), dict(files, **{dist.binary_name():b"wrong CPU"})):
+        changed_cpu = bytearray(files[dist.binary_name()])
+        host = dist.target()
+        if host == "linux-x86_64":
+            changed_cpu[18:20] = b"\xb7\x00"  # AArch64
+        elif host == "macos-arm64":
+            changed_cpu[4:8] = b"\x07\x00\x00\x01"  # x86-64
+        else:
+            pe = int.from_bytes(changed_cpu[60:64], "little")
+            changed_cpu[pe+4:pe+6] = b"\x64\xaa"  # ARM64
+        for changed in (dict(files, **{"../escape": b"reject"}),
+                        dict(files, **{dist.binary_name():bytes(changed_cpu)}),
+                        dict(files, **{dist.binary_name():b"invalid executable"})):
             with zipfile.ZipFile(bad, "w") as z:
                 for key, value in changed.items():
                     z.writestr(key, value)

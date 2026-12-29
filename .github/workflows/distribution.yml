@@ -73,7 +73,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Rehearse adapter install, public API, types and uninstall
         shell: bash
-        run: python tests/distribution/adapter.py "$SLAY_RELEASE_BINARY"
+        run: python tests/distribution/adapter.py "$SLAY_RELEASE_BINARY" "$SLAY_TOOLCHAIN"
       - name: Check out pinned reference for a read-only benchmark
         if: runner.os == 'Linux'
         uses: actions/checkout@v4

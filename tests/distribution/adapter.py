@@ -13,10 +13,14 @@ sys.path.insert(0, str(ROOT/"tools"))
 import distribution as dist
 
 
-def run(binary):
+def run(binary,toolchain):
     npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
     with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP")) as tmp:
         root = Path(tmp)
+        bundle = dist.pack(binary, root/"native", toolchain)
+        installed = root/"native install"
+        dist.install(bundle, dist.sha(bundle.read_bytes()), installed)
+        binary = installed/dist.binary_name()
         dist.pack_adapter(root)
         archive = next(root.glob("*.tgz"))
         digest = Path(str(archive)+".sha256").read_text().split()[0]
@@ -66,8 +70,13 @@ assert.deepEqual(rows.map(row => resolve(row.path)), [resolve(process.argv[2], '
                        cwd=consumer,check=True,timeout=30)
         assert not (consumer/"node_modules"/"slay-npkill-adapter").exists()
         assert target.is_dir()
+        # The consumer retained no dependency and the dedicated native install is removable.
+        for member in installed.iterdir():
+            member.unlink()
+        installed.rmdir()
+        assert not installed.exists()
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]).resolve())
+    run(Path(sys.argv[1]).resolve(),Path(sys.argv[2]).resolve())
     print("PASS local npm adapter tarball install, real scan, and uninstall")

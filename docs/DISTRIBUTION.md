@@ -47,8 +47,8 @@ in that consumer workspace to remove it. No automatic downloads or package publi
 
 Run `python tests/distribution/check.py <release-binary> <extracted-blood-0.0.26>` on
 each native OS. With dependencies installed in `adapter/`, run
-`python tests/distribution/adapter.py <release-binary>` to exercise npm tarball install,
-an actual public API scan, package declaration typecheck, and uninstall in a temporary consumer project.
+`python tests/distribution/adapter.py <release-binary> <extracted-blood-0.0.26>` to exercise npm tarball install,
+an actual public API scan through a freshly installed native bundle, package declaration typecheck, and uninstall in a temporary consumer project.
 
 On Linux build the pinned npkill oracle as in [REFERENCE.md](REFERENCE.md). With GNU
 time and Python 3.11+ run:
