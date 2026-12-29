@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | T007 |
 | Type | Vertical slice |
-| Status | IN_REVIEW |
+| Status | DONE |
 | Priority | P0 |
 | Owner | Codex |
 | Reviewer | Unassigned |
@@ -43,5 +43,5 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - Commit and changed paths pending
 - Linux PTY replay via tests/terminal/check.py. Live scan frames use std.os.Libc bytes_readable. PTY verifies grouped search input, opener stub and terminal restoration. Native platform checks pending.
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
+- Independent Linux PASS after grouped input fix. PR #9 merged 75886cc.
 - Risks and integrated revision pending

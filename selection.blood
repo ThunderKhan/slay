@@ -1,0 +1,96 @@
+namespace slay
+
+struct Selection {
+    multi: bool = false
+    selected: Set<str> = Set.new<str>()
+    anchor: Option<str> = .None
+    requested: Vec<str> = []
+}
+
+fn mark(mut s: Selection, path: str, yes: bool) {
+    if yes { let _ = s.selected.insert(path.clone()) }
+    else { let _ = s.selected.remove(path) }
+}
+
+fn select_key(mut s: Selection, key: str, rows: Vec<Row>, hits: Vec<u64>, cursor: u64) {
+    if key == "t" {
+        s = Selection { multi: !s.multi }
+        return
+    }
+    if key == "/" || key == "\x1b" {
+        s.anchor = .None
+        s.requested = []
+        if key == "\x1b" { s.selected = Set.new<str>() }
+        return
+    }
+    if cursor >= hits.len() { return }
+    let path = rows[hits[cursor]].path
+    if key == " " || key == "\x1b[3~" {
+        if s.multi { mark(mut s, path, !s.selected.contains(path)) }
+        else { s.requested = [path.clone()] }
+        return
+    }
+    if !s.multi { return }
+    if key == "v" {
+        if s.anchor.is_some() { s.anchor = .None }
+        else {
+            s.anchor = .Some(path.clone())
+            mark(mut s, path, !s.selected.contains(path))
+        }
+    } else if key == "a" {
+        let all = true
+        for i in hits { if !s.selected.contains(rows[i].path) { all = false } }
+        for i in hits { mark(mut s, rows[i].path, !all) }
+    } else if key == "\r" || key == "\n" {
+        s.requested = []
+        for p in s.selected.items_view() { s.requested.push(p.clone()) }
+        s.selected = Set.new<str>()
+        s.anchor = .None
+    } else if s.anchor is .Some(anchor) {
+        let start = hits.len()
+        for i in 0..hits.len() {
+            if rows[hits[i]].path == anchor { start = i }
+        }
+        if start >= hits.len() { return }
+        let on = s.selected.contains(rows[hits[start]].path)
+        let lo = if start < cursor { start } else { cursor }
+        let hi = if start < cursor { cursor } else { start }
+        for i in lo..hi+1 { mark(mut s, rows[hits[i]].path, on) }
+    }
+}
+
+test "range freezes IDs across reordering" {
+    let rows: Vec<Row> = [Row { path: "a", reason: "" }, Row { path: "b", reason: "" }, Row { path: "c", reason: "" }]
+    let hits: Vec<u64> = [0,1,2]
+    let s = Selection {}
+    select_key(mut s, "t", rows, hits, 0)
+    select_key(mut s, " ", rows, hits, 0)
+    select_key(mut s, "v", rows, hits, 1)
+    select_key(mut s, "j", rows, hits, 2)
+    select_key(mut s, "v", rows, hits, 2)
+    select_key(mut s, "\r", rows, [2,1,0], 0)
+    assert s.requested.len() == 3
+    assert s.requested.contains("a") && s.requested.contains("b") && s.requested.contains("c")
+    select_key(mut s, "t", rows, hits, 0)
+    assert s.requested.is_empty() && s.selected.len() == 0
+    select_key(mut s, " ", rows, [2], 0)
+    assert s.requested[0] == "c"
+}
+
+test "filtered all and escape" {
+    let rows: Vec<Row> = [Row { path: "a", reason: "" }, Row { path: "b", reason: "" }]
+    let s = Selection { multi: true }
+    select_key(mut s, "a", rows, [1], 0)
+    assert s.selected.contains("b") && !s.selected.contains("a")
+    select_key(mut s, "\x1b", rows, [1], 0)
+    assert s.selected.len() == 0
+}
+
+test "active range follows anchor identity during sort" {
+    let rows: Vec<Row> = [Row { path: "b", reason: "" }, Row { path: "a", reason: "" }, Row { path: "c", reason: "" }]
+    let s = Selection { multi: true }
+    select_key(mut s, "v", rows, [0,1,2], 0)
+    sorted_rows(mut rows, "path")
+    select_key(mut s, "j", rows, [0,1,2], 2)
+    assert s.selected.contains("b") && s.selected.contains("c") && !s.selected.contains("a")
+}

@@ -1,6 +1,7 @@
 namespace slay
 
 struct Browser {
+    selection: Selection = Selection {}
     cursor: u64 = 0
     query: str = ""
     editing: bool = false
@@ -20,6 +21,8 @@ fn draw(rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64, width: u64, un
     let screen = "\x1b[H\x1b[2J\x1b[1;31mSLAY\x1b[0m  ${hits.len()} matches  ·  READ ONLY\r\n"
     screen.push("j/k move   / search   l details   o parent   ? help   q quit\r\n")
     screen.push("Filter: ${std.json.encode(ui.query)}\r\n")
+    if ui.selection.multi { screen.push("Selected: ${ui.selection.selected.len()}   v range   a all   Enter preview\r\n") }
+    if !ui.selection.requested.is_empty() { screen.push("Preview only: ${ui.selection.requested.len()} requested\r\n") }
     if ui.help {
         screen.push("Home/End jump · PgUp/PgDn page · Esc return · Ctrl+C quit\r\n")
         return screen
@@ -31,9 +34,10 @@ fn draw(rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64, width: u64, un
         let row = rows[hits[i]]
         let size = if row.bytes is .Some(n) { format_size(n, unit) } else { "?" }
         let mark = if i == ui.cursor { "> " } else { "  " }
+        let flag = if ui.selection.selected.contains(row.path) { "[x] " } else { "" }
         let warning = if row.reason.is_empty() { "" } else { "! " }
         let label = clip(std.json.encode(row.path), if width > 16 { width - 16 } else { 6 })
-        screen.push("$mark$warning$size  $label\r\n")
+        screen.push("$mark$flag$warning$size  $label\r\n")
         if i == ui.cursor && ui.details {
             let ms = row.modified.unwrap_or(-1)
             screen.push("  Modified (ms): $ms   ${row.reason}\r\n")
@@ -101,6 +105,8 @@ fn frame(rows: Vec<Row>, unit: str, fd: std.os.Fd, mut ui: Browser, scanning: bo
             },
             _ => {}
         }
+        if ui.cursor > last { ui.cursor = last }
+        select_key(mut ui.selection, key, rows, hits, ui.cursor)
         }
     true
 }
@@ -150,7 +156,7 @@ fn keys_in(chunk: str) -> Vec<str> {
     let pending = ""
     for scalar in chunk.chars() {
         let c = std.text.from_scalar(scalar)
-        if c == "\x1b" || pending == "\x1b" && c == "[" || pending == "\x1b[" && (c == "5" || c == "6") {
+        if c == "\x1b" || pending == "\x1b" && c == "[" || pending == "\x1b[" && (c == "3" || c == "5" || c == "6") {
             pending.push(c)
         } else {
             pending.push(c)
