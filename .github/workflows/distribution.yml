@@ -65,7 +65,9 @@ jobs:
             binary="$RUNNER_TEMP/slay"
           fi
           blood --version
-          blood build --release -o "$binary"
+          blood pkg fetch
+          git diff --exit-code -- package.lock
+          blood build --frozen --release -o "$binary"
           python tests/distribution/check.py "$binary" "$SLAY_TOOLCHAIN"
           echo "SLAY_RELEASE_BINARY=$binary" >> "$GITHUB_ENV"
       - name: Install locked adapter dependencies

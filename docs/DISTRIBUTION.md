@@ -9,10 +9,12 @@ only where the integration tests verify containment; macOS and Windows currently
 
 Build with the pinned Blood toolchain and use an empty output directory:
 
-    blood build --release -o slay
+    blood pkg fetch
+    git diff --exit-code -- package.lock
+    blood build --frozen --release -o slay
     python tools/distribution.py pack ./slay artifacts --toolchain <extracted-blood-0.0.26>
 
-On Windows, build and package `slay.exe` instead. This writes a platform-tagged ZIP
+On Windows, build and package `slay.exe` instead. The frozen build uses the committed dependency lock. This writes a platform-tagged ZIP
 and SHA-256 checksum. Obtain the expected digest from the trusted builder; a checksum
 downloaded beside an untrusted archive does not authenticate its source.
 
