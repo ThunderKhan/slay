@@ -43,6 +43,7 @@ with tempfile.TemporaryDirectory() as tmp:
         frame(b'l', b'Modified')
         frame(b'/beta\ro', b'1 matches')
         assert (Path(tmp) / 'opened').read_text() == str(Path(tmp) / 'beta')
+        frame(b"t \r", b"Preview only: 1 requested")
         frame(b'?', b'PgUp')
         frame(b'\x03', b'\x1b[?1049l')
         assert termios.tcgetattr(fd) == initial

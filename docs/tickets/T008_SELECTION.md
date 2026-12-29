@@ -4,9 +4,9 @@
 | --- | --- |
 | ID | T008 |
 | Type | Vertical slice |
-| Status | DRAFT |
+| Status | IN_REVIEW |
 | Priority | P0 |
-| Owner | Unassigned |
+| Owner | Codex |
 | Reviewer | Unassigned |
 | Branch / worktree | ticket/t008-selection |
 | Parallel wave | 1 |
