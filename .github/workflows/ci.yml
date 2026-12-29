@@ -31,3 +31,8 @@ jobs:
           python3 tests/removal/check.py
           python3 tests/batch/check.py "$RUNNER_TEMP/slay"
           python3 tests/json/check.py "$RUNNER_TEMP/slay"
+      - name: Build TypeScript adapter and run consumer
+        working-directory: adapter
+        run: |
+          npm ci --ignore-scripts
+          SLAY_BIN="$RUNNER_TEMP/slay" npm test
