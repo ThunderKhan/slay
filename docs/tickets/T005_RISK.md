@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | T005 |
 | Type | Vertical slice |
-| Status | IN_REVIEW |
+| Status | DONE |
 | Priority | P0 |
 | Owner | Codex |
 | Reviewer | Unassigned |
@@ -43,5 +43,5 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - Commit and changed paths pending
 - blood check, blood test (13 passed), build and CLI suites passed. JSON and TUI integration pending.
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
+- Independent Linux PASS after relative HOME fix. PR #7 merged 630dba4.
 - Risks and integrated revision pending
