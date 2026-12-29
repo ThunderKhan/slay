@@ -60,7 +60,9 @@ jobs:
           compiler="$(mktemp -d)"
           if [[ "$archive" == *.zip ]]; then
             python -m zipfile -e "$archive" "$compiler"
-            export PATH="$compiler:/c/Program Files/LLVM/bin:$PATH"
+            binary=$(find "$compiler" -iname blood.exe -print -quit)
+            test -n "$binary"
+            export PATH="$(dirname "$binary"):/c/Program Files/LLVM/bin:$PATH"
           else
             tar xzf "$archive" -C "$compiler"
             export PATH="$compiler:$PATH"
@@ -69,3 +71,26 @@ jobs:
           blood test
           blood build -o slay.exe
           python tests/args/check.py ./slay.exe
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: voidcosmos/npkill
+          ref: ca908483869c51ccf81dcde05a717c165b053785
+          path: reference-src
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          mv reference-src "$RUNNER_TEMP/reference"
+          (cd "$RUNNER_TEMP/reference" && npm ci --ignore-scripts && npm run build)
+          mkdir "$RUNNER_TEMP/blood"
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz -o "$RUNNER_TEMP/blood.tar.gz"
+          echo "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
+          "$RUNNER_TEMP/blood/blood" build -o "$RUNNER_TEMP/slay"
+          python3 tests/integration/compare.py "$RUNNER_TEMP/slay" "$RUNNER_TEMP/reference"
