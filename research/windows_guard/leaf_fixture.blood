@@ -1,0 +1,198 @@
+namespace guard_probe
+
+// This additional native fixture tests only name disposition on its own
+// newly created aliases and reparse points. No recursive or product policy
+// accepts these classifications yet; arbitrary reparse tags remain refused.
+fn hold_leaf(base:u64,name:str)->u64 needs { Win,std.Unsafe } {
+    let (status,h,_)=open_named(base,name,0,0x00110080,1,1,0x00200020)
+    assert status==0 && h!=0
+    h
+}
+fn same_held_name(h:u64,base:u64,name:str,expected:Stamp)->bool needs { Win,std.Unsafe } {
+    if stamp(h)!=.Some(expected) { return false }
+    let (status,other,_)=open_named(base,name,0,0x00100080,7,1,0x00200020)
+    if status!=0 || other==0 {if other!=0 {let _=Win.close(other)};return false}
+    let same=stamp(other)==.Some(expected)
+    let closed=Win.close(other)!=0
+    same && closed
+}
+fn fixture_disposition(h:u64,base:u64,name:str,expected:Stamp) needs { Win,std.Unsafe } {
+    // Do not replace an identity, reopen a user name for deletion, or recurse
+    // into a link. Caller only passes a verified, self-created fixture handle.
+    assert same_held_name(h,base,name,expected)
+    let flag=alloc(1)
+    std.ffi.MutPtr.from_raw<u8>(flag).write(1)
+    assert Win.set_info(h,4,std.ffi.Ptr.from_raw<u8>(flag),1)!=0
+    let _=Win.free(flag)
+    assert Win.close(h)!=0
+    assert absent(base,ascii_wide(name).view_of())
+}
+fn null_wide(path:str)->Vec<u16> {
+    let result=ascii_wide(path)
+    result.push(0)
+    result
+}
+
+fn hardlink_fixture(base:u64,full:str) needs { Win,std.Unsafe,std.sys.Stdio } {
+    let outside=make_marker(base,"hard-origin","hardlink-outside-marker")
+    let alias=null_wide("$full\\hard-alias")
+    let origin=null_wide("$full\\hard-origin")
+    assert Win.make_link(alias.view_of(),origin.view_of(),0)!=0
+    let leaf=hold_leaf(base,"hard-alias")
+    let .Some(expected)=stamp(leaf) else {assert false;return}
+    assert expected.id==outside && expected.links==2 && !expected.dir && expected.tag==0
+    fixture_disposition(leaf,base,"hard-alias",expected)
+    assert marker_ok(base,"hard-origin","hardlink-outside-marker",outside)
+    let keep=open_new(base,"hard-origin",false,false,0)
+    let .Some(after)=stamp(keep) else {assert false;return}
+    assert after.id==outside && after.links==1
+    assert Win.close(keep)!=0
+    std.sys.Stdio.write_out("PASS hardlink name-only same-handle disposition, outside ID/bytes and single link preserved.\n") ?? ()
+}
+
+// Populate documented REPARSE_DATA_BUFFER::MountPointReparseBuffer on a
+// freshly created, verified empty directory. The substitute and print names
+// both address a separate, self-created fixture target under this base.
+fn set_junction(h:u64,full_target:str) needs { Win,std.Unsafe } {
+    let substitute=null_wide("\\??\\$full_target")
+    let printed=null_wide(full_target)
+    let n=(substitute.len()+printed.len())*2
+    assert n<16000
+    let p=alloc(16+n)
+    std.ffi.MutPtr.from_raw<u32>(p).write(0xA0000003)
+    std.ffi.MutPtr.from_raw<u16>(p+4).write((8+n).to_u16())
+    std.ffi.MutPtr.from_raw<u16>(p+8).write(0)
+    std.ffi.MutPtr.from_raw<u16>(p+10).write(((substitute.len()-1)*2).to_u16())
+    std.ffi.MutPtr.from_raw<u16>(p+12).write((substitute.len()*2).to_u16())
+    std.ffi.MutPtr.from_raw<u16>(p+14).write(((printed.len()-1)*2).to_u16())
+    let data=std.ffi.MutPtr.from_raw<u16>(p+16)
+    for i in 0..substitute.len() {data.write_at(i,substitute[i])}
+    for i in 0..printed.len() {data.write_at(substitute.len()+i,printed[i])}
+    let done:u32=0
+    let ok=Win.ioctl(h,0x000900A4,std.ffi.Ptr.from_raw<u8>(p),(16+n).to_u32(),0,0,mut done,0)
+    let _=Win.free(p)
+    assert ok!=0
+}
+fn junction_fixture(base:u64,full:str) needs { Win,std.Unsafe,std.sys.Stdio } {
+    let target=open_new(base,"junction-target",true,false,0)
+    let target_id=identify(target,true)
+    let marker=make_marker(target,"keep","junction-outside-marker")
+    assert Win.close(target)!=0
+    let created=open_new(base,"junction-alias",true,false,0)
+    let link_id=identify(created,true)
+    assert Win.close(created)!=0
+    let (status,h,_)=open_named(base,"junction-alias",0,0x001F01FF,1,1,0x00200020)
+    assert status==0 && h!=0
+    assert identify(h,true)==link_id
+    let .Some(empty)=list_native(h) else {assert false;return}
+    assert empty.is_empty()
+    set_junction(h,"$full\\junction-target")
+    let tag=file_tag(h)
+    assert (tag.attrs & 0x400)!=0 && tag.tag==0xA0000003
+    assert raw_identity(h)==link_id && link_id!=target_id
+    assert Win.close(h)!=0
+    let leaf=hold_leaf(base,"junction-alias")
+    let .Some(expected)=stamp(leaf) else {assert false;return}
+    assert expected.id==link_id && expected.dir && expected.tag==0xA0000003 && (expected.attrs & 0x400)!=0
+    fixture_disposition(leaf,base,"junction-alias",expected)
+    let keep=open_new(base,"junction-target",false,false,0)
+    assert identify(keep,true)==target_id
+    assert marker_ok(keep,"keep","junction-outside-marker",marker)
+    assert Win.close(keep)!=0
+    std.sys.Stdio.write_out("PASS junction name-only same-handle no-follow disposition and target marker preserved.\n") ?? ()
+}
+fn symlink_fixture(base:u64,full:str,dir:bool)->bool needs { Win,std.Unsafe,std.sys.Stdio } {
+    let target_name=if dir {"sym-dir-target"} else {"sym-file-target"}
+    let link_name=if dir {"sym-dir-alias"} else {"sym-file-alias"}
+    let (target_id,marker_id)=if dir {
+        let h=open_new(base,target_name,true,false,0)
+        let id=identify(h,true)
+        let marker=make_marker(h,"keep","symlink-target")
+        assert Win.close(h)!=0
+        (id,marker)
+    } else {
+        let id=make_marker(base,target_name,"symlink-target")
+        (id,id)
+    }
+    let link=null_wide("$full\\$link_name")
+    let target=null_wide("$full\\$target_name")
+    let flags:u32=if dir {3} else {2}
+    let result=Win.make_symlink(link.view_of(),target.view_of(),flags)
+    if result==0 {
+        let error=Win.last_error()
+        std.sys.Stdio.write_out("Unverified symbolic-link fixture (creation error=$error)\n") ?? ()
+        return false
+    }
+    let h=hold_leaf(base,link_name)
+    let .Some(expected)=stamp(h) else {assert false;return false}
+    assert expected.id!=target_id && expected.tag==0xA000000C && expected.dir==dir && (expected.attrs & 0x400)!=0
+    fixture_disposition(h,base,link_name,expected)
+    if dir {
+        let keep=open_new(base,target_name,false,false,0)
+        assert identify(keep,true)==target_id
+        assert marker_ok(keep,"keep","symlink-target",marker_id)
+        assert Win.close(keep)!=0
+    } else { assert marker_ok(base,target_name,"symlink-target",target_id) }
+    std.sys.Stdio.write_out("PASS symbolic-link name-only disposition directory=$dir target preserved.\n") ?? ()
+    true
+}
+fn cleanup_fixture(base:u64,sec:Security)->bool needs { Win,std.Unsafe,std.sys.Stdio } {
+    // Stage anchor with DELETE authority from atomic creation, still sharing
+    // READ|WRITE and NOT DELETE. This is NOT a fallback or reopen-for-delete.
+    let (status,stage,created)=open_named(base,"cleanup-stage",sec.sd,0x001300A0,3,2,0x21)
+    assert status==0 && stage!=0 && created==2
+    let stage_id=identify(stage,true)
+    check_private(stage,sec.sid)
+    let (probe,unexpected,_)=open_named(base,"cleanup-stage",0,0x00110080,7,1,0x00200020)
+    if unexpected!=0 {let _=Win.close(unexpected)}
+    assert probe==-1073741757 && unexpected==0
+    let source=open_new(base,"cleanup-source",false,true,0)
+    let source_id=identify(source,false)
+    let result=rename_fixed(source,stage,false)
+    if result!=0 {
+        std.sys.Stdio.write_out("Unverified empty-stage cleanup: retained DELETE authority conflicts with native relative rename status=$result. Stage remains.\n") ?? ()
+        assert Win.close(source)!=0 && Win.close(stage)!=0
+        return false
+    }
+    let .Some(expected)=stamp(source) else {assert false;return false}
+    assert expected.id==source_id && expected.links==1 && expected.length==0 && !expected.dir && expected.tag==0
+    fixture_disposition(source,stage,"pending",expected)
+    // A temporary read-only enumeration handle proves emptiness while the
+    // original creation+DELETE handle remains retained and denies deletion.
+    let enumerator=open_new(base,"cleanup-stage",false,false,0)
+    assert identify(enumerator,true)==stage_id
+    let .Some(empty)=list_native(enumerator) else {assert false;return false}
+    assert empty.is_empty() && Win.close(enumerator)!=0
+    check_private(stage,sec.sid)
+    let .Some(stage_stamp)=stamp(stage) else {assert false;return false}
+    assert stage_stamp.id==stage_id && stage_stamp.dir && stage_stamp.tag==0
+    fixture_disposition(stage,base,"cleanup-stage",stage_stamp)
+    std.sys.Stdio.write_out("PASS empty-stage same-creation-handle disposition and exact attachment verified.\n") ?? ()
+    true
+}
+fn verify_leaves(temp:str,token:u64,random:str) needs { Win,std.Unsafe,std.sys.Stdio } {
+    let sec=security(token)
+    let chain=collect_ancestors(temp)
+    let p=chain.handles[chain.handles.len()-1]
+    let fresh="slay-win-leaves-$random"
+    let base=open_new(p,fresh,true,false,sec.sd)
+    let id=identify(base,true)
+    check_private(base,sec.sid)
+    chain.handles.push(base)
+    chain.ids.push(id)
+    chain.names.push(fresh.clone())
+    assert validate_chain(chain)
+    let outside=make_marker(base,"outside","leaf-outer-sentinel")
+    let full="$temp\\$fresh"
+    hardlink_fixture(base,full)
+    junction_fixture(base,full)
+    let file_link=symlink_fixture(base,full,false)
+    let dir_link=symlink_fixture(base,full,true)
+    let cleaned=cleanup_fixture(base,sec)
+    assert marker_ok(base,"outside","leaf-outer-sentinel",outside)
+    assert validate_chain(chain)
+    for i in 0..chain.handles.len() {assert Win.close(chain.handles[chain.handles.len()-1-i])!=0}
+    release_security(sec)
+    std.sys.Stdio.write_out("Leaf/cleanup research completed; see each individual PASS/unverified result. No product enablement.\n") ?? ()
+    assert file_link && dir_link && cleaned
+}

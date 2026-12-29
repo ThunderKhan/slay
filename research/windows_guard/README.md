@@ -109,3 +109,34 @@ share and reparse state and account for interruption/partial disposition.
 Unsupported names/filesystems, non-private concurrent actors, mount namespace
 changes, hardlink/readonly/reparse deletion behavior and stage cleanup remain
 separate production gates. No user-tree cleanup is enabled.
+
+## Leaf name and empty-stage prerequisites (separate experimental branch)
+
+The ordinary recursive fixture is recorded at b3a435fac51a6c91283d72176eb3b157788fd8ab
+(native run 52534869911, green). The new fixture creates its own hardlink,
+junction, and file/directory symbolic links under a newly created protected
+runner scratch root. None of these classifications is enabled in the recursive
+remover yet.
+
+The hardlink alias is disposed by its exact full-ID no-follow handle and must
+disappear while the separate original link keeps its original ID, payload and
+link count decrements from two to one. The junction is created on a verified
+empty same-ID directory using [FSCTL_SET_REPARSE_POINT](https://learn.microsoft.com/windows/desktop/api/winioctl/ni-winioctl-fsctl_set_reparse_point)
+with the documented [REPARSE_DATA_BUFFER](https://learn.microsoft.com/windows-hardware/drivers/ddi/content/ntifs/ns-ntifs-_reparse_data_buffer)
+mount-point buffer targeting the independent self-created fixture directory.
+Reopen the junction itself and require its exact mount-point tag and distinct
+ID, then dispose only that retained link handle. The target directory ID and
+marker ID/payload must be unchanged. File and directory symbolic links created
+with [CreateSymbolicLinkW](https://learn.microsoft.com/windows/win32/api/winbase/nf-winbase-createsymboliclinkw)
+under the same new fixture are tested similarly; creation unavailable is an
+explicit unverified result and fails the research gate.
+
+Empty-stage cleanup tests whether an atomically created private stage can
+retain its least-access handle plus DELETE authority from creation, with
+unchanged share-read/write and no share-delete. The fixture still requires
+deny-delete on a second open, documented native no-replace relative rename,
+same-handle source disposition, exact stage attachment/owner/DACL and verified
+emptiness. Only then mark the original stage creation handle for disposition.
+If adding DELETE authority conflicts with the internal target-directory
+rename, stop and preserve the empty stage; do not close/reopen it for removal.
+This is a prerequisite test, not a cleanup policy or production enablement.

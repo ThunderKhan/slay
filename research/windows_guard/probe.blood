@@ -24,6 +24,8 @@ extern service Win {
     fn allocate(flags: u32, n: u64) -> u64 = "LocalAlloc"
     fn last_error()->u32 = "GetLastError"
     fn make_link(@ptr new_name:[u16],@ptr old_name:[u16],security:u64)->i32="CreateHardLinkW"
+    fn make_symlink(@ptr new_name:[u16],@ptr old_name:[u16],flags:u32)->u8="CreateSymbolicLinkW"
+    fn ioctl(h:u64,code:u32,buffer:std.ffi.Ptr<u8>,len:u32,out:u64,out_len:u32,mut done:u32,overlapped:u64)->i32="DeviceIoControl"
     fn free(p: u64) -> u64 = "LocalFree"
     fn process() -> u64 = "GetCurrentProcess"
     fn token(p: u64, access: u32, mut h: u64) -> i32 = "OpenProcessToken"
@@ -334,6 +336,7 @@ pub fn main() needs { std.sys.Env,std.sys.Random,std.sys.Stdio } fails { std.sys
             verify_reparse(temp)
             verify(temp,token,random)
             verify_recursive(temp,token,random)
+            verify_leaves(temp,token,random)
             assert Win.close(token)!=0
         }
     }
