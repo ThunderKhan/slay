@@ -1,0 +1,211 @@
+namespace proof
+
+// Research-only ABI, verified by the native SDK probe. These are the
+// fixed-width attrlist request and returned-attributes + fsid packet.
+@derive(Copy)
+@repr(C)
+struct MountQuery {
+    bitmapcount: u16 = 5
+    reserved: u16 = 0
+    common: u32 = 0x80000004
+    volume: u32 = 0
+    dir: u32 = 0
+    file: u32 = 0
+    fork: u32 = 0
+}
+@derive(Copy)
+@repr(C)
+struct MountReply {
+    bytes: u32 = 0
+    common: u32 = 0
+    volume: u32 = 0
+    dir: u32 = 0
+    file: u32 = 0
+    fork: u32 = 0
+    fsid0: i32 = 0
+    fsid1: i32 = 0
+}
+extern service Darwin {
+    fn getattr(fd: i32, request: MountQuery, mut reply: MountReply, len: u64, flags: u64) -> i32 fails { std.os.Errno } = "fgetattrlist"
+    fn rename_exclusive(from: i32, @ptr name: [u8], to: i32, @ptr slot: [u8], flags: u32) -> i32 fails { std.os.Errno } = "renameatx_np"
+}
+
+// A physical mount ID, not the logical APFS volume-group st_dev. Never
+// infer containment from device equality or an absent attribute.
+fn mount_of(fd: i32) -> str needs { Darwin } fails { std.os.Errno } {
+    let reply = MountReply {}
+    let _ = Darwin.getattr(fd, MountQuery {}, mut reply, 32, 0x200)?
+    if reply.bytes != 32 || (reply.common & 4) == 0 || reply.volume != 0 || reply.dir != 0 || reply.file != 0 || reply.fork != 0 { return "" }
+    if reply.fsid0 == 0 && reply.fsid1 == 0 { return "" }
+    "${reply.fsid0}:${reply.fsid1}"
+}
+
+fn component(name: str) -> bool {
+    !name.is_empty() && name != "." && name != ".." && !name.contains("/") && !name.contains("\x00")
+}
+
+fn move_new(parent: std.os.DirFd, name: str, stage: std.os.DirFd, slot: str) needs { Darwin } fails { std.os.Errno } {
+    if !component(name) || !component(slot) { fail std.os.Errno { code: std.os.EINVAL } }
+    let src = std.bytes.of_str(name)
+    let dst = std.bytes.of_str(slot)
+    src.push(0)
+    dst.push(0)
+    let _ = Darwin.rename_exclusive(parent.raw_fd(), src, stage.raw_fd(), dst, 4)?
+}
+
+fn stamp(raw: std.sys.CStat) -> str {
+    let st = std.sys.stat_meta(raw)
+    let .Some(birth) = std.sys.stat_birth(raw) else { return "" }
+    if birth.sec == 0 && birth.nsec == 0 { return "" }
+    "${st.dev}|${st.inode}|${st.mode & 61440}|${birth.sec}:${birth.nsec}"
+}
+fn dir_stamp(fd: std.os.DirFd) -> str needs { std.os.Libc } fails { std.os.Errno } {
+    stamp(fd.fstatat(".", std.os.AT_SYMLINK_NOFOLLOW)?)
+}
+fn name_stamp(fd: std.os.DirFd, name: str) -> str needs { std.os.Libc } fails { std.os.Errno } {
+    stamp(fd.fstatat(name, std.os.AT_SYMLINK_NOFOLLOW)?)
+}
+
+// The caller retains the source descriptor across this operation. A mismatch
+// after rename is preserved in quarantine; never unlink the uncertain item.
+fn quarantine(parent: std.os.DirFd, name: str, stage: std.os.DirFd, slot: str, expected: str, mount: str) -> bool needs { Darwin, std.os.Libc } fails { std.os.Errno } {
+    if expected.is_empty() || mount.is_empty() || mount_of(parent.raw_fd())? != mount || mount_of(stage.raw_fd())? != mount { return false }
+    move_new(parent, name, stage, slot)?
+    name_stamp(stage, slot)? == expected
+}
+
+// Research-only pin. Darwin documents O_EVTONLY for event monitoring and
+// O_SYMLINK for opening a final link itself. O_NONBLOCK avoids a FIFO wait.
+// Real parent directory handles remain held to prevent unmount; a leaf
+// O_EVTONLY descriptor alone does not guarantee this. This is NOT a claim
+// that opening an arbitrary special-file replacement is side-effect-free.
+fn pin_leaf(parent: std.os.DirFd, name: str) -> std.os.Fd needs { std.os.Libc } fails { std.os.Errno } {
+    let flags = 0x01000000 | 0x00200000 | 0x00008000 | 0x4 | std.os.o_nofollow()
+    parent.open_at_bytes(std.bytes.of_str(name), flags, 0)?
+}
+
+fn leaf_is(parent: std.os.DirFd, name: str, raw: std.sys.CStat) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+    let expected = stamp(raw)
+    !expected.is_empty() && name_stamp(parent, name)? == expected
+}
+
+fn snapshot(fd: std.os.DirFd, mount: str, depth: u64, prefix: str, mut manifest: Map<str,str>, mut visited: Set<str>) -> bool needs { Darwin, std.os.Libc } fails { std.os.Errno } {
+    if depth > 64 || mount_of(fd.raw_fd())? != mount { return false }
+    let own = dir_stamp(fd)?
+    if own.is_empty() || visited.contains(own) { return false }
+    visited.insert(own)
+    for entry in fd.list_dir()? {
+        if !component(entry.name) { return false }
+        let raw = fd.fstatat(entry.name, std.os.AT_SYMLINK_NOFOLLOW)?
+        let id = stamp(raw)
+        if id.is_empty() { return false }
+        let st = std.sys.stat_meta(raw)
+        let key = "$prefix/${entry.name}"
+        if st.kind is .Dir {
+            let child = fd.open_dir_at_nofollow(entry.name)?
+            let ok = try {
+                let held = child.fstatat(".", std.os.AT_SYMLINK_NOFOLLOW)?
+                stamp(held) == id && mount_of(child.raw_fd())? == mount && snapshot(child,mount,depth+1,key,mut manifest,mut visited)?
+            } catch { _ => false }
+            child.close_quiet()
+            if !ok { return false }
+        } else if st.kind is .File || st.kind is .Symlink {
+            let leaf = pin_leaf(fd, entry.name)?
+            let ok = try {
+                stamp(leaf.fstat()?) == id && mount_of(leaf.borrow().raw_fd())? == mount
+            } catch { _ => false }
+            std.os.close_quiet(leaf)
+            if !ok { return false }
+        } else { return false }
+        manifest.insert(key,id)
+    }
+    true
+}
+
+// Once a directory has been quarantined it is never traversed by its old
+// name. Every child gets a separate no-overwrite staging slot first.
+fn purge_children(fd: std.os.DirFd, stage: std.os.DirFd, mount: str, depth: u64, prefix: str, manifest: Map<str,str>) -> bool needs { Darwin, std.os.Libc } fails { std.os.Errno } {
+    if depth > 64 || mount_of(fd.raw_fd())? != mount { return false }
+    for entry in fd.list_dir()? {
+        if !component(entry.name) { return false }
+        let key = "$prefix/${entry.name}"
+        let expected = manifest.lookup(key).unwrap_or("")
+        if expected.is_empty() || name_stamp(fd,entry.name)? != expected { return false }
+        let st = std.sys.stat_meta(fd.fstatat(entry.name,std.os.AT_SYMLINK_NOFOLLOW)?)
+        if st.kind is .Dir {
+            if !purge_dir(fd,entry.name,stage,mount,depth+1,key,expected,manifest)? { return false }
+        } else if st.kind is .File || st.kind is .Symlink {
+            let leaf = pin_leaf(fd,entry.name)?
+            let ok = try {
+                let actual = stamp(leaf.fstat()?)
+                if actual != expected || mount_of(leaf.borrow().raw_fd())? != mount || !leaf_is(fd,entry.name,leaf.fstat()?)? { false }
+                else {
+                    let detached = quarantine(fd,entry.name,stage,"pending",expected,mount)?
+                    if detached { stage.unlink_at("pending",0)? }
+                    detached
+                }
+            } catch { _ => false }
+            std.os.close_quiet(leaf)
+            if !ok { return false }
+        } else { return false }
+    }
+    true
+}
+
+fn purge_dir(parent: std.os.DirFd, name: str, stage: std.os.DirFd, mount: str, depth: u64, prefix: str, expected: str, manifest: Map<str,str>) -> bool needs { Darwin, std.os.Libc } fails { std.os.Errno } {
+    if depth > 64 || !component(name) { return false }
+    let pin = parent.open_dir_at_nofollow(name)?
+    let slot = "dir-$depth"
+    let ok = try {
+        if dir_stamp(pin)? != expected || mount_of(pin.raw_fd())? != mount || name_stamp(parent,name)? != expected { false }
+        else if !quarantine(parent,name,stage,slot,expected,mount)? { false }
+        else {
+            let held = stage.open_dir_at_nofollow(slot)?
+            let removed = try {
+                if dir_stamp(held)? != expected || mount_of(held.raw_fd())? != mount ||
+                    !purge_children(held,stage,mount,depth,prefix,manifest)? { false }
+                else if name_stamp(stage,slot)? != expected { false }
+                else { stage.unlink_at(slot,std.os.AT_REMOVEDIR)?; true }
+            } catch { _ => false }
+            held.close_quiet()
+            removed
+        }
+    } catch { _ => false }
+    pin.close_quiet()
+    ok
+}
+
+// The API is not reachable from Slay. All calls here originate below the
+// fixture's fresh private root and accept only single validated components.
+fn guarded(parent: std.os.DirFd, name: str, stage: std.os.DirFd, expected: str, preview: bool) -> bool needs { Darwin, std.os.Libc } fails { std.os.Errno } {
+    if !component(name) || expected.is_empty() { return false }
+    let mount = mount_of(parent.raw_fd())?
+    if mount.is_empty() || mount_of(stage.raw_fd())? != mount { return false }
+    let child = parent.open_dir_at_nofollow(name)?
+    let manifest = Map.new<str,str>()
+    let visited = Set.new<str>()
+    let ok = try {
+        dir_stamp(child)? == expected && name_stamp(parent,name)? == expected && mount_of(child.raw_fd())? == mount &&
+          snapshot(child,mount,0,"",mut manifest,mut visited)?
+    } catch { _ => false }
+    // Keep this pin live until quarantine/purge completes to prevent reuse of
+    // the outer target's inode while re-opening its original parent name.
+    let result = if !ok { false } else if preview { true }
+        else { purge_dir(parent,name,stage,mount,0,"",expected,manifest) ?? false }
+    child.close_quiet()
+    result
+}
+
+// Path-level proof over one retained, caller-owned base. A production scan
+// must additionally capture/revalidate the absolute chain to that base.
+fn guarded_from(parent: std.os.DirFd, parts: Vec<str>, at: u64, expected: Vec<str>, stage: std.os.DirFd, mount: str) -> bool needs { Darwin, std.os.Libc } fails { std.os.Errno } {
+    if parts.is_empty() || parts.len() > 64 || parts.len() != expected.len() || at >= parts.len() || !component(parts[at]) || mount.is_empty() || mount_of(parent.raw_fd())? != mount { return false }
+    if at+1 == parts.len() { return guarded(parent,parts[at],stage,expected[at],false)? }
+    let child=parent.open_dir_at_nofollow(parts[at])?
+    let ok=try {
+        dir_stamp(child)? == expected[at] && mount_of(child.raw_fd())? == mount &&
+          guarded_from(child,parts,at+1,expected,stage,mount)?
+    } catch {_=>false}
+    child.close_quiet()
+    ok
+}
