@@ -1,6 +1,8 @@
 namespace slay
 
 struct Invocation {
+    profiles: std.json.Value = std.json.Value.Null
+    exclusions: Vec<str> = []
     flags: Map<str, str>
     message: str = ""
     code: u8 = 0

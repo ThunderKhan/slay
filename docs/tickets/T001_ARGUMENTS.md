@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | T001 |
 | Type | Vertical slice |
-| Status | IN_REVIEW |
+| Status | DONE |
 | Priority | P0 |
 | Owner | Codex |
 | Reviewer | Unassigned |
@@ -31,9 +31,9 @@ Compare the pinned source with observed behavior for arguments. Document any amb
 
 ## Acceptance criteria
 
-- [ ] Compare empty argv, help, version and temporary home selection against the reference.
-- [ ] Match malformed flags, missing values, conflicting modes, stderr and status without side effects.
-- [ ] Repeated runs on fresh fixtures agree after allowed normalization.
+- [x] Compare empty argv, help, version and temporary home selection against the reference.
+- [x] Match malformed flags, missing values, conflicting modes, stderr and status without side effects.
+- [x] Repeated runs on fresh fixtures agree after allowed normalization.
 
 ## Verification plan
 
@@ -43,5 +43,5 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - Commit and changed paths pending
 - blood check, blood test (3 passed), native build and version and invalid option smoke tests passed. Missing path or target values rejected for safety.
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
+- Independent review PASS after empty-list fix. PR #3 merged 8f506e7. Linux CI passed.
 - Risks and integrated revision pending

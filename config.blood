@@ -1,0 +1,146 @@
+namespace slay
+
+fn names(v: std.json.Value, allow_empty: bool) -> bool {
+    if !v.is_array() || (!allow_empty && v.len() == 0) { return false }
+    for i in 0..v.len() {
+        let item = v.at(i) ?? std.json.Value.Null
+        if item.as_str().unwrap_or("").trim().is_empty() { return false }
+    }
+    true
+}
+
+fn component(s: str) -> bool {
+    !s.trim().is_empty() && s != "." && s != ".." && !s.contains("/") && !s.contains("\\") && !s.contains("\x00")
+}
+
+fn valid_rule(v: std.json.Value) -> bool {
+    if v.is_str() { return component(v.as_str().unwrap_or("")) }
+    let .Object { keys, .. } = v else { return false }
+    let target = v.get("target") ?? std.json.Value.Null
+    if !component(target.as_str().unwrap_or("")) { return false }
+    for i in 0..v.len() {
+        let k = keys[i]
+        if k == "target" { continue }
+        if k != "nextTo" && k != "contains" { return false }
+        let markers = v.get(k) ?? std.json.Value.Null
+        if !names(markers, false) { return false }
+        for j in 0..markers.len() {
+            let m = markers.at(j) ?? std.json.Value.Null
+            if !component(m.as_str().unwrap_or("")) { return false }
+        }
+    }
+    true
+}
+
+fn valid_profiles(v: std.json.Value) -> bool {
+    let .Object { keys, .. } = v else { return false }
+    for i in 0..v.len() {
+        let k = keys[i]
+        if k == "all" || k.trim().is_empty() { return false }
+        let spec = v.get(k) ?? std.json.Value.Null
+        let description = spec.get("description") ?? std.json.Value.Null
+        let targets = spec.get("targets") ?? std.json.Value.Null
+        if !description.is_str() || !targets.is_array() || targets.len() == 0 || spec.len() != 2 { return false }
+        for j in 0..targets.len() {
+            if !valid_rule(targets.at(j) ?? std.json.Value.Null) { return false }
+        }
+    }
+    true
+}
+
+fn config_error(v: std.json.Value) -> str {
+    let .Object { keys, .. } = v else { return "Expected a JSON object" }
+    for i in 0..v.len() {
+        let k = keys[i]
+        let field = v.get(k) ?? std.json.Value.Null
+        let s = field.as_str().unwrap_or("")
+        let valid = match k {
+            "rootDir" => field.is_str(),
+            "exclude" => names(field, true),
+            "defaultProfiles" => names(field, false),
+            "profiles" => valid_profiles(field),
+            "includeSensitiveResults" | "dryRun" => field.is_bool(),
+            "sizeUnit" => s == "auto" || s == "mb" || s == "gb",
+            "sortBy" => s == "age" || s == "path" || s == "size",
+            _ => false
+        }
+        if !valid { return "Invalid configuration property: $k" }
+    }
+    ""
+}
+
+fn config_path(explicit: str, cwd: str, home: str) -> str needs { std.sys.Fs } fails { std.sys.IoError } {
+    if !explicit.is_empty() { return explicit.clone() }
+    let local = "$cwd/.npkillrc"
+    if std.sys.Fs.exists(local)? { return local }
+    let user = "$home/.npkillrc"
+    if !home.is_empty() && std.sys.Fs.exists(user)? { return user }
+    ""
+}
+
+fn configure(mut a: Invocation, raw: str) -> str {
+    let v = std.json.Value.parse(raw) ?? std.json.Value.Null
+    let error = config_error(v)
+    if !error.is_empty() { return error }
+    let profiles = v.get("profiles") ?? std.json.Value.Null
+    let defaults = v.get("defaultProfiles") ?? std.json.Value.Null
+    let selected = Vec.new<str>()
+    for i in 0..defaults.len() {
+        let item = defaults.at(i) ?? std.json.Value.Null
+        let name = item.as_str().unwrap_or("")
+        let custom = profiles.get(name) ?? std.json.Value.Null
+        if custom.is_null() && !builtin(name) { return "Unknown default profile: $name" }
+        selected.push(name)
+    }
+    if !a.has("--profiles") && !a.has("--targets") && !selected.is_empty() {
+        a.flags.insert("--profiles", std.text.join(selected, ","))
+    }
+    a.profiles = profiles
+    for key in ["rootDir", "sortBy", "sizeUnit", "dryRun", "includeSensitiveResults"] {
+        let flag = match key {
+            "rootDir" => "--directory",
+            "sortBy" => "--sort",
+            "sizeUnit" => "--size-unit",
+            "dryRun" => "--dry-run",
+            _ => "--include-sensitive"
+        }
+        let field = v.get(key) ?? std.json.Value.Null
+        if field.is_null() || a.flags.contains(flag) { continue }
+        if field.is_str() { a.flags.insert(flag, field.as_str().unwrap_or("")) }
+        else if field.as_bool().unwrap_or(false) { a.flags.insert(flag, "true") }
+    }
+    let excluded = v.get("exclude") ?? std.json.Value.Null
+    for i in 0..excluded.len() {
+        let entry = excluded.at(i) ?? std.json.Value.Null
+        a.exclusions.push(entry.as_str().unwrap_or(""))
+    }
+    ""
+}
+
+test "config overrides and custom rules" {
+    let a = parse(["-d", "cli"])
+    assert configure(mut a, r#"{"rootDir":"config","dryRun":true,"profiles":{"custom":{"description":"test","targets":[{"target":"out","contains":["tag"]}]}},"defaultProfiles":["custom"]}"#) == ""
+    assert a.value("--directory") == "cli"
+    assert a.value("--profiles") == "custom"
+    assert a.has("--dry-run")
+}
+
+test "bad config" {
+    for raw in ["{", "[]", r#"{"typo":true}"#, r#"{"defaultProfiles":["unknown"]}"#, r#"{"profiles":{"all":{}}}"#] {
+        let a = parse([])
+        assert configure(mut a, raw) != ""
+    }
+}
+
+fn builtin(name: str) -> bool {
+    match name {
+        "android" | "clojure" | "cpp" | "dart" | "dotnet" | "elixir" | "elm" | "godot" | "haskell" | "java" | "node" | "php" | "python" | "rust" | "scala" | "swift" | "terraform" | "unity" | "unreal" | "zig" => true,
+        _ => false
+    }
+}
+
+test "reject escaping custom paths" {
+    for raw in [r#""../x""#, r#"{"target":"x","contains":[".."]}"#, r#""a\\b""#] {
+        assert !valid_rule(std.json.Value.parse(raw) ?? std.json.Value.Null)
+    }
+}
