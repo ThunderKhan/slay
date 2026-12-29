@@ -112,6 +112,12 @@ with tempfile.TemporaryDirectory() as tmp:
 
     try:
         show(b'', b'3 matches')
+        filtered = show(b'/(ALPHA|ZeTa)/node_modul[e]s$\r', b'2 matches')
+        assert b'alpha/node_modules' in filtered and b'zeta/node_modules' in filtered
+        assert b'good/.next' not in filtered
+        show(b'/\x1b', b'3 matches')
+        show(b'/[\r', b'0 matches')
+        show(b'/\x1b', b'3 matches')
         show(b'e', b'No errors!')
         show(b'e', b'3 matches')
         show(b'h', b'> Sensitive results')

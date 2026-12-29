@@ -1,0 +1,40 @@
+namespace slay
+
+// Cache a compiled presence matcher per edit. Scan callbacks and arrow keys
+// only test rows; they never compile the expression again.
+struct Search {
+    text: str = ""
+    matcher: Option<regex.Matcher> = .None
+}
+
+fn update_search(mut search: Search, text: str) {
+    if search.text == text { return }
+    search.text = text.clone()
+    if text.is_empty() { search.matcher = .None; return }
+    search.matcher = try {
+        let re = regex.Matcher.compile("(?iR)$text", regex.CompileOptions {})?
+        .Some(move re)
+    } catch { _ => .None }
+}
+
+fn visible(rows: Vec<Row>, search: Search) -> Vec<u64> {
+    let hits = Vec.new<u64>()
+    if search.text.is_empty() {
+        for i in 0..rows.len() { hits.push(i) }
+    } else if search.matcher is .Some(re) {
+        for i in 0..rows.len() { if regex.is_match(re, rows[i].path) { hits.push(i) } }
+    }
+    hits
+}
+
+test "terminal regex presence anchoring case and invalid input" {
+    let rows: Vec<Row> = [Row {path: "/a/Alpha/cache2", reason: ""}, Row {path: "/b/BETA/cache9", reason: ""}, Row {path: "/c/beta/other", reason: ""}]
+    let s = Search {}
+    update_search(mut s, "/(alpha|beta)/cache[0-9]$")
+    let hits = visible(rows,s)
+    assert hits.len() == 2 && hits[0] == 0 && hits[1] == 1
+    update_search(mut s, "^[")
+    assert visible(rows,s).is_empty()
+    update_search(mut s, "")
+    assert visible(rows,s).len() == 3
+}

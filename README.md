@@ -7,9 +7,10 @@ A developer disk cleaner written in [Blood](https://github.com/anomalyco/blood).
 Install Blood 0.0.26 and Clang 16 or newer. Run these from the repository root on Linux.
 
 ```sh
-blood check
-blood test
-blood build -o ./slay
+blood pkg fetch
+blood check --frozen
+blood test --frozen
+blood build --frozen -o ./slay
 ./slay -p
 ./slay -d ~/Projects --json --no-stats
 ./slay -d ~/Projects -t node_modules -D -y --dry-run

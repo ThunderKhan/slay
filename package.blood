@@ -3,5 +3,6 @@ Package {
     version: "0.1.0"
     entry: "slay.main"
     toolchain: "0.0.26"
+    deps: [Dep { name: "regex", source: .Blood, caps: [] }]
     ffi: Ffi { symbols: ["renameat2", "CreateFileW", "GetFileInformationByHandleEx", "CloseHandle"] }
 }

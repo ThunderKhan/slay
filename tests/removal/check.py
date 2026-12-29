@@ -11,6 +11,7 @@ with tempfile.TemporaryDirectory() as tmp:
     for source in Path.cwd().glob('*.blood'):
         if source.name != 'main.blood':
             shutil.copy(source, code)
+    shutil.copy(Path.cwd() / "package.lock", code)
     (code / "main.blood").write_text(r'''
 namespace slay
 fn version() -> str { "test" }
@@ -42,7 +43,7 @@ pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } f
     }
 }
 ''')
-    subprocess.run(['blood', 'build', '-o', str(base / 'probe')], cwd=code, check=True)
+    subprocess.run(['blood', 'build', '--frozen', '-o', str(base / 'probe')], cwd=code, check=True)
     work = base / 'work'
     (base / "work-alt").mkdir()
     nested = work / 'node_modules/nested'
@@ -95,7 +96,7 @@ pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } f
     }
 }
 ''')
-        subprocess.run(['blood', 'build', '-o', str(base / 'probe')], cwd=code, check=True)
+        subprocess.run(['blood', 'build', '--frozen', '-o', str(base / 'probe')], cwd=code, check=True)
         case = base / mode
         directory = case / 'work/cache'
         directory.mkdir(parents=True)

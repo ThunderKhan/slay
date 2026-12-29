@@ -24,7 +24,7 @@ fn help_titles() -> Vec<str> { ["Welcome", "Quick Reference", "Header Info", "Wa
 fn help_lines(section: u64) -> Vec<str> {
     match section {
         0 => ["Slay finds project directories you can inspect before removing.", "Browse results with the arrow keys.", "Start with Dry-run in Options to preview an action."],
-        1 => ["j/k or arrows: move between results.", "Home/End: move to the first or last match.", "PgUp/PgDn: move by a screen.", "/: search results by path; Enter accepts a search.", "l: details; o: open the parent folder.", "Space: review a single removal or mark in multi-select.", "t: toggle multi-select. v: range. a: toggle visible results.", "Enter reviews the marked set. y confirms and n cancels.", "h: options. e: error log. q: leave."],
+        1 => ["j/k or arrows: move between results.", "Home/End: move to the first or last match.", "PgUp/PgDn: move by a screen.", "/: filter paths with a case-insensitive regex. Enter accepts it.", "l: details; o: open the parent folder.", "Space: review a single removal or mark in multi-select.", "t: toggle multi-select. v: range. a: toggle visible results.", "Enter reviews the marked set. y confirms and n cancels.", "h: options. e: error log. q: leave."],
         2 => ["Matches counts the rows in the current filter.", "A question mark means the measurement is unavailable.", "The ! marker calls out a sensitive result."],
         3 => ["A missing size is not zero.", "Review the exact selected paths before confirming removal.", "Changing the scan scope clears your old selection."],
         4 => ["Left from results opens Options; Left again opens this guide.", "Right returns toward results; Esc leaves the current panel.", "Use e in Results to inspect session errors."],
