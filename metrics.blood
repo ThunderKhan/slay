@@ -1,0 +1,96 @@
+namespace slay
+
+struct Row {
+    path: str
+    reason: str
+    bytes: Option<u64> = .None
+    modified: Option<i64> = .None
+}
+
+fn measure_tree(dir: str, age: bool) -> Row needs { std.sys.Fs } fails { std.sys.IoError } {
+    let pending: Vec<str> = [dir.clone()]
+    let newest: Option<i64> = .None
+    let total: u64 = 0
+    while !pending.is_empty() {
+        let base = pending.pop() ?? ""
+        if !(std.sys.Fs.lstat(base)?.kind is .Dir) { continue }
+        for entry in std.sys.Fs.list(base)? {
+            let p = std.path.join(base, entry.name)
+            if entry.kind is .Dir {
+                let name = std.text.lower(entry.name)
+                if age && (name == "node_modules" || name == ".git" || name == "coverage" || name == "dist") { continue }
+                pending.push(p)
+            } else if entry.kind is .File {
+                let info = std.sys.Fs.lstat(p)?
+                if age {
+                    let ms = info.modified.ns / 1000000
+                    if ms > 1 && (newest.is_none() || ms > newest.unwrap_or(0)) { newest = .Some(ms) }
+                } else {
+                    total += info.len
+                }
+            }
+        }
+    }
+    Row { path: dir.clone(), reason: "", bytes: .Some(total), modified: newest }
+}
+
+fn older(modified: Option<i64>, now: i64, days: u64) -> bool {
+    if days == 0 { return true }
+    let .Some(ms) = modified else { return false }
+    if ms <= 1 || days > 110000000 { return false }
+    ms < now - days.to_i64() * 86400000
+}
+
+fn format_size(bytes: u64, unit: str) -> str {
+    if unit == "mb" || (unit != "gb" && bytes < 1073741824) {
+        let mb = bytes / 1048576 + (bytes % 1048576 + 524288) / 1048576
+        return "$mb MB"
+    }
+    let hundredths = bytes / 1073741824 * 100 + (bytes % 1073741824 * 100 + 536870912) / 1073741824
+    let whole = hundredths / 100
+    let fraction = hundredths % 100
+    let pad = if fraction < 10 { "0" } else { "" }
+    "$whole.$pad$fraction GB"
+}
+
+test "display and day boundaries" {
+    assert format_size(1073741824, "auto") == "1.00 GB"
+    assert format_size(1073741823, "auto") == "1024 MB"
+    assert !older(.Some(100), 86400100, 1)
+    assert older(.Some(99), 86400100, 1)
+    assert !older(.None, 86400100, 1)
+    assert !older(.Some(1), 86400200, 1)
+}
+
+fn measure(a: Invocation, path: str, reason: str, home: str) -> Row needs { std.sys.Fs } {
+    let row = Row { path: path.clone(), reason: reason.clone() }
+    if a.has("--no-stats") { return row }
+    if !a.has("--no-size") {
+        let tree = measure_tree(path, false) ?? Row { path: "", reason: "" }
+        row.bytes = tree.bytes
+    }
+    let parent = std.path.parent(path) ?? ""
+    if !a.has("--no-age") && parent != home && !parent.is_empty() {
+        let project = measure_tree(parent, true) ?? Row { path: "", reason: "" }
+        row.modified = project.modified
+    }
+    row
+}
+
+fn sorted_rows(mut rows: Vec<Row>, sort: str) {
+    if sort == "size" {
+        rows.sort_by { a, b =>
+            let x = a.bytes.unwrap_or(0)
+            let y = b.bytes.unwrap_or(0)
+            if x == y { a.path.cmp(b.path) } else { y.cmp(x) }
+        }
+    } else if sort == "age" {
+        rows.sort_by { a, b =>
+            let x = a.modified.unwrap_or(std.i64.MAX)
+            let y = b.modified.unwrap_or(std.i64.MAX)
+            if x == y { a.path.cmp(b.path) } else { x.cmp(y) }
+        }
+    } else if sort == "path" {
+        rows.sort_by { a, b => a.path.cmp(b.path) }
+    }
+}
