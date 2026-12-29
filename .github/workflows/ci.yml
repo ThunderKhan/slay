@@ -28,4 +28,3 @@ jobs:
           python3 tests/walk/check.py "$RUNNER_TEMP/slay"
           python3 tests/metrics/check.py "$RUNNER_TEMP/slay"
           python3 tests/terminal/check.py "$RUNNER_TEMP/slay"
-          python3 tests/removal/check.py

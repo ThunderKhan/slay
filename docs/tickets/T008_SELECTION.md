@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | T008 |
 | Type | Vertical slice |
-| Status | DONE |
+| Status | IN_REVIEW |
 | Priority | P0 |
 | Owner | Codex |
 | Reviewer | Unassigned |
@@ -31,9 +31,9 @@ Compare the pinned source with observed behavior for selection. Document any amb
 
 ## Acceptance criteria
 
-- [x] Replay t, Space, v, movement, v and Enter. Compare exact IDs sent to a recording action sink.
-- [x] Cancel and toggle off clear the intended state. Sorting cannot retarget a pending operation.
-- [x] Repeated runs on fresh fixtures agree after allowed normalization.
+- [ ] Replay t, Space, v, movement, v and Enter. Compare exact IDs sent to a recording action sink.
+- [ ] Cancel and toggle off clear the intended state. Sorting cannot retarget a pending operation.
+- [ ] Repeated runs on fresh fixtures agree after allowed normalization.
 
 ## Verification plan
 
@@ -42,6 +42,6 @@ Record inputs and expected outcomes first. Run the above cases independently and
 ## Handoff / independent review
 
 - Commit and changed paths pending
-- 17 Blood tests passed and PTY selection preview verified.
-- Independent PASS after sorting regression fix. PR #10 merged e3daea6.
+- Commands and observed results pending
+- Reviewer and PASS / FAIL / INCONCLUSIVE pending
 - Risks and integrated revision pending
