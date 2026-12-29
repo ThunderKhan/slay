@@ -51,3 +51,6 @@ with tempfile.TemporaryDirectory() as tmp:
     assert json.loads(visible.stdout) == str(protected / 'node_modules')
     assert 'Contains user configuration data' in visible.stderr
     assert (protected / 'node_modules').is_dir()
+    relative = subprocess.run([exe, '-d', '.config'], cwd=tmp, env=dict(os.environ, HOME='.'),
+                              capture_output=True, timeout=5, check=True)
+    assert relative.stdout == b''

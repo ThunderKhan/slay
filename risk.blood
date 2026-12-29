@@ -2,7 +2,7 @@ namespace slay
 
 fn normalize_risk(path: str) -> str {
     let s = std.text.lower(path.replace("\\", "/"))
-    if s.len() >= 3 && s.byte(1) == 58 && s.byte(2) == 47 {
+    if s.len() >= 3 && s.byte(0) >= 97 && s.byte(0) <= 122 && s.byte(1) == 58 && s.byte(2) == 47 {
         return s[2..s.len()].clone()
     }
     s
