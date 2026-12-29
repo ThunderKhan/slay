@@ -7,6 +7,8 @@ observed via Win32, not redirected stdin/stdout, Wine, or fabricated frames.
 import ctypes as c
 from ctypes import wintypes as w
 import json
+import io
+from contextlib import contextmanager
 import msvcrt
 import os
 from pathlib import Path
@@ -64,6 +66,8 @@ def api(name, args, result=BOOL):
     return fn
 
 
+OpenConsole = api("CreateFileW", [w.LPCWSTR, DWORD, DWORD, c.c_void_p, DWORD, DWORD, HANDLE], HANDLE)
+Close = api("CloseHandle", [HANDLE])
 GetMode = api("GetConsoleMode", [HANDLE, c.POINTER(DWORD)])
 SetMode = api("SetConsoleMode", [HANDLE, DWORD])
 GetInfo = api("GetConsoleScreenBufferInfo", [HANDLE, c.POINTER(BufferInfo)])
@@ -79,6 +83,28 @@ FlushInput = api("FlushConsoleInputBuffer", [HANDLE])
 def checked(ok):
     if not ok:
         raise c.WinError(c.get_last_error())
+
+
+@contextmanager
+def console(name, direction):
+    # CPython WindowsConsoleIO prohibits a read/write console wrapper even
+    # though Win32 mode/screen APIs require the native handle's GENERIC_READ.
+    # Use CreateFileW with both access rights and wrap its owned CRT fd only
+    # for subprocess inheritance (all console I/O is via Win32 below).
+    h = OpenConsole(name, 0xC0000000, 0x0003, None, 3, 0, None)
+    assert h not in (None, c.c_void_p(-1).value), c.WinError(c.get_last_error())
+    try:
+        fd = msvcrt.open_osfhandle(h, os.O_BINARY | os.O_RDWR)
+    except BaseException:
+        checked(Close(h))
+        raise
+    try:
+        file = io.FileIO(fd, direction)
+    except BaseException:
+        os.close(fd)
+        raise
+    with file:
+        yield file
 
 
 def handle(file):
@@ -107,7 +133,7 @@ def screen():
     # CONOUT$ follows the current active buffer, including alternate-screen
     # switches. Do not read the original standard handle after a VT switch.
     # Both GENERIC_READ and GENERIC_WRITE are required for native mode and screen APIs.
-    with open("CONOUT$", "r+b", buffering=0) as fd:
+    with console("CONOUT$", "wb") as fd:
         h = handle(fd)
         win = info(h).window
         width = win.right - win.left + 1
@@ -142,7 +168,7 @@ def send(h, text="", vk=0, ctrl=0):
 def run_instance(binary, root, out_vt, interrupt, log):
     # Fresh private console, explicitly cooked input, and documented legacy
     # (or already-VT-enabled) output flags. The application must own its modes.
-    with open("CONIN$", "r+b", buffering=0) as inp, open("CONOUT$", "r+b", buffering=0) as out:
+    with console("CONIN$", "rb") as inp, console("CONOUT$", "wb") as out:
         ih, oh = handle(inp), handle(out)
         checked(SetMode(ih, 0x0007))
         checked(SetMode(oh, 0x0003 | (0x0004 if out_vt else 0)))
