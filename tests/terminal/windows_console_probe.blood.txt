@@ -1,0 +1,51 @@
+namespace console_probe
+
+extern service ConsoleProbe {
+    fn std_handle(id: i32) -> u64 = "GetStdHandle"
+    fn handle_mode(handle: u64, mut value: u32) -> i32 = "GetConsoleMode"
+    fn file_type(handle: u64) -> u32 = "GetFileType"
+}
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.sys.Env, std.sys.Tty, std.os.Libc } fails { std.sys.IoError } {
+    let path = std.os.args()[0]
+    let notes = ""
+    provide { ConsoleProbe } {
+        for id in [-10i32, -11, -12] {
+            let handle = ConsoleProbe.std_handle(id)
+            let bits: u32 = 0
+            let mode_ok = ConsoleProbe.handle_mode(handle, mut bits)
+            let kind = ConsoleProbe.file_type(handle)
+            notes.push("handle $id type $kind mode_ok $mode_ok bits $bits\n")
+        }
+    }
+    notes.push("Stdio is_tty input ${std.sys.Stdio.is_tty(0)} output ${std.sys.Stdio.is_tty(1)}\n")
+    std.sys.write_text(path, notes)?
+    let fd = std.sys.Fs.open("CONIN$", .Read) catch { err => {
+        notes.push("Fs.open(CONIN$, Read) failed: ${std.json.encode(err.path)}\n")
+        std.sys.write_text(path, notes)?
+        return
+    } }
+    notes.push("Fs.open(CONIN$, Read) succeeded\n")
+    std.sys.write_text(path, notes) ?? ()
+    let mode = std.sys.Tty.raw_mode(fd) catch { err => {
+        notes.push("Tty.raw_mode failed: ${std.json.encode(err.path)}\n")
+        std.sys.Fs.close(fd)?
+        std.sys.write_text(path, notes)?
+        return
+    } }
+    notes.push("Tty.raw_mode succeeded\n")
+    let dims = std.sys.Tty.winsize(fd) catch { _ => {
+        notes.push("Tty.winsize failed\n")
+        std.sys.Tty.restore(fd,mode) ?? ()
+        std.sys.Fs.close(fd)?
+        std.sys.write_text(path, notes)?
+        return
+    } }
+    notes.push("Tty.winsize succeeded ${dims.rows}x${dims.cols}\n")
+    let written = try { std.sys.Stdio.write_out("BLOOD STDIO PROBE\r\n")?; true } catch { _ => false }
+    notes.push("Stdio.write_out succeeded $written\n")
+    let restored = try { std.sys.Tty.restore(fd, mode)?; true } catch { _ => false }
+    notes.push("Tty.restore succeeded $restored\n")
+    std.sys.Fs.close(fd)?
+    std.sys.write_text(path, notes)?
+}

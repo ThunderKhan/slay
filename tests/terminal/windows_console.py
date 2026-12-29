@@ -165,7 +165,7 @@ def send(h, text="", vk=0, ctrl=0):
     assert wrote.value == len(events), wrote.value
 
 
-def run_instance(binary, root, out_vt, interrupt, log):
+def run_instance(binary, root, out_vt, interrupt, log, probe=None):
     # Fresh private console, explicitly cooked input, and documented legacy
     # (or already-VT-enabled) output flags. The application must own its modes.
     with console("CONIN$", "rb") as inp, console("CONOUT$", "wb") as out:
@@ -178,6 +178,14 @@ def run_instance(binary, root, out_vt, interrupt, log):
         checked(WriteChars(oh, sentinel + "\r\n", len(sentinel) + 2, c.byref(n), None))
         before = (mode(ih), mode(oh), cursor(oh))
         env = dict(os.environ, HOME=str(root), USERPROFILE=str(root))
+        if probe is not None:
+            path = root.parent / ("blood-probe-" + root.name + ".txt")
+            rc = subprocess.run([str(probe), str(path)], cwd=root, env=env,
+                                stdin=inp, stdout=out, stderr=out, timeout=12).returncode
+            log.append({"step": "Blood console boundary", "code": rc,
+                        "diagnostic": path.read_text(encoding="utf-8") if path.is_file() else "missing",
+                        "screen": screen(), "mode_after": [mode(ih), mode(oh)]})
+            assert mode(ih) == before[0] and mode(oh) == before[1], "probe changed modes"
         proc = subprocess.Popen([str(binary), "-d", str(root), "-t", "node_modules",
                                  "--dry-run", "--no-stats", "-s", "path"],
                                 cwd=root, env=env, stdin=inp, stdout=out, stderr=out)
@@ -277,7 +285,7 @@ def run_instance(binary, root, out_vt, interrupt, log):
                 assert (root / name / "node_modules" / "marker").read_text() == "untouched"
 
 
-def worker(binary, root, report, out_vt, interrupt):
+def worker(binary, root, report, out_vt, interrupt, probe=None):
     log = []
     result = {"ok": False, "vt_pre_enabled": out_vt, "interrupt": interrupt, "steps": log}
     try:
@@ -293,7 +301,7 @@ def worker(binary, root, report, out_vt, interrupt):
         assert {p.name for p in root.iterdir()} == {"alpha", "beta", "zeta"}
         for name in ("alpha", "beta", "zeta"):
             assert (root / name / "node_modules/marker").read_text() == "untouched"
-        run_instance(binary, root, out_vt, interrupt, log)
+        run_instance(binary, root, out_vt, interrupt, log, probe)
         result["ok"] = True
     except BaseException:
         result["error"] = traceback.format_exc()
@@ -303,8 +311,10 @@ def worker(binary, root, report, out_vt, interrupt):
 def main():
     binary = Path(sys.argv[1]).resolve()
     if len(sys.argv) > 2 and sys.argv[2] == "--worker":
-        worker(binary, Path(sys.argv[3]), Path(sys.argv[4]), sys.argv[5] == "1", sys.argv[6] == "1")
+        worker(binary, Path(sys.argv[3]), Path(sys.argv[4]), sys.argv[5] == "1", sys.argv[6] == "1",
+               Path(sys.argv[7]) if len(sys.argv) > 7 else None)
         return
+    probe = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
     assert binary.is_file()
     outcomes = []
     with tempfile.TemporaryDirectory(prefix="slay-native-console-",
@@ -319,6 +329,8 @@ def main():
             report = root / f"result{i}.json"
             cmd = [sys.executable, str(Path(__file__).resolve()), str(binary), "--worker",
                    str(workspace), str(report), str(int(vt)), str(int(interrupt))]
+            if probe is not None:
+                cmd.append(str(probe))
             child = subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_CONSOLE)
             try:
                 rc = child.wait(timeout=100)

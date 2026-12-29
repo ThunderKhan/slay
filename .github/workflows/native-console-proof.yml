@@ -27,6 +27,11 @@ jobs:
           blood pkg fetch
           git diff --exit-code -- package.lock
           blood build --frozen -o slay.exe
+          root="$PWD"
+          probe="$(mktemp -d)"
+          cp tests/terminal/windows_console_probe.blood.txt "$probe/main.blood"
+          printf '%s\n' 'Package { name: "console_probe", entry: "console_probe.main", toolchain: "0.0.26", ffi: Ffi { symbols: ["GetStdHandle", "GetFileType", "GetConsoleMode"] } }' > "$probe/package.blood"
+          ( cd "$probe"; blood build -o "$root/console-probe.exe" )
       - name: Verify private native console sessions
         shell: pwsh
-        run: python tests/terminal/windows_console.py ./slay.exe
+        run: python tests/terminal/windows_console.py ./slay.exe ./console-probe.exe
