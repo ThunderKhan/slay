@@ -1,4 +1,4 @@
-"""Portable read-only smoke test. No symlink or elevated privileges required."""
+"""Read-only CLI checks for neutral and sensitive disposable project roots."""
 import json
 import os
 from pathlib import Path
@@ -7,16 +7,36 @@ import sys
 import tempfile
 
 binary = Path(sys.argv[1]).resolve()
-with tempfile.TemporaryDirectory() as tmp:
-    root = Path(tmp).resolve()
-    target = root / "project/node_modules"
-    target.mkdir(parents=True)
-    (target/'marker').write_text('preserve')
-    for mode in ['--json', '--json-stream']:
-        process = subprocess.run([binary, mode, '--no-stats'], cwd=root,
-                                 env=dict(os.environ,HOME=str(root),USERPROFILE=str(root)),
-                                 check=True, capture_output=True, encoding="utf-8",timeout=15)
-        data = json.loads(process.stdout)
-        rows = data['results'] if mode == '--json' else [data['result']]
-        assert [Path(r['path']).resolve() for r in rows] == [target],rows
-        assert (target/'marker').read_text() == 'preserve'
+
+
+def scan(root, mode, *flags):
+    result = subprocess.run(
+        [binary, mode, "--no-stats", *flags], cwd=root,
+        env=dict(os.environ, HOME=str(root), USERPROFILE=str(root)),
+        check=True, capture_output=True, encoding="utf-8", timeout=15,
+    )
+    if mode == "--json":
+        return json.loads(result.stdout)["results"]
+    return [json.loads(line)["result"] for line in result.stdout.splitlines()]
+
+
+# On Windows the default Python temp root can itself be inside AppData/Local,
+# which Slay intentionally hides. CI supplies its neutral job scratch directory.
+with tempfile.TemporaryDirectory(dir=os.getenv("RUNNER_TEMP") or Path.cwd()) as tmp:
+    base = Path(tmp).resolve()
+    for root, sensitive in [(base / "workspace", False),
+                            (base / "AppData" / "Local" / "workspace", True)]:
+        target = root / "project" / "node_modules"
+        target.mkdir(parents=True)
+        marker = target / "marker"
+        marker.write_text("preserve")
+        for mode in ("--json", "--json-stream"):
+            rows = scan(root, mode)
+            if sensitive:
+                assert rows == [], (root, mode, rows)
+                rows = scan(root, mode, "--include-sensitive")
+            assert [Path(r["path"]).resolve() for r in rows] == [target], (root, mode, rows)
+            assert rows[0]["riskAnalysis"]["isSensitive"] is sensitive, rows
+            if sensitive:
+                assert "AppData Local" in rows[0]["riskAnalysis"]["reason"], rows
+            assert marker.read_text() == "preserve"
