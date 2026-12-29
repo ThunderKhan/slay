@@ -15,8 +15,7 @@ for _ in range(2):
         def check(args, valid):
             result = subprocess.run([binary, *args], env=dict(os.environ, HOME=tmp),
                                     cwd=cwd, capture_output=True, timeout=5)
-            # T001 dispatches accepted requests to a temporary exit-2 scan stub.
-            assert result.returncode == (2 if valid else 1), (args, result)
+            assert result.returncode == (0 if valid else 1), (args, result)
 
         (home / '.npkillrc').write_text('{"unknown":1}')
         check([], False)

@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | T003 |
 | Type | Vertical slice |
-| Status | IN_REVIEW |
+| Status | DONE |
 | Priority | P0 |
 | Owner | Codex |
 | Reviewer | Unassigned |
@@ -31,9 +31,9 @@ Compare the pinned source with observed behavior for profiles. Document any ambi
 
 ## Acceptance criteria
 
-- [ ] Exercise every upstream rule with matching markers and one near miss. Compare duplicates and custom profiles.
-- [ ] An unrelated target or build directory lacking required markers stays untouched.
-- [ ] Repeated runs on fresh fixtures agree after allowed normalization.
+- [x] Exercise every upstream rule with matching markers and one near miss. Compare duplicates and custom profiles.
+- [x] An unrelated target or build directory lacking required markers stays untouched.
+- [x] Repeated runs on fresh fixtures agree after allowed normalization.
 
 ## Verification plan
 
@@ -43,5 +43,5 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - Commit and changed paths pending
 - blood check, blood test (8 passed), build and two CLI suites passed. 69 rule fixtures include near misses.
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
+- Independent review PASS. All 69 rules and profile listing verified. PR #5 merged 2939ebd.
 - Risks and integrated revision pending

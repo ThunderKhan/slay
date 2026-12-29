@@ -25,3 +25,4 @@ jobs:
           blood build -o "$RUNNER_TEMP/slay"
           python3 tests/args/check.py "$RUNNER_TEMP/slay"
           python3 tests/config/check.py "$RUNNER_TEMP/slay"
+          python3 tests/walk/check.py "$RUNNER_TEMP/slay"

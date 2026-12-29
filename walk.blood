@@ -1,0 +1,109 @@
+namespace slay
+
+fn ignored(name: str) -> bool {
+    match name {
+        ".git" | ".svn" | ".hg" | ".fossil" | ".Trash" | ".Trashes" | "$$RECYCLE.BIN"
+        | "System Volume Information" | ".Spotlight-V100" | ".fseventsd" | ".nvm" | ".rvm"
+        | ".rustup" | ".pyenv" | ".rbenv" | ".asdf" | ".deno" | ".volta" | ".bun"
+        | ".vscode" | ".vscode-server" | ".idea" | ".vs" | ".settings" | "node_modules"
+        | "__pycache__" | ".cache" | ".venv" | "venv" => true,
+        _ => false
+    }
+}
+
+fn trim_slash(path: str) -> str {
+    if path.len() > 1 && path.ends_with("/") { return path[0..path.len()-1].clone() }
+    path.clone()
+}
+
+fn excluded(raw: str, relative: str, full: str) -> bool {
+    let windows = std.os.windows() || full.contains(":\\") || full.starts_with("\\\\")
+    let pattern = if windows { raw.replace("\\", "/") } else { raw.replace("\\\\", "\\") }
+    let absolute = if windows { full.replace("\\", "/") } else { full.clone() }
+    let p = trim_slash(pattern).replace("\\*", "*").replace("\\?", "?")
+    if p.starts_with("./") { return p == "./$relative" }
+    if p.starts_with("**/") {
+        let suffix = p[3..p.len()].clone()
+        return relative == suffix || relative.ends_with("/$suffix")
+    }
+    if p.starts_with("/") || p.contains(":/") { return absolute == p }
+    if p.contains("/") { return relative == p }
+    relative == p || relative.ends_with("/$p")
+}
+
+fn child_names(dir: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let names = Vec.new<str>()
+    for entry in std.sys.Fs.list(dir)? { names.push(entry.name.clone()) }
+    names
+}
+
+fn candidate(rules: Vec<std.json.Value>, name: str, path: str, siblings: Vec<str>) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
+    for rule in rules {
+        if rule_matches(rule, name, siblings, []) { return true }
+        let target = rule.get("target") ?? std.json.Value.Null
+        if target.as_str().unwrap_or("") == name && rule_matches(rule, name, siblings, child_names(path)?) { return true }
+    }
+    false
+}
+
+fn walk(root: str, a: Invocation, emit: (str) -> bool fails E) needs { std.sys.Fs } fails { std.sys.IoError, E } {
+    let rules = selection(a)
+    let pending: Vec<str> = [""]
+    let patterns = a.exclusions.clone()
+    for part in a.value("--exclude").split(",") {
+        if !part.trim().is_empty() { patterns.push(part.trim()) }
+    }
+    while !pending.is_empty() {
+        let rel = pending.pop() ?? ""
+        let dir = if rel.is_empty() { root.clone() } else { std.path.join(root, rel) }
+        if !rel.is_empty() {
+            let is_dir = try { std.sys.Fs.lstat(dir)?.kind is .Dir } catch { _ => false }
+            if !is_dir { continue }
+        }
+        let entries = if rel.is_empty() { std.sys.Fs.list(dir)? } else { std.sys.Fs.list(dir) ?? [] }
+        let siblings = Vec.new<str>()
+        for entry in entries { siblings.push(entry.name.clone()) }
+        for entry in entries {
+            if !(entry.kind is .Dir) { continue }
+            let path = std.path.join(dir, entry.name)
+            let child = if rel.is_empty() { entry.name.clone() } else { "$rel/${entry.name}" }
+            let skip = false
+            for p in patterns {
+                if excluded(p, child, path) { skip = true }
+            }
+            if skip { continue }
+            if candidate(rules, entry.name, path, siblings) ?? false {
+                if !emit(path)? { return }
+            } else if a.has("--no-ignore-default") || !ignored(entry.name) {
+                pending.push(child)
+            }
+        }
+    }
+}
+
+fn valid_patterns(a: Invocation) -> bool {
+    let patterns = a.exclusions.clone()
+    for part in a.value("--exclude").split(",") { patterns.push(part.trim()) }
+    for p in patterns {
+        let body = if p.starts_with("**/") { p[3..p.len()].clone() } else { p.clone() }
+        let literal = body.replace("\\*", "").replace("\\?", "")
+        if literal.contains("*") || literal.contains("?") { return false }
+    }
+    true
+}
+
+test "whole directory exclusions" {
+    assert excluded("**/a/b", "x/a/b", "/root/x/a/b")
+    assert !excluded("a/b", "x/a/b", "/root/x/a/b")
+    assert !excluded("./b", "x/b", "/root/x/b")
+    assert excluded("b/", "x/b", "/root/x/b")
+    assert !excluded("b", "x/b2", "/root/x/b2")
+}
+
+test "drive, UNC and escaped separators" {
+    assert excluded(r#"C:\work\app"#, "app", r#"C:\work\app"#)
+    assert excluded(r#"\\server\share\app"#, "app", r#"\\server\share\app"#)
+    if !std.os.windows() {
+        assert excluded(r#"a\\b"#, r#"a\b"#, r#"/tmp/a\b"#)
+    }
+}
