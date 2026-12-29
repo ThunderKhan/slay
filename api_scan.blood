@@ -1,0 +1,79 @@
+namespace slay
+
+// This entry is reachable only by the fixed internal read-only scan protocol.
+// Resolve an explicitly supplied root once, retaining the caller's path spelling
+// for exclusion matching, risk analysis and returned rows. It cannot request
+// measurements, batch operations, or mutation through this protocol.
+fn api_scan_bound(alias: str, config: str, use_defaults: bool) -> bool needs { std.sys.Fs, std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let flavor = std.path.host_flavor()
+    if !std.path.is_abs_in(flavor, alias) || !std.path.is_abs_in(flavor, config) { return false }
+    let root = std.path.resolve(alias)?
+    let info = std.sys.Fs.lstat(root)?
+    if !(info.kind is .Dir) { return false }
+
+    let raw = std.sys.Fs.read_text(config) catch { _ => { return false } }
+    let v = std.json.Value.parse(raw) ?? std.json.Value.Null
+    let .Object { keys, .. } = v else { return false }
+    // Only the adapter's scan-specific configuration is accepted. Reject the
+    // normal CLI's root/dry-run/default overrides rather than interpreting them.
+    for i in 0..v.len() {
+        let key = keys[i]
+        if key != "profiles" && key != "exclude" { return false }
+    }
+    let a = Invocation { flags: Map.new<str, str>() }
+    a.flags.insert("--profiles", "api")
+    if !use_defaults { a.flags.insert("--no-ignore-default", "true") }
+    if !configure(mut a, raw).is_empty() || !valid_patterns(a) { return false }
+    let rules = a.profiles.get("api") ?? std.json.Value.Null
+    if rules.is_null() || selection(a).is_empty() { return false }
+    let home = std.os.env("HOME") ?? (std.os.env("USERPROFILE") ?? "")
+    // If the explicit alias changes during the scan, don't label subsequent
+    // observations from the original resolved tree as if they were the new one.
+    let stable = true
+    walk_as(root, alias, a) { path =>
+        stable = scan_root_matches(alias, root, info)
+        if !stable { return false }
+        let row = Row { path: path.clone(), reason: risk_reason(path, home) }
+        let message = json_row(row, .None)
+        std.sys.Stdio.write_out("{\"version\":1,\"result\":$message}\n")?
+        true
+    }?
+    stable && scan_root_matches(alias, root, info)
+}
+
+fn scan_root_matches(alias: str, root: str, original: std.sys.Stat) -> bool needs { std.sys.Fs } {
+    try {
+        let here = std.path.resolve(alias)?
+        let now = std.sys.Fs.lstat(here)?
+        let held = std.sys.Fs.lstat(root)?
+        here == root && now.kind is .Dir && held.kind is .Dir &&
+            now.file_id() == original.file_id() && held.file_id() == original.file_id()
+    } catch { _ => false }
+}
+
+// Walker-relative paths contain forward slashes even on Windows; retain native
+// spelling in API results and avoid a mixed separator under a verbatim root.
+fn api_join(base: str, relative: str) -> str {
+    let tail = if std.os.windows() { relative.replace("/", "\\") } else { relative.clone() }
+    std.path.join_in(std.path.host_flavor(), base, tail)
+}
+
+fn api_newest_directory(alias: str) -> Row needs { std.sys.Fs, std.os.Libc, WinAllocation, std.sys.Stdio } fails { std.sys.IoError } {
+    let flavor = std.path.host_flavor()
+    if !std.path.is_abs_in(flavor, alias) { fail std.sys.IoError { kind: .Invalid, path: alias.clone() } }
+    let root = std.path.resolve(alias)?
+    let info = std.sys.Fs.lstat(root)?
+    if !(info.kind is .Dir) {
+        std.sys.Stdio.write_err_bytes(std.bytes.of_str("Not a directory: ${std.json.encode(alias)}\n"))?
+        fail std.sys.IoError { kind: .NotDir, path: alias.clone() }
+    }
+    let row = measure_tree_paths(root, true, true)?
+    if !scan_root_matches(alias, root, info) {
+        std.sys.Stdio.write_err_bytes(std.bytes.of_str("Read-only newest-file root changed.\n"))?
+        fail std.sys.IoError { kind: .Invalid, path: alias.clone() }
+    }
+    if row.modified.is_some() {
+        row.newest_path = api_join(alias, std.path.relative_in(flavor, root, row.newest_path))
+    }
+    row
+}

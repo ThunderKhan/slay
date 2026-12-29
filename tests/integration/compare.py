@@ -67,6 +67,8 @@ def main(binary, ref):
         print("PASS", options)
     compare_ages(binary, ref)
     compare_profiles(binary, ref)
+    subprocess.run(["node", Path(__file__).with_name("api_file_reads.mjs"), binary, ref],
+                   check=True, timeout=60)
 
 
 if __name__ == "__main__":

@@ -292,8 +292,7 @@ export class Npkill implements NpkillInterface {
         try {
           writeFileSync(config,JSON.stringify({profiles:{api:{description:'adapter',targets:options.targets}},exclude:options.exclude??[]}))
         } catch(e) {rmSync(tmp,{recursive:true}); throw e}
-        const args=['--json-stream','--no-stats','--include-sensitive','--config',config,'-d',root,'-p','api']
-        if(options.useDefaultIgnore===false) args.push('--no-ignore-default')
+        const args=['--internal-v1','scan',root,config,options.useDefaultIgnore===false?'all':'default']
         return this.execute<{result:ScanResult}>(args).pipe(
           map(({result})=>analyze?{path:result.path,riskAnalysis:result.riskAnalysis}:{path:result.path}),
           finalize(()=>rmSync(tmp,{recursive:true,force:true})))

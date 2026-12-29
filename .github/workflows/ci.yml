@@ -86,6 +86,7 @@ jobs:
           npm ci --ignore-scripts
           npm run build
           node ../tests/integration/native_consumer.mjs ../slay.exe
+          node ../tests/integration/api_root.mjs ../slay.exe
   reference:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -110,4 +111,6 @@ jobs:
           "$RUNNER_TEMP/blood/blood" pkg fetch
           git diff --exit-code -- package.lock
           "$RUNNER_TEMP/blood/blood" build --frozen -o "$RUNNER_TEMP/slay"
+          (cd adapter && npm ci --ignore-scripts && npm run build)
           python3 tests/integration/compare.py "$RUNNER_TEMP/slay" "$RUNNER_TEMP/reference"
+          node tests/integration/api_root.mjs "$RUNNER_TEMP/slay" "$RUNNER_TEMP/reference"

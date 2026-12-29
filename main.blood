@@ -6,8 +6,19 @@ pub fn version() -> str {
 
 pub fn main() needs { std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Env, std.sys.Tty, std.sys.Clock, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
     let argv = std.os.args()
-    if argv.len() == 3 && argv[0] == "--internal-v1" {
-        provide { LinuxRename, WinAllocation } { bridge(argv[1], argv[2])? }
+    if !argv.is_empty() && argv[0] == "--internal-v1" {
+        if argv.len() == 5 && argv[1] == "scan" && (argv[4] == "default" || argv[4] == "all") {
+            let ok = api_scan_bound(argv[2], argv[3], argv[4] == "default") catch { _ => false }
+            if !ok {
+                std.sys.Stdio.write_err_bytes(std.bytes.of_str("Read-only scan refused, failed, or its root changed.\n"))?
+                std.sys.Process.exit(1)
+            }
+        } else if argv.len() == 3 && (argv[1] == "remove" || argv[1] == "size" || argv[1] == "newest") {
+            provide { LinuxRename, WinAllocation } { bridge(argv[1], argv[2])? }
+        } else {
+            std.sys.Stdio.write_err_bytes(std.bytes.of_str("Invalid internal operation.\n"))?
+            std.sys.Process.exit(1)
+        }
         return
     }
     let request = parse(argv)
