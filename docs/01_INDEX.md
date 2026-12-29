@@ -8,6 +8,7 @@ Start with [current state](../STATE.md).
 - [Technical requirements](04_TRD.md)
 - [Terminal interaction](05_UI_UX.md)
 - [Verification and release](06_VERIFICATION.md)
+- [Release installation-agent instructions](INSTALL_AGENT.md)
 - [Proposed CI](09_CI.md)
 - [ADR 001 · One Blood core](10_ARCHITECTURE_DECISION.md)
 - [Implementation plan](11_IMPLEMENTATION_PLAN.md)

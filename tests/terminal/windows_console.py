@@ -4,6 +4,7 @@ Run on Windows: python tests/terminal/windows_console.py ./slay.exe
 Each child gets a private CREATE_NEW_CONSOLE; console mode and screen are
 observed via Win32, not redirected stdin/stdout, Wine, or fabricated frames.
 """
+import argparse
 import ctypes as c
 from ctypes import wintypes as w
 import json
@@ -165,7 +166,7 @@ def send(h, text="", vk=0, ctrl=0):
     assert wrote.value == len(events), wrote.value
 
 
-def run_instance(binary, root, out_vt, interrupt, log):
+def run_instance(binary, root, out_vt, interrupt, log, policy, real=False):
     # Fresh private console, explicitly cooked input, and documented legacy
     # (or already-VT-enabled) output flags. The application must own its modes.
     with console("CONIN$", "rb") as inp, console("CONOUT$", "wb") as out:
@@ -178,9 +179,11 @@ def run_instance(binary, root, out_vt, interrupt, log):
         checked(WriteChars(oh, sentinel + "\r\n", len(sentinel) + 2, c.byref(n), None))
         before = (mode(ih), mode(oh), cursor(oh))
         env = dict(os.environ, HOME=str(root), USERPROFILE=str(root))
-        proc = subprocess.Popen([str(binary), "-d", str(root), "-t", "node_modules",
-                                 "--dry-run", "--no-stats", "-s", "path"],
-                                cwd=root, env=env, stdin=inp, stdout=out, stderr=out)
+        args = [str(binary), "-d", str(root), "-t", "node_modules", "--include-sensitive",
+                "--no-stats", "-s", "path"]
+        if not real:
+            args.append("--dry-run")
+        proc = subprocess.Popen(args,cwd=root,env=env,stdin=inp,stdout=out,stderr=out)
 
         def expect(what, condition, timeout=7):
             deadline = time.monotonic() + timeout
@@ -203,7 +206,21 @@ def run_instance(binary, root, out_vt, interrupt, log):
             return expect(label, lambda s: token in s)
 
         try:
-            if interrupt:
+            if real:
+                assert policy == "required" and not interrupt
+                expect("enter real confirmed-removal fixture", lambda s: "3 matches" in s and "Scanning..." not in s)
+                assert (mode(ih) & 7) == 0
+                send(ih,"/beta\r")
+                expect("filter exact single disposable target",lambda s: "1 matches" in s and "beta" in s)
+                key(" ","review actual removal", "Delete permanently: 1 requested")
+                key("n","cancel actual removal", "Cancelled")
+                assert (root/"beta/node_modules/marker").read_text()=="untouched"
+                key(" ","review actual removal again", "Delete permanently: 1 requested")
+                key("y","confirm actual selected removal", "Done: deleted 1 folder")
+                assert not (root/"beta/node_modules").exists()
+                assert not list((root/"beta").iterdir()), "cleanup left residual entries"
+                send(ih,"q")
+            elif interrupt:
                 expect("interrupt session enters", lambda s: "3 matches" in s and "Scanning..." not in s)
                 assert (mode(ih) & 7) == 0
                 send(ih, "\x03", vk=ord("C"), ctrl=8)
@@ -251,9 +268,12 @@ def run_instance(binary, root, out_vt, interrupt, log):
                 key("n", "cancel", "Cancelled")
                 key(" ", "select preview", "Selected: 1")
                 key("\r", "review preview", "Dry run: 1 requested")
-                # Linux-only guard at exact source: preview is refused on
-                # Windows as well. The gate must not mislabel that as success.
-                key("y", "explicit platform refusal", "1 failed")
+                # The caller declares the expected native support. Refusal is
+                # not proof of a working guarded removal implementation.
+                if policy == "required":
+                    key("y","confirmed nonmutating preview","Dry run: would delete 1 folder")
+                else:
+                    key("y","explicit platform refusal","1 failed")
                 assert (root / "beta/node_modules/marker").read_text() == "untouched"
                 send(ih, "q")
             assert proc.wait(timeout=7) == 0
@@ -273,44 +293,63 @@ def run_instance(binary, root, out_vt, interrupt, log):
                     proc.wait(timeout=4)
             checked(SetMode(ih, before[0]))
             checked(SetMode(oh, before[1]))
-            for name in ("alpha", "beta", "zeta"):
+            for name in (("alpha","zeta") if real else ("alpha","beta","zeta")):
                 assert (root / name / "node_modules" / "marker").read_text() == "untouched"
 
 
-def worker(binary, root, report, out_vt, interrupt):
-    log = []
-    result = {"ok": False, "vt_pre_enabled": out_vt, "interrupt": interrupt, "steps": log}
+def worker(binary, root, report, out_vt, interrupt, policy, real):
+    # Direct worker invocation cannot target an arbitrary project path. The
+    # generated parent carries a random permit and exact fixed fixture layout.
+    assert policy in ("required","refused")
+    assert root.parent.name.startswith("slay-native-console-")
+    assert root.name in {"fixture0", "fixture1", "fixture2", "fixture3"}
+    assert (root.name=="fixture3")==real and (not real or policy=="required")
+    assert report.parent==root.parent and report.name==f"result{root.name[-1]}.json" and not report.exists()
+    permit=root.parent/".fixture-permit"
+    paths=[root.parent,root,permit]
+    for name in ("alpha","beta","zeta"):
+        paths.extend((root/name,root/name/"node_modules",root/name/"node_modules/marker"))
+    for path in paths:
+        assert not path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    token=os.environ.get("SLAY_CONSOLE_FIXTURE_TOKEN","")
+    assert len(token)==64 and permit.is_file() and permit.read_text()==token
+    assert {p.name for p in root.iterdir()}=={"alpha","beta","zeta"}
+    for name in ("alpha","beta","zeta"):
+        assert {p.name for p in (root/name).iterdir()}=={"node_modules"}
+        assert {p.name for p in (root/name/"node_modules").iterdir()}=={"marker"}
+        assert (root/name/"node_modules/marker").read_text()=="untouched"
+    log=[]
+    result={"ok":False,"vt_pre_enabled":out_vt,"interrupt":interrupt,"removal_policy":policy,"real":real,"steps":log}
     try:
-        # Worker mode is intentionally limited to the parent's fixture layout.
-        assert root.parent.name.startswith("slay-native-console-")
-        assert root.name in {"fixture0", "fixture1", "fixture2"}
-        paths = [root.parent, root]
-        for name in ("alpha", "beta", "zeta"):
-            paths.extend((root / name, root / name / "node_modules",
-                          root / name / "node_modules/marker"))
-        for path in paths:
-            assert not path.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
-        assert {p.name for p in root.iterdir()} == {"alpha", "beta", "zeta"}
-        for name in ("alpha", "beta", "zeta"):
-            assert (root / name / "node_modules/marker").read_text() == "untouched"
-        run_instance(binary, root, out_vt, interrupt, log)
-        result["ok"] = True
+        run_instance(binary,root,out_vt,interrupt,log,policy,real)
+        result["ok"]=True
     except BaseException:
-        result["error"] = traceback.format_exc()
-    report.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
+        result["error"]=traceback.format_exc()
+    with report.open("x",encoding="utf-8") as f:
+        json.dump(result,f,ensure_ascii=False)
 
 
 def main():
     binary = Path(sys.argv[1]).resolve()
     if len(sys.argv) > 2 and sys.argv[2] == "--worker":
-        worker(binary, Path(sys.argv[3]), Path(sys.argv[4]), sys.argv[5] == "1", sys.argv[6] == "1")
+        assert len(sys.argv)==9
+        worker(binary,Path(sys.argv[3]),Path(sys.argv[4]),sys.argv[5]=="1",sys.argv[6]=="1",sys.argv[7],sys.argv[8]=="1")
         return
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary",type=Path)
+    parser.add_argument("--removal-policy",choices=("required","refused"),default="refused")
+    policy=parser.parse_args().removal_policy
     assert binary.is_file()
     outcomes = []
     with tempfile.TemporaryDirectory(prefix="slay-native-console-",
                                        dir=os.getenv("RUNNER_TEMP") or str(Path.cwd())) as name:
         root = Path(name).resolve()
-        for i, (vt, interrupt) in enumerate(((False, False), (True, False), (False, True))):
+        token=os.urandom(32).hex()
+        (root/".fixture-permit").write_text(token)
+        scenarios=[(False,False,False),(True,False,False),(False,True,False)]
+        if policy=="required":
+            scenarios.append((False,False,True))
+        for i,(vt,interrupt,real) in enumerate(scenarios):
             workspace = root / f"fixture{i}"
             for folder in ("alpha", "beta", "zeta"):
                 item = workspace / folder / "node_modules"
@@ -318,8 +357,9 @@ def main():
                 (item / "marker").write_text("untouched")
             report = root / f"result{i}.json"
             cmd = [sys.executable, str(Path(__file__).resolve()), str(binary), "--worker",
-                   str(workspace), str(report), str(int(vt)), str(int(interrupt))]
-            child = subprocess.Popen(cmd, creationflags=subprocess.CREATE_NEW_CONSOLE)
+                   str(workspace),str(report),str(int(vt)),str(int(interrupt)),policy,str(int(real))]
+            child=subprocess.Popen(cmd,creationflags=subprocess.CREATE_NEW_CONSOLE,
+                                   env=dict(os.environ,SLAY_CONSOLE_FIXTURE_TOKEN=token))
             try:
                 rc = child.wait(timeout=100)
                 if rc != 0 or not report.is_file():
@@ -339,8 +379,10 @@ def main():
                         if child.poll() is None:
                             child.kill()
                         child.wait(timeout=5)
-            for folder in ("alpha", "beta", "zeta"):
-                assert (workspace / folder / "node_modules/marker").read_text() == "untouched"
+            for folder in (("alpha","zeta") if real else ("alpha","beta","zeta")):
+                assert (workspace/folder/"node_modules/marker").read_text()=="untouched"
+            if real:
+                assert not list((workspace/"beta").iterdir())
     print(json.dumps({"native_console_outcomes": outcomes}, ensure_ascii=True))
     if not all(o["ok"] for o in outcomes):
         raise SystemExit(1)

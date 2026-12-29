@@ -3,6 +3,17 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      require_all_native_removal:
+        description: Require successful guarded native removal on every platform
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      require_all_native_removal:
+        type: boolean
+        default: true
 permissions:
   contents: read
 jobs:
@@ -15,14 +26,22 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-24.04
+            removal_policy: required
             archive: blood-0.0.26-linux-x86_64.tar.gz
             checksum: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
           - runner: macos-15
+            removal_policy: refused
             archive: blood-0.0.26-macos-arm64.tar.gz
             checksum: d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
           - runner: windows-2022
+            removal_policy: refused
             archive: blood-0.0.26-windows-x86_64.zip
             checksum: 99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb
+    # Ordinary rehearsals enforce the explicit currently-supported contract.
+    # A release/acceptance-* PR or a strict manual/reusable call demands actual
+    # native guarded removal on every host. It must not silently downgrade.
+    env:
+      SLAY_REMOVAL_POLICY: ${{ (inputs.require_all_native_removal || startsWith(github.head_ref, 'release/acceptance-')) && 'required' || matrix.removal_policy }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -74,7 +93,7 @@ jobs:
           blood pkg fetch
           git diff --exit-code -- package.lock
           blood build --frozen --release -o "$binary"
-          python tests/distribution/check.py "$binary" "$SLAY_TOOLCHAIN"
+          python tests/distribution/check.py "$binary" "$SLAY_TOOLCHAIN" --removal-policy "$SLAY_REMOVAL_POLICY" --evidence "$RUNNER_TEMP/installed-product.json"
           echo "SLAY_RELEASE_BINARY=$binary" >> "$GITHUB_ENV"
       - name: Install locked adapter dependencies
         working-directory: adapter
@@ -106,5 +125,13 @@ jobs:
         with:
           name: distribution-evidence-${{ github.sha }}
           path: ${{ runner.temp }}/distribution-evidence/*.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain installed-product evidence only
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installed-acceptance-${{ matrix.runner }}-${{ github.sha }}
+          path: ${{ runner.temp }}/installed-product.json
           if-no-files-found: error
           retention-days: 14

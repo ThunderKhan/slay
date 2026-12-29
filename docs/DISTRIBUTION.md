@@ -18,21 +18,75 @@ On Windows, build and package `slay.exe` instead. Pass the directory in the veri
 and SHA-256 checksum. Obtain the expected digest from the trusted builder; a checksum
 downloaded beside an untrusted archive does not authenticate its source.
 
-    python tools/distribution.py install <platform-ZIP> <64-character-SHA256> <new-install-directory>
+### Install in one command (native OS installer)
 
-Use the installer from the **same source revision** as the binary. It refuses existing
-directories, unexpected archive entries, version/target filenames, and incompatible executable
-formats. The installed binary needs neither Python nor Blood. Use its absolute path
-or add its dedicated directory to PATH. Run `slay --version`, then try
-`slay --json --no-stats -d <disposable-projects-folder>`. Scans are read-only; a
-match is not permission to remove data. Never try deletion on your home or a real
-checkout to verify installation.
+Once a trusted builder has supplied the approved archive, its independently
+trusted digest, and the matching **trusted installer source**, use one command.
+No Python installation is required for this end-user entry point or at runtime.
+The POSIX shell installer uses standard `unzip`, `sha256sum` or `shasum`, and
+`curl` only for an approved online release. Windows uses PowerShell 5.1+ and its
+built-in .NET ZIP and SHA-256 APIs (Windows `curl.exe` only for an online release).
 
-**Upgrade:** install into a fresh versioned directory, check its version and a read-only scan,
-then switch PATH (and SLAY_BIN if applicable). Keep the old directory for rollback.
-**Uninstall:** remove PATH/SLAY_BIN references and only the executable, LICENSE, NOTICE.md
-and USAGE.md plus the three BLOOD license/notice files inside that dedicated install directory; remove the directory once empty.
-No global symlink, services or shell startup files are created.
+Linux (for macOS arm64 substitute its native ZIP):
+
+```sh
+sh tools/install.sh install ./slay-0.1.0-linux-x86_64.zip '<TRUSTED_SHA256>'
+```
+
+Windows PowerShell:
+
+```powershell
+.\tools\install.ps1 install -Archive .\slay-0.1.0-windows-x86_64.zip -Sha256 '<TRUSTED_SHA256>'
+```
+
+These filenames are the local packer format, **not published release URLs**.
+Each script also accepts the exact official GitHub release asset URL pinned to
+its version and platform *once that release actually exists and is approved*.
+No unversioned/latest URL, arbitrary download host, automatic upgrade, blind
+network script execution, or registry/package publication. Obtain or inspect the
+installer from the same approved source revision before invoking it. `0.1.0` is
+an unreleased source version today; do not use an invented URL or digest.
+
+By default the installers create a new dedicated versioned directory under
+`~/.local/bin/` (Linux/macOS) or `%LOCALAPPDATA%\Slay\bin\` (Windows), then
+print the absolute executable path. An explicit custom new directory is supported
+as the last POSIX argument or Windows `-Destination <directory>`; its parent must
+already exist. No sudo/admin, registry write, shell profile edit, global symlink,
+PATH change, hidden service or overwrite. Only required user-local bin parents
+may be created. Use the absolute executable path to run immediately; add the
+printed directory to **user** PATH only with explicit user approval and remove
+that reference separately if uninstalling. The installer verifies platform/version
+archive name, exact expected regular members, bounded size, independent SHA-256
+and executable CPU format before creating the dedicated install directory. A
+failed partial write leaves the new directory for inspection, never overwrites
+existing data. Actual `--version` and read-only scan verification follow install.
+
+One-command uninstall, using the matching source and platform installer after
+closing Slay:
+
+```sh
+sh tools/install.sh uninstall
+```
+
+```powershell
+.\tools\install.ps1 uninstall
+```
+
+Append the same custom install location if one was used (`-Destination` on
+Windows). Uninstall first verifies the record location, version, platform and
+hashes of every remaining installed member; it removes only the recorded known
+package files and installation record. Altered files, a copied record in an
+unrelated location, non-regular entries and reparse points are refused. It never
+recursively removes a directory; unrelated entries remain intact. Interrupted
+uninstall may be retried; already-missing owned files are allowed. This follows
+the trusted local account model, not protection from concurrent malicious
+same-privilege code. Do not elevate permissions to work around refusal.
+
+The Python `tools/distribution.py install|uninstall` commands remain internal
+portable packaging/CI tooling; those records use a separate format. Do not mix
+uninstallers or consider that internal route the end-user installation command.
+
+[Copyable installation-agent instructions](INSTALL_AGENT.md)
 
 ## Node consumers
 
@@ -47,10 +101,10 @@ in that consumer workspace to remove it. No automatic downloads or package publi
 
 ## Rehearsal and benchmarks
 
-Run `python tests/distribution/check.py <release-binary> <extracted-blood-0.0.26>` on
-each native OS. With dependencies installed in `adapter/`, run
+Run `python tests/distribution/check.py <release-binary> <extracted-blood-0.0.26> --removal-policy required|refused` on
+each native OS; explicitly choose the promised policy, not a fallback based on observed failures. With dependencies installed in `adapter/`, run
 `python tests/distribution/adapter.py <release-binary> <extracted-blood-0.0.26>` to exercise npm tarball install,
-an actual public API scan through a freshly installed native bundle, package declaration typecheck, and uninstall in a temporary consumer project.
+an actual public API scan through a freshly installed native bundle, package declaration typecheck, and uninstall in a temporary consumer project. The rehearsal uses `npm --offline` after the locked adapter dependencies populate its cache; no registry access is needed during installation of the staged package.
 
 On Linux build the pinned npkill oracle as in [REFERENCE.md](REFERENCE.md). With GNU
 time and Python 3.11+ run:
@@ -71,13 +125,55 @@ First-touch of a freshly populated fixture is not a device cold-cache measuremen
 Do not generalize from one fixture or claim a speedup when outputs differ. No release
 has passed solely because a packaging or benchmarking script exists.
 
-## Continuous integration and release boundary
+## Installed-product acceptance and release boundary
 
-The Distribution rehearsal workflow builds from the actual checkout, runs a fresh native
-install and consumer tarball install on each supported host, and retains Linux JSON timing
-evidence as a temporary Actions artifact (not a downloadable product release). MacOS and
-Windows checks must verify unsupported removal fails closed on a disposable fixture.
-The workflow deliberately has no registry or GitHub Releases permissions. T013 parity
-including unavailable platform removal behavior, true cold-cache measurements (on a
-dedicated machine), and independent evidence review remain release gates. A green
-distribution job alone does not authorize publication or claim complete npkill parity.
+The Distribution rehearsal verifies the exact frozen release executable **after
+checksummed archive extraction** into an isolated user-local install. It checks
+all archive member bytes, package metadata, executable format, version, existing
+destination rejection, a changed-file or unrelated-directory uninstall refusal,
+and leaves unrelated data untouched during one-command uninstall. It uses no
+network for the native install transaction; the earlier compiler and optional
+adapter dependency preparation can use the network. Do not describe that as a
+network-isolated operating-system audit.
+
+A policy selected before the run discriminates supported removal from deliberate
+unsupported-platform refusal:
+
+| Platform | Current rehearsal expectation | Full release expectation |
+| --- | --- | --- |
+| Linux x86-64 | `required` (guarded fixtures) | `required` |
+| macOS arm64 | `refused` (no mutation) | `required` only when safe native support is proven |
+| Windows x86-64 | `refused` (no mutation) | `required` only when safe native support is proven |
+
+`required` demands successful ordinary fixture removal, preserved non-target and
+outside markers, real human confirmation/cancellation, dry-run nonmutation,
+JSON and JSON-stream authorization/outcomes, and private-console selected-folder
+confirmation plus mode restoration. `refused` demands non-success on a valid
+candidate after actual confirmation, no staged or removed fixture bytes, and
+clear failure output; it cannot count as supported deletion. Installed required
+mode also requires a failure on an obstruction (disposable FIFO on POSIX; retained
+no-delete-sharing and read-only marker on Windows). If the operation actually
+quarantines data, the test checks that the real stage is identified in the
+recovery diagnostic and the marker remains recoverable inside the generated
+fixture. If the operation refuses before staging, it records that outcome, **not**
+a successful staged-recovery proof. Separate adversarial and deterministically
+interrupted guard tests on the exact native candidate are still required.
+
+The normal PR/push matrix uses the current rehearsal policies above. A draft
+branch named `release/acceptance-<revision>` triggers strict all-platform `required`
+checks via its PR; a manual or reusable workflow call can set
+`require_all_native_removal: true` (the default for those entry points). Strict
+mode must fail rather than accept a still-disabled host. This is a reusable gate,
+not a request to change product support solely to satisfy a test. Update ordinary
+platform expectations only after native guard and independent acceptance evidence
+justify the change. Native kernel/ancestry/identity/reparse/race and interrupted
+recovery tests are separate gates; an ordinary fixture pass is not their replacement.
+
+All three jobs retain per-host JSON evidence (actual source revision/tree, archive
+and binary hashes, policy and observed cases), and Linux additionally retains
+verified benchmark JSON. The workflow has read-only repository permissions and
+no package/registry/release publication or executable artifact upload. A green
+rehearsal while any required platform is refused is not a complete release. A
+future strict pass also needs independent review, the exact T013/T014 parity gate,
+actual cold-cache benchmark evidence on a suitable machine and explicit release
+approval. Do not publish an incomplete user-downloadable preview.

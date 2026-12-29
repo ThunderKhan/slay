@@ -1,5 +1,6 @@
 """Package a locally built Slay or install its verified native bundle. Never publishes."""
 import argparse
+import errno
 import hashlib
 import io
 import json
@@ -7,6 +8,7 @@ import os
 import platform
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -65,7 +67,37 @@ TOOLCHAIN_NOTICES = {
 }
 
 
+INSTALL_RECORD = ".slay-install.json"
+MAX_ARCHIVE_BYTES = 256 << 20
+MAX_MEMBER_BYTES = 128 << 20
+
+
+def native_members():
+    return [binary_name(), "LICENSE", "NOTICE.md", "USAGE.md", *TOOLCHAIN_NOTICES]
+
+
+def default_destination():
+    # A single new user-owned directory; no admin, PATH or parent creation.
+    return Path.home() / f"slay-{VERSION}-{target()}"
+
+
+def checked_digest(value):
+    if not isinstance(value,str) or not re.fullmatch(r"[0-9a-fA-F]{64}",value):
+        raise ValueError("expected a trusted SHA-256 digest (64 hex characters)")
+    return value.lower()
+
+
+def no_reparse(path, directory=False):
+    info = path.lstat()
+    if (getattr(info,"st_file_attributes",0) & getattr(stat,"FILE_ATTRIBUTE_REPARSE_POINT",0x400)
+            or not (stat.S_ISDIR(info.st_mode) if directory else stat.S_ISREG(info.st_mode))):
+        raise ValueError(f"refusing a link, reparse point or unexpected file type: {path}")
+
+
 def pack(binary, out, toolchain):
+    # The end-user shell/PowerShell installers are pinned to the archive version.
+    if f"version={VERSION}\n" not in (ROOT/"tools/install.sh").read_text() or f"$Version = '{VERSION}'" not in (ROOT/"tools/install.ps1").read_text():
+        raise ValueError("standalone installer version mismatch")
     data = binary.read_bytes()
     validate_binary(data)
     actual = subprocess.check_output([binary.resolve(), "--version"], timeout=15).decode().strip()
@@ -90,24 +122,90 @@ def pack(binary, out, toolchain):
     return archive
 
 
-def install(archive, expected, destination):
+def install(archive, expected, destination=None):
+    """Install a local, independently checksummed bundle into a fresh directory."""
+    destination = Path(destination if destination is not None else default_destination()).absolute()
     if archive.name != name():
         raise ValueError("archive name does not match native target and version")
+    digest = checked_digest(expected)
+    if archive.stat().st_size > MAX_ARCHIVE_BYTES:
+        raise ValueError("native archive exceeds the supported size")
     data = archive.read_bytes()
-    if sha(data) != expected.lower():
+    if sha(data) != digest:
         raise ValueError("archive checksum mismatch")
     with zipfile.ZipFile(io.BytesIO(data)) as z:
-        names = [binary_name(), "LICENSE", "NOTICE.md", "USAGE.md", *TOOLCHAIN_NOTICES]
-        if sorted(z.namelist()) != sorted(names):
+        names = native_members()
+        infos = z.infolist()
+        if sorted(i.filename for i in infos) != sorted(names):
             raise ValueError("unexpected, missing or duplicate archive entries")
+        if any(i.is_dir() or stat.S_IFMT(i.external_attr >> 16) not in (0,stat.S_IFREG)
+               or i.file_size > MAX_MEMBER_BYTES for i in infos):
+            raise ValueError("archive contains non-regular or oversized entries")
+        if sum(i.file_size for i in infos) > MAX_ARCHIVE_BYTES:
+            raise ValueError("expanded native archive exceeds the supported size")
         files = {path: z.read(path) for path in names}
     validate_binary(files[binary_name()])
-    # Never update in place or replace user files. Verify all entries first.
+    # Never update in place, create unrelated parents or replace user files.
+    # A failed/interrupted install retains the partial directory for inspection.
     destination.mkdir(mode=0o700)
+    no_reparse(destination,directory=True)
     for path, contents in files.items():
         with (destination/path).open("xb") as f:
             f.write(contents)
     (destination/binary_name()).chmod(0o755)
+    record = {"schema":1,"version":VERSION,"target":target(),
+              "directory":str(destination.resolve()),"archive_sha256":digest,
+              "members":{key:sha(value) for key,value in files.items()}}
+    with (destination/INSTALL_RECORD).open("x",encoding="utf-8",newline="\n") as f:
+        json.dump(record,f,sort_keys=True,indent=2)
+        f.write("\n")
+    return destination
+
+
+def uninstall(destination=None):
+    """Remove only verified installed package members, not arbitrary contents."""
+    destination = Path(destination if destination is not None else default_destination()).absolute()
+    no_reparse(destination,directory=True)
+    marker = destination/INSTALL_RECORD
+    no_reparse(marker)
+    if marker.stat().st_size > 16384:
+        raise ValueError("installation record exceeds the supported size")
+    record = json.loads(marker.read_text(encoding="utf-8"))
+    if not isinstance(record,dict) or set(record) != {"schema","version","target","directory","archive_sha256","members"}:
+        raise ValueError("unexpected installation record")
+    if (record["schema"] != 1 or record["version"] != VERSION or record["target"] != target()
+            or record["directory"] != str(destination.resolve())):
+        raise ValueError("installation record does not match this location and installer version")
+    checked_digest(record["archive_sha256"])
+    members = record["members"]
+    names = native_members()
+    if not isinstance(members,dict) or set(members) != set(names):
+        raise ValueError("unexpected installation members")
+    present = []
+    # Complete verification before removing anything. Missing files can be
+    # remnants of an interrupted earlier uninstall; never remove altered data.
+    for name in names:
+        digest = checked_digest(members[name])
+        path = destination/name
+        try:
+            no_reparse(path)
+        except FileNotFoundError:
+            continue
+        if path.stat().st_size > MAX_MEMBER_BYTES or sha(path.read_bytes()) != digest:
+            raise ValueError(f"installed member changed; inspect it manually: {name}")
+        present.append(path)
+    # Executable is first: e.g. a running Windows binary fails before notices.
+    # Never recursively delete the install dir, or follow any link to a file.
+    for path in present:
+        no_reparse(path)
+        path.unlink()
+    marker.unlink()
+    try:
+        destination.rmdir()
+    except OSError as error:
+        if error.errno not in (errno.ENOTEMPTY,errno.EEXIST):
+            raise
+    return destination
 
 
 def verify_adapter(archive, expected):
@@ -153,7 +251,7 @@ def pack_adapter(out):
         (stage/"package.json").write_text(json.dumps(metadata, indent=2)+"\n")
         shutil.copyfile(ROOT/"LICENSE", stage/"LICENSE")
         shutil.copyfile(ROOT/"docs/NOTICE.md", stage/"NOTICE.md")
-        subprocess.run([npm, "pack", "--ignore-scripts", "--pack-destination", str(out.resolve())],
+        subprocess.run([npm, "pack", "--offline", "--ignore-scripts", "--pack-destination", str(out.resolve())],
                        cwd=stage, check=True)
     tarball = out/f"{metadata['name']}-{VERSION}.tgz"
     with Path(str(tarball)+".sha256").open("x", encoding="ascii", newline="\n") as f:
@@ -175,7 +273,9 @@ if __name__ == "__main__":
     install_args = s.add_parser("install")
     install_args.add_argument("archive", type=Path)
     install_args.add_argument("sha256", help="expected digest from a trusted source")
-    install_args.add_argument("destination", type=Path, help="a new, dedicated directory")
+    install_args.add_argument("destination", type=Path, nargs="?", help="a new, dedicated directory (default: user home/versioned platform folder)")
+    uninstall_args = s.add_parser("uninstall")
+    uninstall_args.add_argument("destination", type=Path, nargs="?", help="the directory recorded by the matching installer")
     a = p.parse_args()
     try:
         if a.action == "pack":
@@ -184,7 +284,14 @@ if __name__ == "__main__":
             pack_adapter(a.out)
         elif a.action == "verify-adapter":
             verify_adapter(a.archive, a.sha256)
+        elif a.action == "install":
+            folder = install(a.archive, a.sha256, a.destination)
+            print(f"Installed: {folder/binary_name()}")
+            print("No PATH or system settings changed; run the executable by its absolute path.")
         else:
-            install(a.archive, a.sha256, a.destination)
+            folder = uninstall(a.destination)
+            print(f"Removed verified Slay files from: {folder}")
+            if folder.exists():
+                print("Unrelated files were preserved.")
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, zipfile.BadZipFile, tarfile.TarError) as e:
         p.exit(1, f"slay distribution: {e}\n")

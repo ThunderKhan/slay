@@ -37,7 +37,7 @@ def run(binary,toolchain):
         consumer = root/"consumer"
         consumer.mkdir()
         (consumer/"package.json").write_text(json.dumps({"name":"slay-local-check","private":True,"type":"module"}))
-        subprocess.run([npm,"install","--prefer-offline","--ignore-scripts","--no-audit","--no-fund",archive],
+        subprocess.run([npm,"install","--offline","--ignore-scripts","--no-audit","--no-fund",archive],
                        cwd=consumer,check=True,timeout=150)
         # Typecheck against the actual tarball dependency, not the source tree.
         types = consumer/"api.mts"
@@ -67,14 +67,12 @@ assert.deepEqual(rows.map(row => resolve(row.path)), [resolve(process.argv[2], '
         home.mkdir()
         subprocess.run(["node",probe,target.parent,dist.VERSION], env=dict(os.environ,SLAY_BIN=str(binary), HOME=str(home), USERPROFILE=str(home), XDG_CONFIG_HOME=str(home)),
                        cwd=consumer,check=True,timeout=20)
-        subprocess.run([npm,"uninstall","--ignore-scripts","--no-audit","--no-fund", "slay-npkill-adapter"],
+        subprocess.run([npm,"uninstall","--offline","--ignore-scripts","--no-audit","--no-fund", "slay-npkill-adapter"],
                        cwd=consumer,check=True,timeout=30)
         assert not (consumer/"node_modules"/"slay-npkill-adapter").exists()
         assert target.is_dir()
         # The consumer retained no dependency and the dedicated native install is removable.
-        for member in installed.iterdir():
-            member.unlink()
-        installed.rmdir()
+        dist.uninstall(installed)
         assert not installed.exists()
 
 
