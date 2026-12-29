@@ -44,6 +44,11 @@ with tempfile.TemporaryDirectory() as tmp:
         frame(b'/beta\ro', b'1 matches')
         assert (Path(tmp) / 'opened').read_text() == str(Path(tmp) / 'beta')
         frame(b"t \r", b"Preview only: 1 requested")
+        frame(b"n", b"Cancelled")
+        frame(b" \r", b"Preview only: 1 requested")
+        frame(b"y", b"Done: deleted 1 folder")
+        assert not (Path(tmp) / "beta/node_modules").exists()
+        assert (Path(tmp) / "alpha/node_modules").is_dir()
         frame(b'?', b'PgUp')
         frame(b'\x03', b'\x1b[?1049l')
         assert termios.tcgetattr(fd) == initial

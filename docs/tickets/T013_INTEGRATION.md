@@ -4,9 +4,9 @@
 | --- | --- |
 | ID | T013 |
 | Type | Integration |
-| Status | DRAFT |
+| Status | IN_PROGRESS |
 | Priority | P0 |
-| Owner | Unassigned |
+| Owner | Codex |
 | Reviewer | Unassigned |
 | Branch / worktree | ticket/t013-integration |
 | Parallel wave | 2 |

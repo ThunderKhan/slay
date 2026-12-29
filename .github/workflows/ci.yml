@@ -36,3 +36,36 @@ jobs:
         run: |
           npm ci --ignore-scripts
           SLAY_BIN="$RUNNER_TEMP/slay" npm test
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            archive: blood-0.0.26-macos-arm64.tar.gz
+            checksum: d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
+          - runner: windows-2022
+            archive: blood-0.0.26-windows-x86_64.zip
+            checksum: 99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify native toolchain and run read-only checks
+        shell: bash
+        run: |
+          archive="${{ matrix.archive }}"
+          curl -fsSL --retry 3 "https://github.com/anomalyco/blood/releases/download/v0.0.26/$archive" -o "$archive"
+          python -c 'import hashlib,sys;assert hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()==sys.argv[2]' "$archive" "${{ matrix.checksum }}"
+          mkdir compiler
+          if [[ "$archive" == *.zip ]]; then
+            unzip -q "$archive" -d compiler
+            export PATH="$PWD/compiler:/c/Program Files/LLVM/bin:$PATH"
+          else
+            tar xzf "$archive" -C compiler
+            export PATH="$PWD/compiler:$PATH"
+          fi
+          blood check
+          blood test
+          blood build -o slay.exe
+          python tests/args/check.py ./slay.exe
