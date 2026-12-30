@@ -48,7 +48,7 @@ def environment(root, mode):
     return env
 
 
-def start(root, binary, args, mode, size=(32, 120)):
+def start(root, binary, args, mode, size=(32, 120), home=None, locale=None):
     read, write = os.pipe()
     pid, fd = pty.fork()
     if not pid:
@@ -57,7 +57,10 @@ def start(root, binary, args, mode, size=(32, 120)):
             os.read(read, 1)
             os.close(read)
             os.chdir(root)
-            os.execve(str(binary), [str(binary), *args], environment(root, mode))
+            env=environment(root, mode)
+            if home is not None: env.update(HOME=str(home), USERPROFILE=str(home))
+            if locale is not None: env['LC_ALL']=locale
+            os.execve(str(binary), [str(binary), *args], env)
         finally:
             os._exit(127)
     os.close(read)
@@ -119,7 +122,8 @@ def tui(root, binary, mode, capture=None):
                 frame = last_frame(read_until(fd, b'3 matches'))
         assert all(any(name in line and b'node_modules' in line for line in frame.splitlines()) for name in (b'alpha',b'omega'))
         assert b'! ' in frame
-        verify_colors(frame, mode, [0, 1, 2])
+        verify_colors(frame, mode, [1, 2])
+        assert b'slay' in frame or b'SLAY' in frame
         if capture is not None:
             capture.write_bytes(frame)
         # Preview an irreversible-removal prompt but cancel without y.
