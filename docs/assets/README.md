@@ -1,6 +1,12 @@
 # README assets
 
-The README layout is inspired by the user's TRACE repository. The Slay wordmark, local badges and workflow diagram are original SVGs, drawn locally for this project. They use the Slay crimson and neutral palette; no TRACE identity artwork, third-party imagery or stock screenshots are reused. All branding artwork is distributed under the repository's MIT license.
+The README layout is inspired by the user's TRACE repository, not its identity artwork. Slay's katana lockup is a new original geometric mark and hand-drawn angular SLAY lettering. The blade's crimson accent and small abstract drop echo the approved terminal artwork without graphic detail. No font files, stock imagery or third-party marks are needed to render it. Local badges and the workflow diagram remain original Slay SVGs. All branding artwork is distributed under the repository's MIT license.
+
+- `slay-mark.svg`: reusable standalone katana icon.
+- `slay-wordmark.svg`: light-background lockup with dark lettering.
+- `slay-wordmark-dark.svg`: matching lockup with ivory lettering for dark surfaces.
+
+The README uses GitHub's responsive picture element to choose the matching lockup by theme. Only the identity assets and product copy changed in this pass; the terminal renderer and original screenshot pixels are unchanged.
 
 - Deep crimson: `#A51D35`; ivory: `#F5E9DE`.
 - Focus crimson: `#F04A55`; charcoal: `#171419`; neutral surface: `#242023`.
@@ -8,8 +14,7 @@ The README layout is inspired by the user's TRACE repository. The Slay wordmark,
 
 ## Current katana captures
 
-The README uses `slay-katana-pty.png`, a 120×40 Linux PTY frame captured with
-true color. `slay-compact-pty.png` shows the 55×18 no-color layout. Both are
+The README displays `slay-terminal-rounded.svg`, which embeds the complete unchanged approved `slay-katana-pty.png` bytes and clips only the four presentation corners. The original PNG is a 120×40 Linux PTY frame captured with true color. `slay-compact-pty.png` shows the 55×18 no-color layout. Both are
 real dry-run sessions on generated test data. The separate `slay-katana-concept.webp`
 is design artwork, not a product screenshot. The [terminal guide](../TERMINAL_THEME.md#the-katana-browser)
 explains the controls and responsive behavior.

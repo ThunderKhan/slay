@@ -1,9 +1,12 @@
 <p align="center">
-  <img src="docs/assets/slay-wordmark.svg" alt="SLAY" width="268" height="80">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/slay-wordmark-dark.svg">
+    <img src="docs/assets/slay-wordmark.svg" alt="SLAY — crimson-marked katana and wordmark" width="342" height="90">
+  </picture>
 </p>
 
-<p align="center"><strong>Find the folders eating your disk. Reclaim space on your terms.</strong></p>
-<p align="center">A native developer cleanup CLI written in Blood.</p>
+<p align="center"><strong>Reclaim space on your terms.</strong></p>
+<p align="center">A native developer cleanup tool written in Blood.</p>
 
 <p align="center">
   <a href="package.blood"><img alt="Blood 0.0.26" src="docs/assets/badge-blood.svg"></a>
@@ -14,42 +17,43 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start">Quick start</a> · <a href="#how-slay-works">Architecture</a> · <a href="#measured-evidence">Results</a> · <a href="#platform-support">Platforms</a> · <a href="docs/01_INDEX.md">Documentation</a>
+  <a href="#quick-start">Quick start</a> · <a href="#how-slay-works">Architecture</a> · <a href="#measured-evidence">Benchmarks</a> · <a href="#platform-support">Platforms</a> · <a href="docs/01_INDEX.md">Documentation</a>
 </p>
 
 <p align="center">
-  <img src="docs/assets/slay-katana-pty.png" alt="Slay’s actual dry-run terminal: a dotted katana and crimson drops above five generated candidates, with visible selection and keyboard controls" width="100%">
+  <img src="docs/assets/slay-terminal-rounded.svg" alt="SLAY terminal showing five development folders, their sizes and last activity, one selected result and an active dry run" width="100%">
 </p>
 
-<p align="center"><em>Actual Linux terminal, 120 columns × 40 rows, on a disposable fixture. <a href="docs/TERMINAL_THEME.md#the-katana-browser">See the compact layout</a> or <a href="docs/assets/README.md#current-katana-captures">reproduce the capture</a>. No personal files are shown.</em></p>
+<p align="center"><em>Real terminal output from a dry run on five disposable projects, 120 × 40 characters. <a href="docs/TERMINAL_THEME.md#the-katana-browser">Compact view and controls</a> · <a href="docs/assets/README.md#current-katana-captures">Capture provenance</a>.</em></p>
 
 ## What is Slay?
 
-Slay finds development folders that can accumulate across projects: `node_modules`, virtual environments, build outputs and other caches. It implements a native [Blood](https://github.com/anomalyco/blood) core targeting the behavior of [npkill](https://github.com/voidcosmos/npkill), with a small TypeScript adapter for the upstream RxJS-style public API. The standalone CLI does not depend on Node.js.
+Development dependencies, virtual environments, build artifacts and caches can accumulate long after you stop working on a project. Slay finds them, measures their disk allocation and last activity, and gives you one place to decide what to keep.
 
-**Finding a folder is not permission to remove it.** A matching name can contain valuable work. Slay separates discovery and measurement from removal authorization, and keeps unsupported native removal disabled.
+It is an original native implementation of the [npkill](https://github.com/voidcosmos/npkill) workflow, built in [Blood](https://github.com/anomalyco/blood). The standalone executable does not require Node.js.
 
-- **Profile-aware discovery** — inspect project roots, built-in ecosystem profiles, custom targets, marker rules and exclusions without changing the files.
-- **Terminal review** — inspect allocated size, newest project activity and sensitive paths, search results, select multiple folders and review the exact requested paths.
-- **Machine-readable output** — versioned JSON and newline-delimited JSON for scripts; a separate typed Node consumer adapter for programmatic access.
-- **Guarded cleanup** — dry-run first; Linux uses retained identity/ancestry checks and no-overwrite private staging. A mismatch can leave a recovery folder rather than silently delete a replacement.
+- **Find** — discover folders using 20 built-in ecosystem profiles, custom target names, marker rules and exclusions.
+- **Review** — filter results, look at project activity, inspect sensitive paths, and select the exact folders to review.
+- **Reclaim** — preview a cleanup first. On Linux, explicitly approve guarded removal; an unverified target is refused.
+- **Automate** — consume versioned JSON or newline-delimited results, or use the typed RxJS-compatible Node adapter.
 
-**Project status:** this README describes the [integration candidate (draft PR #28)](https://github.com/ThunderKhan/slay/pull/28), not a release. It brings together the new terminal, adapter changes, installer rehearsal and recovery protections. [Main at `71fd8dd`](https://github.com/ThunderKhan/slay/tree/71fd8ddde1ed55e000d5f15ff0915406f2fbaf35) contains T000–T012; the candidate is separate. See [the handoff](STATE.md) and [what is still unverified](docs/evidence/T013_ACCEPTANCE_REVIEW.md#release-blockers).
+**Status:** this is the [integration candidate, draft PR #28](https://github.com/ThunderKhan/slay/pull/28), not a published release. Linux supports guarded cleanup; macOS and Windows support read-only discovery and refuse native removal. See [platform support](#platform-support) before attempting removal.
 
 ## Quick start
 
-Install the pinned [Blood 0.0.26 compiler](https://github.com/anomalyco/blood/releases/tag/v0.0.26) and Clang 16 or newer. Clang 19 was used for the verified Linux development build. This is a source-build project; there is no published binary or npm package yet.
+### 1. Build from source
+
+Install [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) and Clang 16 or newer. The verified Linux development build uses Clang 19. There is no official binary or npm release yet.
+
+Clone the candidate and select the exact application revision covered by this README:
 
 ```sh
 git clone --branch edith/slay-integration https://github.com/ThunderKhan/slay.git
 cd slay
-# Record the candidate revision you are testing.
-git rev-parse HEAD
+git checkout --detach db56fdbc991aa85445a0b4049c670cead0a8b240
 blood pkg fetch
 git diff --exit-code -- package.lock
 ```
-
-### 1. Build and check
 
 **Linux / macOS**
 
@@ -67,9 +71,9 @@ blood build --frozen --release -o slay.exe
 .\slay.exe -p
 ```
 
-The macOS and Windows binaries support verified read-only discovery. Native removal remains disabled; use the JSON commands below when exercising those platforms.
+### 2. Find disposable folders
 
-### 2. Scan a disposable project first
+Try a small generated fixture first. These commands print candidate metadata without changing it.
 
 **Linux / macOS**
 
@@ -88,118 +92,101 @@ New-Item -ItemType Directory -Path "$demo\alpha\node_modules" -Force | Out-Null
 .\slay.exe -d $demo -t node_modules --json --include-sensitive
 ```
 
-These commands discover candidates and return JSON; they do not delete them. `--include-sensitive` lets a read-only test under a system temporary directory display its candidate rather than silently filtering it. Once you understand the results, choose a specific project-scan directory yourself.
+The fixture uses `--include-sensitive` so the demo's temporary location does not hide its results. On a real scan, leave that option off unless you have reviewed the risks. Start with a specific project directory instead of a home directory or disk root.
 
-### 3. Explore the terminal or preview a batch
+### 3. Review before cleanup
 
-On Linux, launch the interactive review screen using the same disposable directory:
+On Linux, launch the terminal in dry-run mode on the same fixture:
 
 ```sh
-./slay -d "$demo" -t node_modules --dry-run
+./slay -d "$demo" -t node_modules --include-sensitive --dry-run
 ```
 
 | Key | Action |
-| --- | --- |
-| Arrows / `j` `k`, Home / End | Move between results |
-| `/` | Filter by a case-insensitive pattern ([syntax and limits](tests/terminal/search.md)) |
-| `l` / `o` | Details / open parent folder |
-| `t`, Space, `v`, `a` | Multi-select, toggle a row, range, toggle all |
-| Enter | Review selected paths |
-| `n` / `y` | Cancel / confirm the displayed operation |
-| `h` / `?` / `e` | Session options / help / error log |
-| `q` | Exit |
+|---|---|
+| ↑ / ↓, `j` / `k`, Home / End | Navigate results |
+| `/` | Filter by a [case-insensitive pattern](tests/terminal/search.md) |
+| `l` / `o` | View details / open parent folder |
+| `t`, Space, `v`, `a` | Multi-select, toggle, select a range, toggle all |
+| Enter | Review the selected paths |
+| `n` / `y` | Cancel / confirm the operation on screen |
+| `h` / `?` / `e` | Session options / help / errors |
+| `q` | Quit |
 
-For a non-interactive **Linux-only dry-run** on the same generated fixture:
+A non-interactive Linux dry run uses the same guarded preview:
 
 ```sh
-./slay -d "$demo" -t node_modules -D -y --dry-run
+./slay -d "$demo" -t node_modules --include-sensitive -D -y --dry-run
 ```
 
-Keep `--dry-run` when exploring a new scan. Removing it from a batch command authorizes permanent removal. Do not run destructive tests on a real checkout, home directory or system root.
+Keep `--dry-run` when testing. Removing it from that batch command authorizes permanent deletion. Native macOS and Windows deletion (including CLI removal previews) is currently refused; use the read-only JSON scan instead.
 
-[Compatibility flags, configuration and public API →](docs/contract.md)
+[All targets, configuration, filters and API options →](docs/contract.md)
 
 ## How Slay works
 
 <p align="center">
-  <img src="docs/assets/slay-guard-flow.svg" alt="Slay resolves targets, inspects read-only candidates, asks for explicit authorization and permits guarded Linux removal only after safety checks" width="100%">
+  <img src="docs/assets/slay-guard-flow.svg" alt="Target discovery, read-only inspection, authorization and guarded Linux removal" width="100%">
 </p>
 
-**Discovery and measurement.** Target profiles and exclusions narrow the requested root. The walker does not descend through ordinary directory links. Size estimates count allocated file blocks when available, with a 4 KiB allowance per nested directory. Hard links count once per name, so the space actually recovered can be lower. Unknown measurements are distinct from zero.
+**Discovery.** Slay reads the chosen scope, skipping ordinary directory links and reserved private recovery names. A matching folder name identifies a candidate, not permission to delete one. Scan and measurement do not mutate candidates.
 
-**Review and output.** The terminal, aggregate JSON, streaming JSON and Node adapter use the same Blood implementation. Selection tracks identities; it does not authorize a later occupant of a reused path. Changing the scan scope clears the old selection. Completed terminal rows remain visible but cannot be removed again without a fresh scan.
+**Authorization.** The terminal displays the requested paths before accepting a new confirmation. Batch removal requires explicit target names; machine-mode batches require `-y`. Dry-run remains non-mutating. Selection uses scan identities, so approval does not transfer to a replacement folder at the same path.
 
-**Removal and recovery.** The Linux guard checks the scan identity, ancestor chain, mount and preflight manifest. Entries move into private no-overwrite staging before deletion. Failures can leave partial cleanup or a preserved recovery directory; inspect its `item` and `pending` entries, and never overwrite a new folder at its original name or retry blindly. An outcome is not a filesystem snapshot or a same-privilege adversary guarantee. Slay reserves recovery names of the form `.slay-<32 hex digits>`: ordinary scans ignore them even with `--no-ignore-default`, and guarded removal refuses a target containing one. Inspect recovery data manually instead of asking Slay to clear it.
+**Guarded removal (Linux).** Before cleanup, Slay checks identity, ancestors, mount boundaries and the preflight directory manifest. It moves entries through unique private staging names without replacing existing objects. A failed operation can leave a partially cleaned tree or a recovery directory; see [recovery and safety limits](#safety-and-limits).
 
-**Compatibility adapter.** The [small Node package](adapter/index.ts) maps the Observable API to a trusted native subprocess; it is not the cleanup engine. With the native executable built in the repository root, on Linux run:
+**Programmable access.** Aggregate JSON, JSON streams and the terminal share the Blood core. The small TypeScript adapter preserves the npkill Observable API and delegates native filesystem operations to a trusted executable. Injected read services never authorize live removal. From the repository root, with Linux `./slay` built:
 
 ```sh
 (cd adapter && npm ci --ignore-scripts && SLAY_BIN="$PWD/../slay" npm test)
 ```
 
-For packaged-consumer setup, see the [distribution rehearsal draft](https://github.com/ThunderKhan/slay/pull/18). Only use a verified native executable at the absolute `SLAY_BIN` path.
+See the [adapter contract](adapter/index.ts), [compatibility evidence](docs/evidence/T013-ADAPTER-SERVICES.md) and [package install rehearsal](https://github.com/ThunderKhan/slay/pull/18). Only use a verified native executable at an absolute `SLAY_BIN` path.
 
 ## Platform support
 
-Evidence is from the specified integration and distribution snapshots, not every historical main checkout or every filesystem.
-
 | Capability | Linux x86-64 | macOS arm64 | Windows x86-64 |
-| --- | --- | --- | --- |
-| Native build and read-only CLI discovery | Verified | Verified | Verified |
-| Terminal UI | PTY regression suite | Baseline PTY smoke | Real-console acceptance in research; not yet claimed |
-| Node adapter read-only consumer | Verified | Verified | Verified |
-| Native permanent removal | Guarded Linux fixtures | **Disabled** | **Disabled** |
-| Local package rehearsal | Draft CI passed | Draft CI passed | Draft CI passed |
+|---|---|---|---|
+| Native CLI and read-only scan | Verified | Verified on prior snapshots | Verified |
+| Interactive terminal | PTY regression suite | Prior PTY smoke | Real-console fixture checks |
+| Node adapter read-only access | Verified | Verified on prior snapshots | Verified |
+| Native removal | Guarded disposable fixtures | **Disabled** | **Disabled** |
+| Clean install / uninstall | Verified rehearsal | Verified on prior snapshots | Verified rehearsal |
 
-The macOS and Windows refusal tests demonstrate that unsupported removal does not mutate the fixture. Separate research into native handle-based removal is **not** part of the production removal path.
+For the pinned application revision [`db56fdb`](https://github.com/ThunderKhan/slay/tree/db56fdbc991aa85445a0b4049c670cead0a8b240), the Linux, Windows and reference jobs passed in [Slay CI](https://github.com/ThunderKhan/slay/actions/runs/52842203655); Linux and Windows clean installs passed in the [distribution rehearsal](https://github.com/ThunderKhan/slay/actions/runs/52842203622). The matching macOS jobs were still queued when this README was prepared. Earlier native macOS discovery and installer evidence is retained in the [integration ledger](docs/evidence/T013.md).
+
+Refusal tests on Windows demonstrate nonmutation, not deletion support. Narrow [Windows handle and recovery research](https://github.com/ThunderKhan/slay/actions/runs/52839769010) and [macOS recovery inspection](https://github.com/ThunderKhan/slay/actions/runs/52839510167) are separate experimental proofs, not product removers. No installer or registry package has been published.
 
 ## Measured evidence
 
-The [T013 integration CI](https://github.com/ThunderKhan/slay/actions/runs/52529046850) passed on `e51d6f8`, including Linux regressions, native macOS/Windows checks, and pinned-reference comparisons. The profile matrix exercises all 69 frozen rules across 20 built-in profiles. See [individual test cases and remaining differences](docs/evidence/T013.md).
+Observed completion-time medians on 64 generated candidate folders, comparing Slay with [npkill `ca908483`](https://github.com/voidcosmos/npkill/tree/ca908483869c51ccf81dcde05a717c165b053785). Both implementations ran on the same hosted Linux runner (four logical CPUs, Intel Xeon 6973P-C; reference Node v24.22.3). The benchmark verified candidate paths, allocation, age and risk flags before accepting timings.
 
-The [T014 distribution rehearsal](https://github.com/ThunderKhan/slay/actions/runs/52529739822) passed clean archive install, integrity checks, version, native scan, typed adapter consumer and uninstall on all three hosts. Its tested revision is [`ff7cf5d`](https://github.com/ThunderKhan/slay/tree/ff7cf5d50984ee19bc44019cd066ba2767f570b5), not a tagged release. The [standard Slay CI](https://github.com/ThunderKhan/slay/actions/runs/52529739784) also passed for that tree.
+| Same workload | Slay first-touch / warm | npkill first-touch / warm |
+|---|---:|---:|
+| Discovery only | **2.55 / 2.16 ms** | 198.97 / 197.83 ms |
+| Discovery + size + age | **3.14 / 2.75 ms** | 233.99 / 225.51 ms |
 
-### Equivalent-workload benchmark
+All 4,096 candidate observations across 64 process runs matched independent expectations. The measured earlier Slay binary was 1,469,616 bytes. Each mode used eight first-touch and eight warm-repeat samples. Full-stat first-touch times ranged from 2.92–186.39 ms for Slay and 211.83–503.73 ms for npkill.
 
-The following are observed completion-time medians on 64 synthetic candidate folders on a hosted Linux runner (four logical CPUs, Intel Xeon 6973P-C). Both tools' candidate paths, allocated size, age and risk flags were checked against the same expectations before timing was reported. Each mode had eight first-touch and eight warm-repeat samples for each tool. The reference was pinned to [npkill `ca908483`](https://github.com/voidcosmos/npkill/tree/ca908483869c51ccf81dcde05a717c165b053785), with Node v24.22.3.
+[Benchmark fixture and every raw observation](https://github.com/ThunderKhan/slay/actions/runs/52529739822/artifacts/18148291730) · [original distribution run](https://github.com/ThunderKhan/slay/actions/runs/52529739822) · [tested revision `ff7cf5d`](https://github.com/ThunderKhan/slay/tree/ff7cf5d50984ee19bc44019cd066ba2767f570b5)
 
-| Workload | Slay first-touch / warm | npkill first-touch / warm |
-| --- | ---: | ---: |
-| Discovery only | 2.55 / 2.16 ms | 198.97 / 197.83 ms |
-| Discovery + size + age | 3.14 / 2.75 ms | 233.99 / 225.51 ms |
+This includes process startup and measures one synthetic workload, not general performance or the final candidate's binary size. First-touch is not an evicted cold cache. GNU time peak RSS is not total concurrent process-tree memory. Controlled cold-cache testing, complete platform parity and release approval remain open.
 
-Across both modes, all **4,096 candidate observations** from 64 measured process runs matched the independent expected output.
-
-The measured binary was 1,469,616 bytes. Full-stat first-touch runs ranged from 2.92 to 186.39 ms for Slay and from 211.83 to 503.73 ms for npkill. The [raw benchmark artifact](https://github.com/ThunderKhan/slay/actions/runs/52529739822/artifacts/18148291730) retains every observation, first-result timing, completion time, GNU time peak RSS, hardware, binary digest and exact source revision. Its SHA-256 is `18b90e0cae065d1fcffc7b73e34c0d2c9bc6423ea88c21ae75f8a90b23d4a1d9`.
-
-This fixture includes process startup, does not represent all workloads, and does not establish a general speedup. **First-touch is not an evicted OS cold cache.** GNU time peak RSS is not simultaneous process-tree memory. Genuine cold-cache tests on a dedicated machine, full platform parity and release approval remain separate gates.
+For developers, the [verification plan](docs/06_VERIFICATION.md), [case-by-case evidence](docs/evidence/T013.md) and [release blockers](docs/evidence/T013_ACCEPTANCE_REVIEW.md#release-blockers) explain how to reproduce checks and which guarantees are still missing.
 
 ## Safety and limits
 
-- Keep a separate disposable test fixture; do not test deletion on personal files. A dependency folder name or large size does not prove the data is disposable.
-- Sensitive results are hidden by default. For destructive batches, explicitly provide `-d` when configuration defines a root, and verify every target.
-- No trash/recycle-bin guarantee: successful Linux removal is permanent. A failed operation may leave private staging requiring manual inspection.
-- Linux safety tests assume a trusted account and private staging, not adversarial processes with the same privileges. macOS and Windows removal stays fail-closed until native containment and recovery are independently established.
+- Successful Linux deletion is permanent. There is no trash or recycle-bin guarantee. Do not test it on personal data, a checkout, a home directory or a system root.
+- Displayed size estimates allocated blocks, not the guaranteed bytes eventually freed. Hard-linked names may share blocks; unknown metrics are not zero.
+- The guard rejects uncertain identities and reserves recovery names matching `.slay-<32 hex digits>`. Ordinary discovery skips those names even with `--no-ignore-default`; guarded cleanup refuses a target containing one.
+- After an interruption, inspect the preserved staging directory and its `item` or `pending` entries manually. Never assume the original name still contains the same folder and never retry blindly.
 
-[Verification and release requirements](docs/06_VERIFICATION.md) · [Linux removal boundary](docs/tickets/T009_REMOVAL.md)
-
-## FAQ
-
-**Why Blood instead of a wrapper around npkill?** Slay is an original native implementation. Using one Blood core for scanning, terminal output and removal gives a single safety boundary. The optional TypeScript adapter preserves the consumer-facing RxJS workflow.
-
-**Can I install Slay with npm yet?** No official package or binary has been published. The distribution draft verifies local native archives and a private npm adapter tarball, not a registry release.
-
-**Does the displayed size equal space freed?** Not necessarily. Slay estimates allocation and counts hard-linked names; an existing hard link or other filesystem behavior can prevent blocks being reclaimed.
-
-**Can I use it on Windows or macOS?** Read-only native discovery and the Node consumer have passed the listed host tests. Real native removal is disabled on both. Use JSON output rather than assuming complete Windows interactive parity.
-
-**Is Slay a complete drop-in replacement for npkill?** Not yet. The pinned-reference comparisons provide evidence for specific cases; the [compatibility contract](docs/contract.md) and [integration ledger](docs/evidence/T013.md) track unresolved behavior.
+The Linux safety model assumes a trusted account and private staging, not defense against adversarial processes with the same privileges. The native removal behavior on arbitrary Windows and macOS trees, including interruptions and link aliases, is still unproved and disabled. See the [removal boundary](docs/tickets/T009_REMOVAL.md).
 
 ## Documentation and attribution
 
-- [Documentation index](docs/01_INDEX.md) · [Product requirements](docs/02_PRD.md) · [Implementation plan and tickets](docs/11_IMPLEMENTATION_PLAN.md)
-- [Architecture decision](docs/10_ARCHITECTURE_DECISION.md) · [Technical requirements](docs/04_TRD.md) · [Terminal interaction](docs/05_UI_UX.md)
-- [Compatibility contract](docs/contract.md) · [Reference baseline](docs/REFERENCE.md) · [Current state](STATE.md)
-- [Engineering principles](ENGINEERING.md) · [Agent guidance](AGENTS.md) · [README asset provenance](docs/assets/README.md)
+- [Product requirements](docs/02_PRD.md) · [Technical architecture](docs/10_ARCHITECTURE_DECISION.md) · [Terminal interaction](docs/05_UI_UX.md)
+- [Compatibility contract](docs/contract.md) · [Pinned upstream reference](docs/REFERENCE.md) · [Implementation and state](STATE.md)
+- [Engineering principles](ENGINEERING.md) · [Agent guidance](AGENTS.md) · [Original artwork and screenshot provenance](docs/assets/README.md)
 
-Slay code is [MIT licensed](LICENSE). It targets the behavior of npkill, with [upstream attribution](docs/NOTICE.md) retained for adapted material. Blood and its applicable third-party and Unicode notices are included in the draft distribution tooling. The README wordmark, badges and explanatory diagram are original Slay artwork; the terminal illustration is derived from real fixture output.
+Slay code is [MIT licensed](LICENSE). Upstream npkill attribution is preserved in [NOTICE](docs/NOTICE.md). The native CLI is implemented in Blood, with the applicable Blood and Unicode notices included by draft distribution tooling. The katana mark, wordmark, badges and explanatory graphic are original Slay assets; the pictured terminal is real fixture output.

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="380" height="100" viewBox="0 0 380 100" role="img" aria-labelledby="title desc">
+  <title id="title">SLAY</title>
+  <desc id="desc">A stylized curved katana with a crimson tip and abstract droplet, alongside a geometric SLAY wordmark.</desc>
+  <g>
+    <rect x="3" y="3" width="94" height="94" rx="21" fill="#171419" stroke="#493139" stroke-width="1.5"/>
+    <!-- A rising curved profile and pointed tip; a separate narrow hamon line. -->
+    <path d="M36 58C53 48 67 35 82 17L84 12C80 16 77 18 73 20C60 34 47 44 30 51L36 58Z" fill="#F5E9DE"/>
+    <path d="M36 58C53 48 67 35 82 17C68 38 55 53 39 62Z" fill="#B7B2B1"/>
+    <path d="M58 44Q72 31 80 20C76 29 67 40 60 47L54 50Z" fill="#F04A55"/>
+    <path d="M56 47.6 62 51.4 59.8 54.4 55 51.2Z" fill="#F04A55"/>
+    <path d="M70 48C72.2 51.4 73 52.7 73 54.6A3 3 0 0 1 67 54.6C67 52.7 67.8 51.4 70 48Z" fill="#F04A55"/>
+    <!-- Handle, tsuba and an abstract diamond wrap, drawn as flat vectors. -->
+    <path d="M19 78 37 60 43 66 25 84Q22.5 86 19 83Q17 81 19 78Z" fill="#E8DCD2"/>
+    <path d="M32 53 46 66 42 70 28 57Z" fill="#F5E9DE"/>
+    <path d="M21 78 25 74 29 78 25 82ZM28 71 32 67 36 71 32 75ZM35 64 38 61 41 64 38 67Z" fill="#A51D35"/>
+  </g>
+  <g transform="translate(121 20) skewX(-7)" fill="#F5E9DE">
+    <path d="M10 0H52V12H15L11 16V21L15 25H39L52 38V50L40 62H0V50H36L40 46V42L36 38H12L0 26V11Z"/>
+    <path d="M66 0H79V49H115V62H66Z"/>
+    <path fill-rule="evenodd" d="M145 0H165L187 62H173L169 49H142L137 62H123ZM147 36H164L156 11H155Z"/>
+    <path d="M181 0H196L211 26 225 0H240L218 39V62H204V39Z"/>
+  </g>
+  <path d="M337 88h28l-3 4h-28Z" fill="#F04A55"/>
+</svg>
