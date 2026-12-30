@@ -1,0 +1,129 @@
+namespace observation
+
+// A recovery inspector, not an automatic restore or retry. Even the exact
+// expected mode/owner is not proof of private access when ACLs are involved.
+fn stage_name(name: str) -> bool {
+    if name.len()!=38 || !name.starts_with(".slay-") { return false }
+    for b in std.bytes.of_str(name[6..38].clone()) {
+        if !((b>=48 && b<=57) || (b>=97 && b<=102)) { return false }
+    }
+    true
+}
+
+// Keep "unavailable" distinct from absence. We do not ask the kernel to
+// synthesize default values for unsupported attributes (PACK_INVAL_ATTRS).
+fn security_status(bytes: std.bytes.Bytes) -> str {
+    if bytes.len()<24 { return "unavailable" }
+    let p=bytes.view_of()
+    let size=std.bytes.load_u32_le(p,0).to_u64()
+    if size<24 || size>bytes.len() || std.bytes.load_u32_le(p,8)!=0 ||
+       std.bytes.load_u32_le(p,12)!=0 || std.bytes.load_u32_le(p,16)!=0 ||
+       std.bytes.load_u32_le(p,20)!=0 { return "unavailable" }
+    if std.bytes.load_u32_le(p,4)==0x80000000 && size==24 { return "unavailable" }
+    if std.bytes.load_u32_le(p,4)!=0x80400000 || size<32 { return "unavailable" }
+    let offset=std.bytes.load_u32_le(p,24).to_u64()
+    let payload=std.bytes.load_u32_le(p,28).to_u64()
+    let start=24+offset
+    if start<32 || start>size || payload==0 || payload>size-start { return "unavailable" }
+    // Valid returned reference, but ACL entries and inheritance have not been
+    // interpreted or proved safe. Even an apparently empty packet is not a
+    // reason to claim exclusive access or grant mutation.
+    "returned_unreviewed"
+}
+
+fn acl_status(fd: std.os.DirFd) -> str needs { DarwinObservation } {
+    let bytes=std.bytes.Bytes.zeroed(8192)
+    {
+        let buf=bytes.slice_mut(0,8192)
+        let _=DarwinObservation.held(fd.raw_fd(),AttributeList {common:0x80400000},mut buf,8192,4) catch {_=>{return "unavailable"}}
+    }
+    security_status(bytes)
+}
+
+fn owned_mode(dir: std.os.DirFd, euid: u32) -> bool needs { std.os.Libc } fails { std.os.Errno } {
+    let raw=dir.fstatat(".",std.os.AT_SYMLINK_NOFOLLOW)?
+    let st=std.sys.stat_meta(raw)
+    st.kind is .Dir && (st.mode & 4095)==448 && std.sys.stat_uid(raw)==euid
+}
+
+fn slot_kind(fd: std.os.DirFd, name: str) -> str needs { std.os.Libc } fails {std.os.Errno} {
+    let raw=fd.fstatat(name,std.os.AT_SYMLINK_NOFOLLOW)?
+    let kind=std.sys.stat_meta(raw).kind
+    if kind is .Dir { "directory" }
+    else if kind is .File { "file" }
+    else if kind is .Symlink { "symlink" }
+    else { "other" }
+}
+
+// Read every raw entry without following it or silently omitting malformed
+// UTF-8. Bound memory and never touch the contents of an interrupted slot.
+fn slot_report(fd: std.os.DirFd) -> Vec<str> needs { std.os.Libc } fails {std.os.Errno} {
+    let names=Vec.new<str>()
+    let cursor=std.os.DirCursor.new()
+    let buf=std.bytes.Bytes.zeroed(8192)
+    loop {
+        let .Some(entry)=cursor.next(fd,mut buf,8192)? else {break}
+        let name=std.bytes.to_str(buf.view_range(entry.name_off,entry.name_off+entry.name_len)) catch {_=>{fail std.os.Errno {code:std.os.EINVAL}}}
+        if name.is_empty() || name=="." || name==".." || name.contains("/") ||
+           name.contains("\x00") || names.len()>=128 { fail std.os.Errno {code:std.os.EINVAL} }
+        names.push(name)
+    }
+    names.sort_by { a,b=>a.cmp(b) }
+    let slots=Vec.new<str>()
+    for name in names {
+        let kind=slot_kind(fd,name)?
+        slots.push("{\"name\":${std.json.encode(name)},\"kind\":${std.json.encode(kind)}}")
+    }
+    slots
+}
+
+fn staged_details(fd: std.os.DirFd, s: Stamp) -> Option<str> needs { DarwinObservation, std.os.Libc } {
+    let uid=DarwinObservation.euid()
+    if !(owned_mode(fd,uid) ?? false) { return .None }
+    let acl=acl_status(fd)
+    let slots=slot_report(fd) catch {_=>{return .None}}
+    let .Some(after)=held(fd) else {return .None}
+    if !stable(s,after,true) || !(owned_mode(fd,uid) ?? false) || acl_status(fd)!=acl { return .None }
+    .Some("{\"decision\":\"manual-inspection-only\",\"uid\":$uid,\"mode\":\"0700\",\"acl\":${std.json.encode(acl)},\"slots\":[${std.text.join(slots,",")}]}")
+}
+
+fn observation_leaf(fd: std.os.DirFd, s: Stamp, inspect: bool) -> Option<Stamp> needs { DarwinObservation,std.os.Libc } {
+    if !inspect {return .Some(s.clone())}
+    let .Some(details)=staged_details(fd,s) else {return .None}
+    let result=s.clone()
+    result.inspection = details
+    .Some(result)
+}
+
+test "recovery stage names are exact and bounded" {
+    assert stage_name(".slay-0123456789abcdef0123456789abcdef")
+    for name in [".slay-", ".slay-0123456789ABCDEF0123456789ABCDEF",
+                 "slay-0123456789abcdef0123456789abcdef",
+                 ".slay-0123456789abcdef0123456789abcdef/"] {
+        assert !stage_name(name)
+    }
+}
+
+test "missing and malformed security attributes cannot mean empty ACL" {
+    let p=std.bytes.Bytes.zeroed(64)
+    assert security_status(p)=="unavailable"
+    {
+        let b=p.slice_mut(0,64)
+        std.bytes.store_u32_le_slice(mut b,0,24)
+        std.bytes.store_u32_le_slice(mut b,4,0x80000000)
+    }
+    assert security_status(p)=="unavailable"
+    {
+        let b=p.slice_mut(0,64)
+        std.bytes.store_u32_le_slice(mut b,0,64)
+        std.bytes.store_u32_le_slice(mut b,4,0x80400000)
+        std.bytes.store_u32_le_slice(mut b,24,8)
+        std.bytes.store_u32_le_slice(mut b,28,33)
+    }
+    assert security_status(p)=="unavailable"
+    {
+        let b=p.slice_mut(0,64)
+        std.bytes.store_u32_le_slice(mut b,28,32)
+    }
+    assert security_status(p)=="returned_unreviewed"
+}

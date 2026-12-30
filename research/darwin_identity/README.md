@@ -3,8 +3,9 @@
 This Blood 0.0.26 experiment records a candidate directory's exact path and its
 entire chain of directory identities, starting at `/`. It emits JSON or `null`.
 It is **not** linked to Slay, and its FFI allowlist contains only
-`fgetattrlist` and `getattrlistat`. It does not open leaves, enumerate contents,
-create a staging directory, or remove anything.
+`fgetattrlist`, `getattrlistat`, and `geteuid`. It does not open leaves, create a
+staging directory, or remove anything. The separate recovery mode can
+inspect a private-looking stage's first-level names without following them.
 
 At each component it compares a no-follow name observation to the held
 directory descriptor, then checks the name again on unwind. Every observation
@@ -46,3 +47,46 @@ native independent review of any future mutator remain separate gates.
 The existing [descriptor experiment](https://github.com/ThunderKhan/slay/tree/a7e543e1a432ff26a80d2e09a97bfe579009e634/research/darwin_guard)
 and [metadata-only staging experiment](https://github.com/ThunderKhan/slay/tree/c32feb66ee26850bcb7f884ee743f6752cc7e1f3/research/darwin_metadata)
 cover different controlled fixtures. Neither is a production macOS remover.
+
+## Interrupted-stage inspection (read only)
+
+The separate `--inspect-stage ROOT STAGE` mode accepts a strict
+`.slay-` + 32-lowercase-hex name below the exact workspace chain (no
+link or physical volume crossing). It opens the stage as a directory,
+requires owner == current effective UID and exact mode 0700, enumerates
+bounded raw names, and uses no-follow stat on each first-level slot.
+It rechecks stage identity/change time, ownership, mode, and extended
+security status before returning. Output distinguishes a directory, file,
+link itself or other object. Unknown names are preserved and never
+interpreted as commands. Missing/uncertain identity, owner/mode, malformed
+names or enumeration failure returns null. No journal of past observations
+is invented: compare the returned chain against saved evidence before
+drawing any conclusions about a replacement.
+
+**Mode 0700 does not prove exclusive access.** Darwin ACLs may override
+mode-bit assumptions. The descriptor security query requests only
+`ATTR_CMN_RETURNED_ATTRS | ATTR_CMN_EXTENDED_SECURITY` with
+`FSOPT_REPORT_FULLSIZE` (without `FSOPT_PACK_INVAL_ATTRS`).
+Missing, failed, oversized, or invalid-length/reference attributes return
+`unavailable`, rather than implying an empty ACL. A bounded returned
+reference reports `returned_unreviewed`; it is not a validation of ACL
+entries or inheritance. Apple's
+[published getattrlist ABI](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/man/man2/getattrlist.2)
+and [attrlist flags](https://github.com/apple-oss-distributions/xnu/blob/f6217f891ac0bb64f3d375211650a4c1ff8ca1ea/bsd/sys/attr.h)
+describe returned attributes and variable security data. The SDK check
+validates the bit values and reference layout. All reports explicitly
+say `manual-inspection-only`; no branch can resume or restore a removal.
+
+In the native recovery fixture, a child moves disposable objects into
+`dir-0` and `pending` using Darwin's documented exclusive rename,
+checks collision refusal, and exits without completing the staged
+operation. The parent creates a replacement at the original name,
+inspects the preserved slots twice, independently checks their contents,
+rejects broad mode bits, checks a real added ACL, and tests a replaced
+stage and a link slot. This is deterministic process interruption and
+preservation evidence, **not** a proof of power-loss durability,
+authentication of a recovery journal, atomic restore, arbitrary
+same-user-write protection, or production cleanup. The proof package
+still imports no mutation FFI; its new allowlisted symbol is the read-only
+`geteuid` identity query. Run the fixture via
+`python3 verify_recovery.py "$bin"` on macOS only.

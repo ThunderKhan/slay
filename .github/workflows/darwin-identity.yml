@@ -32,6 +32,7 @@ jobs:
           blood test
           blood build -o "$RUNNER_TEMP/darwin-observation"
           python3 verify.py "$RUNNER_TEMP/darwin-observation"
+          python3 verify_recovery.py "$RUNNER_TEMP/darwin-observation"
       - name: Check shipped Slay entry points still refuse deletion
         run: |
           set -euo pipefail

@@ -45,3 +45,9 @@ _Static_assert(ATTR_CMN_FILEID==0x02000000 && ATTR_CMN_OBJTYPE==8 &&
                ATTR_CMN_CRTIME==0x200 && ATTR_CMN_CHGTIME==0x800 &&
                FSOPT_NOFOLLOW==1,
                "metadata-only attribute masks changed");
+
+_Static_assert(FSOPT_REPORT_FULLSIZE == 4 && ATTR_CMN_EXTENDED_SECURITY == 0x00400000,
+               "extended security query changed");
+_Static_assert(sizeof(attrreference_t) == 8 && offsetof(attrreference_t, attr_length) == 4,
+               "security reference layout changed");
+_Static_assert(sizeof(uid_t) == 4 && RENAME_EXCL == 4, "fixture types or flags changed");

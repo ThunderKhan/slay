@@ -14,11 +14,12 @@ struct AttributeList {
     fork: u32 = 0
 }
 extern service DarwinObservation {
+    fn euid() -> u32 = "geteuid"
     fn held(fd: i32, request: AttributeList, @ptr mut bytes: [u8], len: u64, flags: u64) -> i32 fails { std.os.Errno } = "fgetattrlist"
     fn named(fd: i32, @ptr name: [u8], request: AttributeList, @ptr mut bytes: [u8], len: u64, flags: u64) -> i32 fails { std.os.Errno } = "getattrlistat"
 }
 
-struct Stamp { mount: str, inode: u64, born: str, change: str }
+struct Stamp { mount: str, inode: u64, born: str, change: str, inspection: str = "" }
 
 fn decode(bytes: std.bytes.Bytes) -> Option<Stamp> {
     if bytes.len() != 76 { return .None }
@@ -79,7 +80,7 @@ fn record(s: Stamp) -> str { "[${std.json.encode(s.mount)},${s.inode},${std.json
 // again on unwind while both descriptors still exist; never infer continuous
 // attachment after the last observation.
 fn below(parent: std.os.DirFd, parts: Vec<str>, root_depth: u64, at: u64, mount: str,
-         mut chain: Vec<str>) -> Option<Stamp> needs { std.os.Libc, DarwinObservation } {
+         mut chain: Vec<str>, inspect: bool) -> Option<Stamp> needs { std.os.Libc, DarwinObservation } {
     let name=parts[at]
     let .Some(before)=named(parent,name) else { return .None }
     let child=parent.open_dir_at_nofollow(name) catch {_=>{return .None}}
@@ -89,7 +90,7 @@ fn below(parent: std.os.DirFd, parts: Vec<str>, root_depth: u64, at: u64, mount:
         else {
             chain.push(record(s))
             let expected_mount=if at+1==root_depth {s.mount} else {mount}
-            let final: Option<Stamp> = if leaf {.Some(s.clone())} else {below(child,parts,root_depth,at+1,expected_mount,mut chain)}
+            let final: Option<Stamp> = if leaf {observation_leaf(child,s.clone(),inspect)} else {below(child,parts,root_depth,at+1,expected_mount,mut chain,inspect)}
             if named(parent,name) is .Some(after) {
                 if stable(s,after,leaf) { final } else { .None }
             } else { .None }
@@ -99,18 +100,18 @@ fn below(parent: std.os.DirFd, parts: Vec<str>, root_depth: u64, at: u64, mount:
     result
 }
 
-fn observation(root: str, target: str) -> Option<str> needs { std.os.Libc, DarwinObservation } {
+fn observation(root: str, target: str, inspect: bool) -> Option<str> needs { std.os.Libc, DarwinObservation } {
     if !std.os.macos() { return .None }
     let .Some(base)=exact_parts(root) else {return .None}
     let .Some(parts)=exact_parts(target) else {return .None}
-    if parts.len()<=base.len() {return .None}
+    if parts.len()<=base.len() || (inspect && !stage_name(parts[parts.len()-1])) {return .None}
     let i=0u64
     while i<base.len() {if parts[i]!=base[i] {return .None}; i+=1}
     let anchor=std.os.DirFd.open_dir_nofollow("/") catch {_=>{return .None}}
     let result=if held(anchor) is .Some(s) {
         let chain:Vec<str>=[record(s)]
-        if below(anchor,parts,base.len(),0,"",mut chain) is .Some(last) {
-            .Some("{\"root\":${std.json.encode(root)},\"target\":${std.json.encode(target)},\"chain\":[${std.text.join(chain,",")}],\"change\":${std.json.encode(last.change)}}")
+        if below(anchor,parts,base.len(),0,"",mut chain,inspect) is .Some(last) {
+            .Some("{\"root\":${std.json.encode(root)},\"target\":${std.json.encode(target)},\"chain\":[${std.text.join(chain,",")}],\"change\":${std.json.encode(last.change)}${if inspect {",\"stage\":${last.inspection}"} else {""}}}")
         } else { .None }
     } else { .None }
     anchor.close_quiet()
