@@ -54,7 +54,10 @@ fn open_literal_leaf(parent: u64, name: u64) -> Option<u64> needs { AliasRead, S
     let attrs=ObjectAttrs {size:48,pad0:0,parent,name,flags:0,pad1:0,sd:0,qos:0}
     let ios=IoResult {status:0,info:0}
     let h:u64=0
-    let rc=AliasRead.relative_open(mut h,0x00100080,attrs,mut ios,1,0x00200060)
+    // A metadata-only open is exempt from ordinary sharing checks on this
+    // host. READ_DATA makes a pre-existing writer incompatible. No read or
+    // write operation is issued; inability to acquire the handle is refusal.
+    let rc=AliasRead.relative_open(mut h,0x00100081,attrs,mut ios,1,0x00200060)
     if rc!=0 { return .None }
     if h==0 { return .None }
     if ios.status!=0 || ios.info!=1 { let _=StageRead.close(h); return .None }

@@ -55,3 +55,9 @@ interruption (never automatically retry), plus race/refusal and native product
 tests. A passing predicate is an observation, not removal permission. See
 [NtOpenFile](https://learn.microsoft.com/windows/win32/api/winternl/nf-winternl-ntopenfile)
 and [FILE_STANDARD_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_standard_info).
+
+The first alias run ([52838956336](https://github.com/ThunderKhan/slay/actions/runs/52838956336))
+refused duplicate and missing entries, but a metadata-only leaf open did not
+exclude a pre-existing writer. The negative fixture was retained. The probe
+now requires read-data access for sharing participation; it never reads the
+file payload or asks for write/delete. Inaccessible files must refuse.
