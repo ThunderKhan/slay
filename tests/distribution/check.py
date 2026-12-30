@@ -1,9 +1,11 @@
 """Rehearse a native install without touching PATH, home, or any real project."""
 import argparse
+import faulthandler
 import hashlib
 import io
 import json
 import os
+import signal
 from pathlib import Path
 import stat
 import subprocess
@@ -100,14 +102,22 @@ def check(binary, toolchain, policy, evidence_file=None):
         # Test exact end-user operation through the OS-native installer.
         # The internal Python pack/install remains useful independent tooling.
         def installed_cli(native_exe,native_env):
+            print("Checking installed CLI interactions", flush=True)
             evidence=verify_installed_product(native_exe,root/"installed CLI fixtures",policy,native_env)
             if dist.target()=="windows-x86_64":
                 subprocess.run([sys.executable,ROOT/"tests/terminal/windows_console.py",native_exe,
                                 "--removal-policy",policy],check=True,timeout=480,env=native_env)
             else:
                 from installed_pty import verify as verify_pty
+                print("Checking installed binary in its private PTY", flush=True)
+                # Terminal ioctls and fork are outside subprocess.run timeouts.
+                if sys.platform == "darwin":
+                    signal.alarm(60)
                 verify_pty(native_exe,root/"native tty",policy,native_env)
+                if sys.platform == "darwin":
+                    signal.alarm(180)
             return evidence,"verified"
+        print("Checking native installer in a temporary home", flush=True)
         evidence,console=verify_native_installer(bundle,digest,root/"native installer",env,
                                                   dist.target(),dist.VERSION,dist.binary_name(),installed_cli)
 
@@ -154,5 +164,16 @@ if __name__ == "__main__":
                    default="required" if dist.target()=="linux-x86_64" else "refused")
     p.add_argument("--evidence",type=Path)
     a=p.parse_args()
-    check(a.binary.resolve(strict=True),a.toolchain.resolve(strict=True),a.removal_policy,a.evidence)
+    # A stuck macOS job previously consumed the entire runner timeout without
+    # identifying a stage. SIGALRM emits the active Python frames and exits;
+    # unlike a watchdog thread, it introduces no threads before forkpty().
+    if sys.platform == "darwin":
+        faulthandler.register(signal.SIGALRM, chain=True)
+        signal.alarm(180)
+    try:
+        check(a.binary.resolve(strict=True),a.toolchain.resolve(strict=True),a.removal_policy,a.evidence)
+    finally:
+        if sys.platform == "darwin":
+            signal.alarm(0)
+            faulthandler.unregister(signal.SIGALRM)
     print("PASS native distribution integrity, one-command install, installed product and uninstall")
