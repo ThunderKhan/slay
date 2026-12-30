@@ -3,6 +3,15 @@ namespace stage_policy
 pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
     assert std.os.windows() && std.mem.size_of<AllowAce>() == 8 && std.mem.size_of<AclSizes>() == 12
     let args = std.os.args()
+    if args.len()==6 && args[0]=="--observe-recovery" {
+        let parent=std.num.parse_u64(args[1]) ?? 0
+        let receipt:Vec<str>=[args[2].clone(),args[3].clone(),args[4].clone(),args[5].clone()]
+        provide {std.Unsafe} {provide {StageRead,AliasRead} {
+            let label=if recovery_observation(parent,receipt) { "recorded-objects-present; inspect manually" } else { "unverified; inspect manually" }
+            std.sys.Stdio.write_out("$label\n")?
+        }}
+        return
+    }
     if !args.is_empty() && args[0] == "--alias-group" {
         let parents=Vec.new<u64>()
         for i in 1..args.len() { parents.push(std.num.parse_u64(args[i]) ?? 0) }

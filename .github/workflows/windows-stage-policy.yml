@@ -16,6 +16,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Fetch exact reviewed fixture primitives, never release sources
+        uses: actions/checkout@v4
+        with:
+          ref: 4ad2e79d11cc03c4c47fa9c0bc9a9cd3135171a7
+          path: pinned-stage-research
+          persist-credentials: false
+          sparse-checkout: research/windows_guard
       - name: Build isolated read-only probe with pinned Blood and run disposable fixtures
         shell: pwsh
         run: |
@@ -36,3 +43,15 @@ jobs:
           Pop-Location
           python tests/windows_stage_policy/check.py $probe
           if ($LASTEXITCODE -ne 0) { throw 'Windows stage policy fixture failed' }
+          $prepDir = Join-Path $env:RUNNER_TEMP "slay-recovery-code-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (Test-Path -LiteralPath $prepDir) { throw 'pre-existing stage proof build directory' }
+          New-Item -ItemType Directory $prepDir | Out-Null
+          python tests/windows_stage_policy/prepare/assemble.py pinned-stage-research/research/windows_guard $prepDir
+          if ($LASTEXITCODE -ne 0) { throw 'pinned bounded fixture assembly failed' }
+          $prepare = Join-Path $env:RUNNER_TEMP 'slay-disposable-stage-preparer.exe'
+          Push-Location $prepDir
+          & $compiler build -o $prepare
+          if ($LASTEXITCODE -ne 0) { throw 'bounded stage preparer did not build' }
+          Pop-Location
+          python tests/windows_stage_policy/recovery_check.py $prepare $probe
+          if ($LASTEXITCODE -ne 0) { throw 'separate process read-only recovery reporting failed' }

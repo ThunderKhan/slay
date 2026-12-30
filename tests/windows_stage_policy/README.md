@@ -61,3 +61,31 @@ refused duplicate and missing entries, but a metadata-only leaf open did not
 exclude a pre-existing writer. The negative fixture was retained. The probe
 now requires read-data access for sharing participation; it never reads the
 file payload or asks for write/delete. Inaccessible files must refuse.
+
+## Manual recovery after a process exits
+
+An independent, test-only preparer uses the
+[pinned guarded-staging research](https://github.com/ThunderKhan/slay/tree/4ad2e79d11cc03c4c47fa9c0bc9a9cd3135171a7/research/windows_guard).
+It takes **no arguments**, requires a fresh GitHub-hosted Windows x64 runner,
+verifies fixed local NTFS and the retained no-follow temp ancestry, creates an
+owner-only random directory without opening existing names, and makes one
+ordinary single-link marker in it. It stages its own verified candidate with
+the pinned no-replace handle rename. It never calls the research disposition
+or recursive removal functions. It creates a different occupant at the old
+name, records identities after staging, closes every handle and exits without
+restoring or cleaning up. The three marker files stay on the ephemeral runner.
+
+A separate process, compiled without create/write/delete/rename APIs, receives
+a read-only parent handle and the receipt. It verifies the parent and stage
+identity, private DACL, no-follow pending directory, marker metadata and exact
+relative attachments. It reports either **recorded objects present** or
+**unverified**, always directing manual inspection. It neither reads document
+content nor treats the new occupant as the original. The harness checks two
+identical read-only reports, altered receipt fields and the wrong parent, then
+verifies the three files' bytes and IDs independently.
+
+The fixture is a controlled exit after the rename, not power-loss durability.
+Its trusted test receipt is in memory; no durable journal or full arbitrary
+tree audit is claimed. It cannot restore, finish or authorize a removal. The
+stage and three fixed names belong only to a generated fixture. Never point
+this experiment at an existing user's recovery directory.

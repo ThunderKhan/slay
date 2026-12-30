@@ -1,0 +1,91 @@
+// This isolated entrypoint is compiled ONLY with the exact previously reviewed
+// research commit. The package is never linked into the Slay release binary.
+namespace guard_probe
+
+fn token_for(id:Identity)->str { "${id.volume}:${id.low}:${id.high}" }
+fn receipt_for(s:Stamp)->str {
+    let id=token_for(s.id)
+    "$id:${s.changed}:${s.length}:${s.links}:${s.attrs}"
+}
+fn retained_volume(h:u64)->bool needs { Win,std.Unsafe } {
+    let p=alloc(64)
+    let fs=std.ffi.MutPtr.from_raw<u16>(p)
+    let serial:u32=0
+    let max_name:u32=0
+    let flags:u32=0
+    let ok=Win.volume_info(h,0,0,mut serial,mut max_name,mut flags,fs,32)!=0 &&
+        fs.read_at(0)==78 && fs.read_at(1)==84 && fs.read_at(2)==70 && fs.read_at(3)==83 && fs.read_at(4)==0
+    let _=Win.free(p)
+    ok
+}
+fn prepare_recovery(temp:str,random:str,token:u64) needs { Win,std.Unsafe,std.sys.Stdio } {
+    let sec=security(token)
+    let chain=collect_ancestors(temp)
+    let temp_handle=chain.handles[chain.handles.len()-1]
+    assert retained_volume(temp_handle) && validate_chain(chain)
+    let base_name="slay-report-$random"
+    let base=open_new(temp_handle,base_name,true,false,sec.sd)
+    check_private(base,sec.sid)
+    let base_id=identify(base,true)
+    assert base_id.volume==chain.ids[0].volume
+    chain.handles.push(base)
+    chain.ids.push(base_id)
+    chain.names.push(base_name.clone())
+    assert validate_chain(chain)
+    let outside=make_marker(base,"outside","unchanged sibling")
+    let candidate=open_new(base,"candidate",true,false,sec.sd)
+    check_private(candidate,sec.sid)
+    let candidate_id=identify(candidate,true)
+    let marker=make_marker(candidate,"marker","staged bytes")
+    assert Win.close(candidate)!=0
+    let .Some(expected)=snapshot_target(base,"candidate") else {assert false;return}
+    assert expected.id==candidate_id
+    let slot=".slay-00000000000000000000000000000001"
+    // The pinned research guard preflights its ordinary single-link manifest,
+    // creates a private new stage, nonreplacing-renames the VERIFIED target
+    // handle into pending and verifies the manifest again. Never call finish,
+    // dispose, cleanup, restore or deletion here.
+    let .Some(session)=stage_tree(chain,"candidate",expected,slot,sec.sd,sec.sid) else {assert false;return}
+    assert session.manifest.len()==1 && validate_chain(chain)
+    let .Some(stage_stamp)=stamp(session.stage) else {assert false;return}
+    let .Some(pending_stamp)=stamp(session.dir) else {assert false;return}
+    assert stage_stamp.id==session.stage_id && pending_stamp.id==candidate_id
+    let h=open_new(session.dir,"marker",false,false,0)
+    let .Some(marker_stamp)=stamp(h) else {assert false;return}
+    assert marker_stamp.id==marker && marker_stamp.links==1 && Win.close(h)!=0
+    assert absent(base,ascii_wide("candidate").view_of())
+    let replacement=open_new(base,"candidate",true,false,sec.sd)
+    assert identify(replacement,true)!=candidate_id
+    let keep=make_marker(replacement,"replacement","new occupant")
+    assert marker_ok(replacement,"replacement","new occupant",keep) && Win.close(replacement)!=0
+    assert marker_ok(base,"outside","unchanged sibling",outside)
+    assert Win.close(session.dir)!=0 && Win.close(session.stage)!=0
+    let parent=token_for(base_id)
+    // Directory stream sizes and directory link counts may be filesystem
+    // generated. Use full IDs for stage/root attachment; marker also has its
+    // post-staging timestamp and length. This receipt does not authorize action.
+    let stage=token_for(stage_stamp.id)
+    let pending=token_for(pending_stamp.id)
+    let saved=receipt_for(marker_stamp)
+    std.sys.Stdio.write_out("RECEIPT $base_name $parent $stage $pending $saved\n") ?? ()
+    for handle in chain.handles {assert Win.close(handle)!=0}
+    release_security(sec)
+}
+
+pub fn main() needs { std.sys.Env,std.sys.Random,std.sys.Stdio } fails { std.sys.IoError } {
+    assert std.os.windows() && std.os.args().is_empty()
+    assert (std.os.env("GITHUB_ACTIONS") ?? "")=="true" && (std.os.env("RUNNER_ENVIRONMENT") ?? "")=="github-hosted"
+    assert (std.os.env("RUNNER_OS") ?? "")=="Windows" && std.mem.size_of<ObjectAttributes>()==48
+    let temp=(std.os.env("RUNNER_TEMP") ?? "").replace("/","\\")
+    assert temp.len()>3 && temp[1..3].clone()==":\\" && !temp.contains("..")
+    let drive:Vec<u16>=[std.bytes.of_str(temp)[0].to_u16(),58,92,0]
+    let random=std.enc.hex_str(std.sys.Random.bytes(16) catch { _ => { assert false; [] } })
+    assert random.len()==32
+    provide {std.Unsafe} { provide {Win} {
+        assert Win.drive_type(drive.view_of())==3
+        let token:u64=0
+        assert Win.token(Win.process(),8,mut token)!=0
+        prepare_recovery(temp,random,token)
+        assert Win.close(token)!=0
+    }}
+}

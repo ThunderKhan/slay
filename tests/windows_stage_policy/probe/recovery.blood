@@ -1,0 +1,59 @@
+namespace stage_policy
+
+fn identity_token(v: NativeId) -> str { "${v.volume}:${v.low}:${v.high}" }
+fn marker_token(v: FileStamp) -> str {
+    let number=identity_token(v.id)
+    "$number:${v.changed}:${v.length}:${v.links}:${v.attrs}"
+}
+
+// Caller supplies only a known fixed literal. No raw filename, receipt or
+// discovered text is ever sent to NtOpenFile. A live handle is returned only
+// for a successful OPEN of an existing object; no create disposition exists.
+fn open_recovery_literal(parent:u64, literal:str, directory:bool) -> Option<u64> needs { AliasRead,StageRead,std.Unsafe } {
+    if parent==0 || !(literal==".slay-00000000000000000000000000000001" || literal=="pending" || literal=="marker") {return .None}
+    let raw=std.bytes.of_str(literal)
+    let data=AliasRead.allocate(0x40,(raw.len()+1)*2)
+    if data==0 { return .None }
+    let name=AliasRead.allocate(0x40,16)
+    if name==0 {let _=StageRead.release(data);return .None}
+    for i in 0..raw.len() {std.ffi.MutPtr.from_raw<u16>(data).write_at(i,raw[i].to_u16())}
+    std.ffi.MutPtr.from_raw<Name16>(name).write(Name16 {length:(raw.len()*2).to_u16(),max:((raw.len()+1)*2).to_u16(),pad:0,data})
+    let attrs=ObjectAttrs {size:48,pad0:0,parent,name,flags:0,pad1:0,sd:0,qos:0}
+    let ios=IoResult {status:0,info:0}
+    let h:u64=0
+    // READ_CONTROL|SYNCHRONIZE|FILE_READ_ATTRIBUTES|READ_DATA (LIST_DIRECTORY).
+    let options:u32=if directory {0x00200021} else {0x00200060}
+    let rc=AliasRead.relative_open(mut h,0x00120081,attrs,mut ios,1,options)
+    let freed_name=StageRead.release(name)==0
+    let freed_data=StageRead.release(data)==0
+    if rc!=0 || h==0 {return .None}
+    if ios.status!=0 || ios.info!=1 || !freed_name || !freed_data {let _=StageRead.close(h);return .None}
+    .Some(h)
+}
+
+fn observe_slots(parent:u64, receipt:Vec<str>, mut held:Vec<u64>) -> bool needs {AliasRead,StageRead,std.Unsafe} {
+    if receipt.len()!=4 || !private_stage_directory(parent) || !ntfs_parent(parent) {return false}
+    let .Some(base)=native_stamp(parent,true) else {return false}
+    if identity_token(base.id)!=receipt[0] {return false}
+    let .Some(stage)=open_recovery_literal(parent,".slay-00000000000000000000000000000001",true) else {return false}
+    held.push(stage)
+    if !private_stage_directory(stage) {return false}
+    let .Some(s)=native_stamp(stage,true) else {return false}
+    if s.id.volume!=base.id.volume || identity_token(s.id)!=receipt[1] {return false}
+    let .Some(pending)=open_recovery_literal(stage,"pending",true) else {return false}
+    held.push(pending)
+    let .Some(p)=native_stamp(pending,true) else {return false}
+    if p.id.volume!=base.id.volume || identity_token(p.id)!=receipt[2] {return false}
+    let .Some(marker)=open_recovery_literal(pending,"marker",false) else {return false}
+    held.push(marker)
+    let .Some(m)=native_stamp(marker,false) else {return false}
+    m.links==1 && m.id.volume==base.id.volume && marker_token(m)==receipt[3]
+}
+
+fn recovery_observation(parent:u64,receipt:Vec<str>) -> bool needs {AliasRead,StageRead,std.Unsafe} {
+    let held=Vec.new<u64>()
+    let observed=observe_slots(parent,receipt,mut held)
+    let clean=true
+    for h in held {if StageRead.close(h)==0 {clean=false}}
+    observed && clean
+}
