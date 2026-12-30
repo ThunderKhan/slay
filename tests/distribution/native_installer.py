@@ -22,14 +22,15 @@ def verify(bundle,digest,root,env,host,version,binary_name,verify_product):
         prefix=[shell,'-NoProfile','-NonInteractive','-File',ROOT/'tools/install.ps1']
         dest=local/'Slay'/'bin'/f'slay-{version}-{host}'
         record='.slay-native-install.json'
-        def install(archive,expected): return ['install','-Archive',archive,'-Sha256',expected]
+        def install(archive,expected,path=None):
+            return ['install','-Archive',archive,'-Sha256',expected,*(['-Destination',path] if path else [])]
         def uninstall(path=None): return ['uninstall',*(['-Destination',path] if path else [])]
     else:
         env['TMPDIR']=str(root)
         prefix=['/bin/sh',ROOT/'tools/install.sh']
         dest=home/'.local'/'bin'/f'slay-{version}-{host}'
         record='.slay-native-install'
-        def install(archive,expected): return ['install',archive,expected]
+        def install(archive,expected,path=None): return ['install',archive,expected,*([path] if path else [])]
         def uninstall(path=None): return ['uninstall',*([path] if path else [])]
 
     def run(args,success=True):
@@ -83,4 +84,19 @@ def verify(bundle,digest,root,env,host,version,binary_name,verify_product):
     assert (foreign/binary_name).read_bytes()==b'preserve foreign executable'
     run(uninstall())
     assert list(dest.iterdir())==[sentinel] and sentinel.read_bytes()==b'preserve'
+    # A custom install interrupted after its first owned file was removed can
+    # resume. Move that fixture member aside to model the on-disk state; don't
+    # inject a signal or mistake this for native product deletion recovery.
+    custom=root/'custom install with spaces'
+    run(install(bundle,digest,custom))
+    (custom/binary_name).rename(root/'first-owned-file')
+    keep=custom/'unrelated';keep.write_bytes(b'keep custom file')
+    changed=custom/'USAGE.md';original=changed.read_bytes()
+    changed.write_bytes(original+b'personal note')
+    before={p.name:p.read_bytes() for p in custom.iterdir()}
+    run(uninstall(custom),False)
+    assert {p.name:p.read_bytes() for p in custom.iterdir()}==before
+    changed.write_bytes(original)
+    run(uninstall(custom))
+    assert list(custom.iterdir())==[keep] and keep.read_bytes()==b'keep custom file'
     return result

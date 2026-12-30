@@ -137,7 +137,8 @@ def check(binary, toolchain, policy, evidence_file=None):
                 "binary_sha256":dist.sha(binary.read_bytes()),"removal_policy":policy,
                 "installed_product":evidence,"native_console":console,
                 "checksum_and_architecture":"verified","one_command_install":"verified",
-                "one_command_uninstall":"verified","os_native_installer":"verified","unrelated_files":"preserved"}
+                "one_command_uninstall":"verified","os_native_installer":"verified","unrelated_files":"preserved",
+                "partial_uninstall_retry":"verified from first-member-missing fixture"}
         if evidence_file is not None:
             with evidence_file.open("x",encoding="utf-8") as f:
                 json.dump(report,f,sort_keys=True,indent=2)

@@ -131,7 +131,7 @@ The Distribution rehearsal verifies the exact frozen release executable **after
 checksummed archive extraction** into an isolated user-local install. It checks
 all archive member bytes, package metadata, executable format, version, existing
 destination rejection, a changed-file or unrelated-directory uninstall refusal,
-and leaves unrelated data untouched during one-command uninstall. It uses no
+and leaves unrelated data untouched during one-command uninstall. It also exercises a custom install path with spaces. With the first owned file already missing, a modified remaining file blocks the uninstall without any additional changes; after restoration, retry removes only known files. This is a simulated partial-uninstall state, not a live process-interruption or kernel-recovery test. It uses no
 network for the native install transaction; the earlier compiler and optional
 adapter dependency preparation can use the network. Do not describe that as a
 network-isolated operating-system audit.
