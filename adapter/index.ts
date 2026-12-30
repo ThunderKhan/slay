@@ -392,8 +392,14 @@ export class Npkill implements NpkillInterface {
   }
   delete$(path:string,o:DeleteOptions={}):Observable<DeleteResult> {
     return defer(()=>{
+      // resolve() removes dot components and can change the selected object.
+      // Reject those components in the spelling supplied to this operation,
+      // before deriving a path for even a simulated or injected request.
+      const separator=process.platform==='win32'?/[\\/]/:'/'
+      if(typeof path==='string' && path.split(separator).some(part=>part==='.' || part==='..'))
+        throw Error('Invalid deletion request: dot path components are not allowed')
       const p=absolute(path)
-      if(dirname(p)===p || ['.','..'].includes(basename(path)) || !o || typeof o!=='object' || Array.isArray(o) ||
+      if(dirname(p)===p || !o || typeof o!=='object' || Array.isArray(o) ||
          Object.keys(o).some(k=>k!=='dryRun') || (o.dryRun!==undefined && typeof o.dryRun!=='boolean')) throw Error('Invalid deletion request')
       const dryRun=o.dryRun===true
       this.log(`Delete request ${p}${dryRun?' (dry run)':''}`)

@@ -47,6 +47,12 @@ export async function checkServices(Npkill, ops, parent, reference = false) {
     const sizeOnly = new Npkill({ fileWorkerService: { getSize: fileWorkerService.getSize } });
     assert.deepEqual(await once(sizeOnly.startScan$(root, { targets: ['node_modules'], performRiskAnalysis: false }).pipe(toArray())), [{ path: target }]);
     assert.equal((await once(api.delete$(target))).error.code, 'ENOTSUP');
+    const spelled = [root + '/sub/../node_modules', root + '/./node_modules'];
+    if (process.platform === 'win32') spelled.push(root + '\\sub\\../node_modules');
+    for (const path of spelled) {
+      await assert.rejects(once(api.delete$(path, { dryRun: true })), /dot path components/);
+    }
+    assert.deepEqual(await once(api.delete$(target, { dryRun: true })), { path: target, success: true });
   }
   assert.deepEqual(await once(api.delete$(target, { dryRun: true })), { path: target, success: true });
   assert.equal(readFileSync(marker, 'utf8'), 'intact');

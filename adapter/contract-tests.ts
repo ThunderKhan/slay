@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {accessSync,chmodSync,constants as fsConstants,mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs'
+import {accessSync,chmodSync,constants as fsConstants,mkdtempSync,mkdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {type Observable,firstValueFrom,lastValueFrom,of,ReplaySubject,Subject,toArray} from 'rxjs'
@@ -82,6 +82,30 @@ try {
   assert.equal(stoppedRows.length,1)
   const parallel=await Promise.all([native,new Npkill()].map(api=>lastValueFrom(api.startScan$(root,targets).pipe(toArray()))))
   for(const rows of parallel) assert.deepEqual(rows.map(r=>r.path).sort(),[a,b].sort())
+
+  // A relative file name is allowed, but dot components are not normalized
+  // into a different deletion request. No real remover is used in these cases.
+  const previousCwd=process.cwd()
+  process.chdir(root)
+  try {
+    let customDeletes=0
+    const readOnly=new Npkill({fileService:{
+      isValidRootFolder:()=>({isValid:true}),listDir:()=>of(),isDangerous:()=>({isSensitive:false}),
+      stopScan:()=>{},getSize:()=>of(0),getRecentModificationInDir:async()=>null,
+      delete:async()=>{customDeletes++;return false}
+    }})
+    const denied=['./file','a/./file','a/../file','file/.','file/..']
+    if(process.platform==='win32') denied.push('a\\..\\file','a\\./file','a/..\\file')
+    for(const path of denied) {
+      await assert.rejects(firstValueFrom(native.delete$(path,{dryRun:true})),/dot path components/)
+      await assert.rejects(firstValueFrom(readOnly.delete$(path)),/dot path components/)
+    }
+    for(const path of ['file','a/node_modules','name..suffix',...(process.platform==='win32'?[]:['a\\..\\file'])]) {
+      assert.deepEqual(await firstValueFrom(native.delete$(path,{dryRun:true})),{path:join(root,path),success:true})
+    }
+    assert.equal(customDeletes,0)
+    assert.equal(readFileSync(regular,'utf8'),'safe')
+  } finally {process.chdir(previousCwd)}
 
   const replay=logs(native)
   assert.match(replay.entries[0].message,/started/)
