@@ -27,3 +27,31 @@ limits: [Windows scan identity](../../docs/evidence/WINDOWS_SCAN_IDENTITY.md).
 Sources: [GetSecurityInfo](https://learn.microsoft.com/windows/win32/api/aclapi/nf-aclapi-getsecurityinfo),
 [OpenThreadToken](https://learn.microsoft.com/windows/win32/api/processthreadsapi/nf-processthreadsapi-openthreadtoken),
 [security descriptor control](https://learn.microsoft.com/windows/win32/secauthz/security-descriptor-control).
+
+## Repeated hardlink aliases: a separate read-only manifest check
+
+The optional proof mode takes two to four inherited **parent directory handles**
+rather than paths. For this bounded fixture all slots use the exact same
+literal UTF-16 basename, `leaf.bin`. `NtOpenFile` cannot create a file. It
+opens the existing single component relative to its checked NTFS parent with
+no-follow, no shared write/delete, and no write/delete authority. The probe
+keeps the opened leaves alive together, distinguishes slots by full parent
+identity, and compares full file IDs, volumes, raw change times, sizes,
+attributes and link counts. Every original handle and name is checked again
+before returning. A duplicate slot or unseen additional name is refused; two
+different files with equal payload and link count are not aliases.
+
+Seven native cases cover two nested entries, duplicate/missing entries,
+pre-existing write access, distinct files with matching counts, an external
+third alias, and an all-three positive control. Only the two in-tree names
+belong in that candidate's actual manifest: do not collect external names
+to make the count agree. The control is *not* containment proof or authority
+to touch that third name. No alias is unlinked, renamed or written by the probe.
+
+Still required for production: real enumeration and exact variable UTF-16 slot
+names, held ancestry, private staging and revalidation at every boundary,
+metadata changes caused by each legitimate name-only disposition, handling
+interruption (never automatically retry), plus race/refusal and native product
+tests. A passing predicate is an observation, not removal permission. See
+[NtOpenFile](https://learn.microsoft.com/windows/win32/api/winternl/nf-winternl-ntopenfile)
+and [FILE_STANDARD_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_standard_info).

@@ -1,0 +1,113 @@
+namespace stage_policy
+
+// A bounded manifest experiment, NOT a cleanup operation. Every fixture slot
+// has a distinct retained parent and the same literal, exact UTF-16 basename.
+// No API here can create, write, rename, set disposition, or follow a link.
+@repr(C) @derive(Copy)
+struct Name16 { length: u16, max: u16, pad: u32, data: u64 }
+@repr(C) @derive(Copy)
+struct ObjectAttrs { size: u32, pad0: u32, parent: u64, name: u64, flags: u32, pad1: u32, sd: u64, qos: u64 }
+@repr(C) @derive(Copy)
+struct IoResult { status: u64, info: u64 }
+@repr(C) @derive(Copy, Eq)
+struct NativeId { volume: u64 = 0, low: u64 = 0, high: u64 = 0 }
+@repr(C)
+struct FsName { chars: [u16;16] = [0;16] }
+
+@derive(Copy, Eq)
+struct FileStamp { id: NativeId, changed: i64, length: i64, links: u32, attrs: u32 }
+
+extern service AliasRead {
+    fn allocate(flags: u32, bytes: u64) -> u64 = "LocalAlloc"
+    fn relative_open(mut h: u64, access: u32, attrs: ObjectAttrs, mut ios: IoResult, share: u32, flags: u32) -> i32 = "NtOpenFile"
+    fn id(h: u64, class: u32, mut id: NativeId, size: u32) -> i32 = "GetFileInformationByHandleEx"
+    fn basic(h: u64, class: u32, mut value: std.sys.WinFileBasicInfo, size: u32) -> i32 = "GetFileInformationByHandleEx"
+    fn volume(h: u64, name: u64, len: u32, mut serial: u32, mut max_name: u32, mut flags: u32, mut fs: FsName, fs_len: u32) -> i32 = "GetVolumeInformationByHandleW"
+}
+
+fn native_stamp(h: u64, directory: bool) -> Option<FileStamp> needs { AliasRead, StageRead } {
+    if h == 0 { return .None }
+    let id = NativeId {}
+    if AliasRead.id(h,18,mut id,24)==0 || (id.low==0 && id.high==0) { return .None }
+    let tag = std.sys.WinFileAttrTagInfo { attrs:0, reparse_tag:0 }
+    if StageRead.tag(h,9,mut tag,8)==0 || (tag.attrs & 0x400)!=0 || tag.reparse_tag!=0 || ((tag.attrs & 0x10)!=0)!=directory { return .None }
+    let st = std.sys.WinFileStandardInfo {alloc_size:0,eof_size:0,num_links:0,delete_pending:0,dir:0,_pad:0}
+    if StageRead.standard(h,1,mut st,24)==0 || st.delete_pending!=0 || (st.dir!=0)!=directory || st.num_links==0 || st.eof_size<0 { return .None }
+    let b = std.sys.WinFileBasicInfo {creation_time:0,last_access_time:0,last_write_time:0,change_time:0,file_attributes:0,_pad:0}
+    if AliasRead.basic(h,0,mut b,40)==0 || b.change_time<=0 || b.file_attributes!=tag.attrs { return .None }
+    .Some(FileStamp { id, changed:b.change_time, length:st.eof_size, links:st.num_links, attrs:tag.attrs })
+}
+
+fn ntfs_parent(h: u64) -> bool needs { AliasRead } {
+    let serial:u32=0
+    let max_name:u32=0
+    let flags:u32=0
+    let fs=FsName {}
+    AliasRead.volume(h,0,0,mut serial,mut max_name,mut flags,mut fs,16)!=0 &&
+        fs.chars[0]==78 && fs.chars[1]==84 && fs.chars[2]==70 && fs.chars[3]==83 && fs.chars[4]==0
+}
+
+fn open_literal_leaf(parent: u64, name: u64) -> Option<u64> needs { AliasRead, StageRead } {
+    if parent==0 || name==0 { return .None }
+    // NtOpenFile, never NtCreateFile. Exact relative name, no open-by-ID,
+    // no case-insensitive flag. FILE_OPEN_REPARSE_POINT and NON_DIRECTORY.
+    let attrs=ObjectAttrs {size:48,pad0:0,parent,name,flags:0,pad1:0,sd:0,qos:0}
+    let ios=IoResult {status:0,info:0}
+    let h:u64=0
+    let rc=AliasRead.relative_open(mut h,0x00100080,attrs,mut ios,1,0x00200060)
+    if rc!=0 { return .None }
+    if h==0 { return .None }
+    if ios.status!=0 || ios.info!=1 { let _=StageRead.close(h); return .None }
+    .Some(h)
+}
+
+fn inspect_aliases(parents: Vec<u64>, name: u64, mut leaves: Vec<u64>) -> bool needs { AliasRead, StageRead } {
+    if parents.len()<2 || parents.len()>4 { return false }
+    let parents_seen=Vec.new<NativeId>()
+    let stamps=Vec.new<FileStamp>()
+    for parent in parents {
+        let .Some(p)=native_stamp(parent,true) else { return false }
+        if !ntfs_parent(parent) { return false }
+        // Same basename under the same parent ID is the same namespace entry,
+        // even if passed through independently opened numeric parent handles.
+        for seen in parents_seen { if seen==p.id { return false } }
+        parents_seen.push(p.id)
+        let .Some(h)=open_literal_leaf(parent,name) else { return false }
+        leaves.push(h)
+        let .Some(f)=native_stamp(h,false) else { return false }
+        if f.id.volume!=p.id.volume || f.links.to_u64()!=parents.len() { return false }
+        if !stamps.is_empty() && f!=stamps[0] { return false }
+        stamps.push(f)
+    }
+    // Check each observed attachment again while ALL initial leaf handles
+    // remain live. Never infer multi-link identity from matching file data.
+    for i in 0..parents.len() {
+        let .Some(p)=native_stamp(parents[i],true) else { return false }
+        if p.id!=parents_seen[i] { return false }
+        let .Some(still_held)=native_stamp(leaves[i],false) else { return false }
+        if still_held!=stamps[i] { return false }
+        let .Some(reopened)=open_literal_leaf(parents[i],name) else {return false}
+        let agrees=if native_stamp(reopened,false) is .Some(now) { now==stamps[i] } else { false }
+        let closed=StageRead.close(reopened)!=0
+        if !agrees || !closed { return false }
+    }
+    true
+}
+
+fn complete_alias_group(parents: Vec<u64>) -> bool needs { AliasRead, StageRead, std.Unsafe } {
+    if !std.os.windows() || std.mem.size_of<ObjectAttrs>()!=48 || std.mem.size_of<Name16>()!=16 { return false }
+    let data=AliasRead.allocate(0x40,18)
+    if data==0 { return false }
+    let name=AliasRead.allocate(0x40,16)
+    if name==0 { let _=StageRead.release(data); return false }
+    let bytes=std.bytes.of_str("leaf.bin")
+    for i in 0..bytes.len() { std.ffi.MutPtr.from_raw<u16>(data).write_at(i,bytes[i].to_u16()) }
+    std.ffi.MutPtr.from_raw<Name16>(name).write(Name16 { length:16,max:18,pad:0,data })
+    let leaves=Vec.new<u64>()
+    let ok=inspect_aliases(parents,name,mut leaves)
+    let closed=true
+    for h in leaves { let result=StageRead.close(h); if result==0 { closed=false } }
+    let freed_name=StageRead.release(name)==0
+    let freed_data=StageRead.release(data)==0
+    ok && closed && freed_name && freed_data
+}

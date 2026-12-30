@@ -3,6 +3,7 @@
 The child receives one borrowed inherited handle, not a path. Do not remove any
 tree: hosted-runner cleanup owns the fresh fixture, including its junction.
 """
+from contextlib import ExitStack
 import csv
 import ctypes as C
 from ctypes import wintypes as W
@@ -117,6 +118,64 @@ def main(exe):
     if got != "refused":
         raise AssertionError(f"invalid handle returned {got}")
     cases.append("invalid handle")
+    # Fixed literal basename, multiple ordinary directory entries for one file.
+    # The Blood code independently binds each name relative to its live parent.
+    # Do not unlink any alias, even for test cleanup.
+    alias_cases = []
+
+    def check_group(label, names, want):
+        with ExitStack() as stack:
+            handles = []
+            for parent in names:
+                attrs = Attributes(C.sizeof(Attributes), None, True)
+                h = open_handle(str(parent), 0x200A0, 7, C.byref(attrs), 3, 0x02200000, None)
+                if not h or h == C.c_void_p(-1).value:
+                    raise C.WinError(C.get_last_error())
+                stack.callback(close, h)
+                handles.append(h)
+            info = subprocess.STARTUPINFO(lpAttributeList={"handle_list": handles})
+            got = subprocess.run([exe, "--alias-group", *map(str, handles)],
+                                 startupinfo=info, close_fds=True, capture_output=True,
+                                 text=True, check=True, timeout=15)
+            if got.stdout.splitlines() != [want]:
+                raise AssertionError(f"{label}: expected {want}, got {got.stdout!r}")
+            alias_cases.append(label)
+
+    group = base / "group"
+    left = group / "nested" / "one"
+    right = group / "nested" / "deeper" / "two"
+    external = base / "separate"
+    other = base / "distinct"
+    for p in (left, right, external, other):
+        p.mkdir(parents=True)
+    first, second, third = (p / "leaf.bin" for p in (left, right, external))
+    first.write_bytes(b"alias fixture\n")
+    os.link(first, second)
+    if not os.path.samefile(first, second) or first.stat().st_nlink != 2:
+        raise AssertionError("fixture did not create two links")
+    check_group("two nested names, same ID and total count", [left, right], "observed-group")
+    check_group("one entry repeated through two parent handles", [left, left], "refused")
+    check_group("slot without leaf", [left, external], "refused")
+    with first.open("rb+") as existing_writer:
+        check_group("pre-existing writable file handle", [left, right], "refused")
+    # Two distinct equal-content files, each with two names: link count alone
+    # must not establish aliasing.
+    different = other / "leaf.bin"
+    different.write_bytes(first.read_bytes())
+    os.link(different, other / "second-name")
+    check_group("matching contents and counts but different ID", [left, other], "refused")
+    os.link(first, third)
+    check_group("additional alias not in supplied set", [left, right], "refused")
+    check_group("all three known names (mechanical proof only)", [left, right, external], "observed-group")
+    # The third is outside the candidate; a product manifest MUST NOT add it to
+    # make counts agree. The prior two-name rejection is the applicable result.
+    if any(p.read_bytes() != b"alias fixture\n" or p.stat().st_nlink != 3
+           or not os.path.samefile(first, p) for p in (first, second, third)):
+        raise AssertionError("a hardlink or payload changed")
+    if different.stat().st_nlink != 2 or different.read_bytes() != b"alias fixture\n":
+        raise AssertionError("separate same-content control changed")
+    print(f"PASS: {len(alias_cases)} read-only alias cases; all five names and bytes intact. "
+          + "; ".join(alias_cases))
     if marker.read_bytes() != b"untouched\n" or target_marker.read_bytes() != b"outside the link\n":
         raise AssertionError("marker changed")
     print(f"PASS: {len(cases)} native cases; both markers intact. " + "; ".join(cases))
