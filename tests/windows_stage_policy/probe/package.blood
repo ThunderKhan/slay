@@ -1,0 +1,9 @@
+Package {
+    name: "win_stage_policy_probe"
+    entry: "stage_policy.main"
+    toolchain: "0.0.26"
+    ffi: Ffi {
+        symbols: ["GetCurrentProcess","GetCurrentThread","OpenProcessToken","OpenThreadToken","GetLastError","GetTokenInformation","IsValidSid","GetLengthSid","EqualSid","GetSecurityInfo","GetSecurityDescriptorControl","IsValidAcl","GetAclInformation","GetAce","GetFileInformationByHandleEx","CloseHandle","LocalFree"]
+        windows: Link { libs: ["advapi32"] }
+    }
+}

@@ -1,0 +1,91 @@
+namespace stage_policy
+
+// Read-only Windows x64 policy predicate, not an authorization to remove.
+// Input is a borrowed OS handle. No namespace opens, writes, or disposition
+// APIs exist in this service. The caller owns the input and its sharing mode.
+@repr(C)
+struct TokenUserBuffer { words: [u64; 128] = [0; 128] }
+
+@repr(C)
+struct AclSizes { count: u32 = 0, used: u32 = 0, free: u32 = 0 }
+
+@repr(C) @derive(Copy)
+struct AllowAce { kind: u8, flags: u8, length: u16, mask: u32 }
+
+extern service StageRead {
+    fn process() -> u64 = "GetCurrentProcess"
+    fn thread() -> u64 = "GetCurrentThread"
+    fn thread_token(thread: u64, access: u32, as_self: i32, mut token: u64) -> i32 = "OpenThreadToken"
+    fn process_token(process: u64, access: u32, mut token: u64) -> i32 = "OpenProcessToken"
+    fn last_error() -> u32 = "GetLastError"
+    fn user(token: u64, class: u32, mut buffer: TokenUserBuffer, cap: u32, mut used: u32) -> i32 = "GetTokenInformation"
+    fn valid_sid(sid: u64) -> i32 = "IsValidSid"
+    fn sid_length(sid: u64) -> u32 = "GetLengthSid"
+    fn equal_sid(a: u64, b: u64) -> i32 = "EqualSid"
+    fn security(handle: u64, kind: u32, flags: u32, mut owner: u64, group: u64, mut dacl: u64, sacl: u64, mut sd: u64) -> u32 = "GetSecurityInfo"
+    fn control(sd: u64, mut flags: u16, mut revision: u32) -> i32 = "GetSecurityDescriptorControl"
+    fn valid_acl(acl: u64) -> i32 = "IsValidAcl"
+    fn acl_sizes(acl: u64, mut sizes: AclSizes, count: u32, class: u32) -> i32 = "GetAclInformation"
+    fn ace(acl: u64, index: u32, mut p: u64) -> i32 = "GetAce"
+    fn tag(h: u64, class: i32, mut data: std.sys.WinFileAttrTagInfo, size: u32) -> i32 = "GetFileInformationByHandleEx"
+    fn standard(h: u64, class: i32, mut data: std.sys.WinFileStandardInfo, size: u32) -> i32 = "GetFileInformationByHandleEx"
+    fn close(h: u64) -> i32 = "CloseHandle"
+    fn release(p: u64) -> u64 = "LocalFree"
+}
+
+fn exact_owner_descriptor(sd: u64, owner: u64, dacl: u64, user: u64) -> bool needs { StageRead, std.Unsafe } {
+    if sd == 0 || owner == 0 || dacl == 0 || StageRead.valid_sid(owner) == 0 || StageRead.equal_sid(owner, user) == 0 { return false }
+    let flags: u16 = 0
+    let revision: u32 = 0
+    // Present AND protected. An absent or NULL DACL grants everyone access.
+    if StageRead.control(sd, mut flags, mut revision) == 0 || revision != 1 || (flags & 0x1004) != 0x1004 { return false }
+    let sizes = AclSizes {}
+    if StageRead.valid_acl(dacl) == 0 || StageRead.acl_sizes(dacl, mut sizes, 12, 2) == 0 || sizes.count != 1 { return false }
+    let p: u64 = 0
+    if StageRead.ace(dacl, 0, mut p) == 0 || p == 0 { return false }
+    let header = std.ffi.Ptr.from_raw<AllowAce>(p).read()
+    // Precisely our explicit inheritable allow ACE, not inherited, object-
+    // specific, callback, or inherit-only. FILE_ALL_ACCESS is already mapped.
+    if header.kind != 0 || header.flags != 3 || header.mask != 0x001F01FF || header.length.to_u32() != 8 + StageRead.sid_length(user) { return false }
+    StageRead.valid_sid(p+8) != 0 && StageRead.equal_sid(p+8, user) != 0
+}
+
+fn private_with_token(handle: u64, token: u64) -> bool needs { StageRead, std.Unsafe } {
+    let buffer = TokenUserBuffer {}
+    let cap = std.mem.size_of<TokenUserBuffer>().to_u32()
+    let used: u32 = 0
+    if StageRead.user(token, 1, mut buffer, cap, mut used) == 0 || used < 16 || used > cap { return false }
+    // On success GetTokenInformation gives a TOKEN_USER and its SID in this
+    // caller-owned buffer; keep that buffer live through the comparison.
+    let user = buffer.words[0]
+    if user == 0 || StageRead.valid_sid(user) == 0 { return false }
+    let owner: u64 = 0
+    let dacl: u64 = 0
+    let sd: u64 = 0
+    // SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION.
+    if StageRead.security(handle, 1, 5, mut owner, 0, mut dacl, 0, mut sd) != 0 { return false }
+    let accepted = exact_owner_descriptor(sd, owner, dacl, user)
+    let freed = StageRead.release(sd)
+    accepted && freed == 0
+}
+
+fn private_stage_directory(handle: u64) -> bool needs { StageRead, std.Unsafe } {
+    if !std.os.windows() || handle == 0 { return false }
+    let tag = std.sys.WinFileAttrTagInfo {attrs:0, reparse_tag:0}
+    if StageRead.tag(handle, 9, mut tag, 8) == 0 || (tag.attrs & 0x410) != 0x10 || tag.reparse_tag != 0 { return false }
+    let standard = std.sys.WinFileStandardInfo {alloc_size:0,eof_size:0,num_links:0,delete_pending:0,dir:0,_pad:0}
+    if StageRead.standard(handle, 1, mut standard, 24) == 0 || standard.dir == 0 || standard.delete_pending != 0 { return false }
+    // Do not mistake the primary user for an impersonated thread's identity.
+    // Only ERROR_NO_TOKEN permits fallback to the process token.
+    let thread_token: u64 = 0
+    if StageRead.thread_token(StageRead.thread(), 8, 1, mut thread_token) != 0 {
+        let _ = StageRead.close(thread_token)
+        return false
+    }
+    if StageRead.last_error() != 1008 { return false }
+    let token: u64 = 0
+    if StageRead.process_token(StageRead.process(), 8, mut token) == 0 { return false }
+    let accepted = private_with_token(handle, token)
+    let closed = StageRead.close(token)
+    accepted && closed != 0
+}

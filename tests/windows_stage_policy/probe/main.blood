@@ -1,0 +1,14 @@
+namespace stage_policy
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    assert std.os.windows() && std.mem.size_of<AllowAce>() == 8 && std.mem.size_of<AclSizes>() == 12
+    let args = std.os.args()
+    assert args.len() == 1
+    let h = std.num.parse_u64(args[0]) ?? 0
+    provide { std.Unsafe } {
+        provide { StageRead } {
+            let result = if private_stage_directory(h) { "private" } else { "refused" }
+            std.sys.Stdio.write_out("$result\n")?
+        }
+    }
+}
