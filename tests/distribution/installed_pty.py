@@ -1,4 +1,5 @@
 """Minimal POSIX PTY install-path confirmation. Only generated fixtures."""
+import errno
 import fcntl
 import os
 import pty
@@ -12,25 +13,34 @@ from installed_product import Fixture, snapshot
 
 
 def session(binary,fixture,policy,preview,env):
-    read_gate,write_gate=os.pipe()
-    pid,fd=pty.fork()
+    # Configure the actual slave before launching Slay. Keep one reference so
+    # restoration is observable even after the child closes its stdio.
+    fd,slave=pty.openpty()
+    fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',32,120,0,0))
+    before=termios.tcgetattr(slave)
+    args=[str(binary),'-d',str(fixture.root),'-t','node_modules','--include-sensitive','--no-stats','-s','path']
+    if preview:
+        args.append('--dry-run')
+    pid=os.fork()
     if pid==0:
-        os.close(write_gate)
-        if os.read(read_gate,1)!=b'x':
-            os._exit(1)
-        os.close(read_gate)
-        os.chdir(fixture.base)
-        args=[str(binary),'-d',str(fixture.root),'-t','node_modules','--include-sensitive','--no-stats','-s','path']
-        if preview:
-            args.append('--dry-run')
-        os.execve(str(binary),args,env)
-    os.close(read_gate)
-    try:
-        fcntl.ioctl(fd,termios.TIOCSWINSZ,struct.pack('HHHH',32,120,0,0))
-        before=termios.tcgetattr(fd)
-        os.write(write_gate,b'x')
-    finally:
-        os.close(write_gate)
+        try:
+            os.close(fd)
+            os.login_tty(slave)
+            os.chdir(fixture.base)
+            os.execve(str(binary),args,env)
+        finally:
+            os._exit(127)
+    os.set_blocking(fd,False)
+
+    def read_ready():
+        try:
+            return os.read(fd,16384)
+        except BlockingIOError:
+            return b''
+        except OSError as exc:
+            if exc.errno == errno.EIO:
+                return b''
+            raise
 
     def expect(key, predicate):
         if key:
@@ -39,7 +49,7 @@ def session(binary,fixture,policy,preview,env):
         until=time.monotonic()+8
         while time.monotonic()<until:
             if select.select([fd],[],[],.1)[0]:
-                data+=os.read(fd,16384)
+                data+=read_ready()
                 # Require the current full screen, not a stale result buffered
                 # before the last clear. The two checks bound screen settling.
                 latest=data.rsplit(b'\x1b[2J',1)[-1]
@@ -75,17 +85,29 @@ def session(binary,fixture,policy,preview,env):
                 pid=0
                 assert os.waitstatus_to_exitcode(status)==0
                 break
-            time.sleep(.05)
+            # Darwin can wait for the final screen/cursor output to drain on
+            # terminal restoration or close. Keep consuming it until exit.
+            if select.select([fd],[],[],.05)[0]:
+                read_ready()
         assert pid==0,'interactive process did not exit'
-        assert termios.tcgetattr(fd)==before,'terminal mode not restored'
+        assert termios.tcgetattr(slave)==before,'terminal mode not restored'
     finally:
+        # Release the PTY before reaping: on Darwin, waiting with a full
+        # terminal output queue and an open, unread master can block forever.
+        os.close(fd)
+        os.close(slave)
         if pid:
             try:
                 os.kill(pid,signal.SIGKILL)
             except ProcessLookupError:
                 pass
-            os.waitpid(pid,0)
-        os.close(fd)
+            until=time.monotonic()+3
+            while time.monotonic()<until:
+                if os.waitpid(pid,os.WNOHANG)[0]:
+                    break
+                time.sleep(.025)
+            else:
+                raise RuntimeError('private PTY child did not terminate after closing terminal')
 
 
 def verify(binary,parent,policy,env):
