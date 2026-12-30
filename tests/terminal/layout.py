@@ -46,6 +46,7 @@ def verified(root,binary,size,mode,entries):
         assert all(len(line)<=w for line in plain.splitlines()), (size,plain)
         assert len(plain.splitlines())<=h,(size,plain)
         if mode=="no-color": assert not SGR.search(data)
+        if h < 9: assert b"q quit" in plain, plain
         if w >= 74 and h >= 12:
             assert all(s in plain for s in (b'NAME',b'PROJECT',b'SIZE',b'LAST ACTIVE',b'days ago',b'9 MB measured'))
         if h>=20:

@@ -179,7 +179,7 @@ fn results_view(preview: bool, rows: Vec<Row>, hits: Vec<u64>, ui: Browser, heig
         else if ui.selection.multi { "[j/k] Navigate  [Space] Select  [a] All  [v] Range  [Enter] Review  [t] Done" }
         else { "[j/k] Navigate  [Space] Review  [t] Select  [/] Search  [l] Details  [?] Help  [q] Quit" }
     if rich_layout(lines, cols) { out.push("\r\n") }
-    if lines >= 9 {
+    if lines >= 5 {
         let compact = if ui.editing { "Enter apply | Esc clear" } else if ui.selection.multi { "Space mark | Enter review | q quit" } else { "j/k move | / find | ? help | q quit" }
         out.push(paint(mode, .Accent, fit_line(if width < footer.len() { compact } else { footer },width)))
     }
