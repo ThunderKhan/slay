@@ -18,10 +18,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/slay-terminal.png" alt="Real Slay terminal session on generated dependency folders, showing a focused row, sensitive-path warning and keyboard controls" width="100%">
+  <img src="docs/assets/slay-katana-pty.png" alt="Slay’s actual dry-run terminal: a dotted katana and crimson drops above five generated candidates, with visible selection and keyboard controls" width="100%">
 </p>
 
-<p align="center"><em>Actual Slay terminal output captured from a disposable project fixture. See <a href="docs/assets/README.md">capture provenance</a>; no personal files are shown and no permanent removal was performed.</em></p>
+<p align="center"><em>Actual Linux terminal, 120 columns × 40 rows, on a disposable fixture. <a href="docs/TERMINAL_THEME.md#the-katana-browser">See the compact layout</a> or <a href="docs/assets/README.md#current-katana-captures">reproduce the capture</a>. No personal files are shown.</em></p>
 
 ## What is Slay?
 
@@ -34,17 +34,17 @@ Slay finds development folders that can accumulate across projects: `node_module
 - **Machine-readable output** — versioned JSON and newline-delimited JSON for scripts; a separate typed Node consumer adapter for programmatic access.
 - **Guarded cleanup** — dry-run first; Linux uses retained identity/ancestry checks and no-overwrite private staging. A mismatch can leave a recovery folder rather than silently delete a replacement.
 
-**Project status:** at this README snapshot, [`main` (`71fd8dd`)](https://github.com/ThunderKhan/slay/tree/71fd8ddde1ed55e000d5f15ff0915406f2fbaf35) contains the implemented tickets through T012. The [T013 integration draft](https://github.com/ThunderKhan/slay/pull/17) and [T014 distribution draft](https://github.com/ThunderKhan/slay/pull/18) supply the additional evidence described below. Neither a merged feature nor a public release is implied by a draft passing CI. See [current state](STATE.md) and the [remaining parity cases](docs/evidence/T013.md).
+**Project status:** this README describes the [integration candidate (draft PR #28)](https://github.com/ThunderKhan/slay/pull/28), not a release. It brings together the new terminal, adapter changes, installer rehearsal and recovery protections. [Main at `71fd8dd`](https://github.com/ThunderKhan/slay/tree/71fd8ddde1ed55e000d5f15ff0915406f2fbaf35) contains T000–T012; the candidate is separate. See [the handoff](STATE.md) and [what is still unverified](docs/evidence/T013_ACCEPTANCE_REVIEW.md#release-blockers).
 
 ## Quick start
 
 Install the pinned [Blood 0.0.26 compiler](https://github.com/anomalyco/blood/releases/tag/v0.0.26) and Clang 16 or newer. Clang 19 was used for the verified Linux development build. This is a source-build project; there is no published binary or npm package yet.
 
 ```sh
-git clone https://github.com/ThunderKhan/slay.git
+git clone --branch edith/slay-integration https://github.com/ThunderKhan/slay.git
 cd slay
-# Review the exact tested integration snapshot described by this README.
-git switch --detach e51d6f8ad5823b0be15a3713c1776e60e0a13985
+# Record the candidate revision you are testing.
+git rev-parse HEAD
 blood pkg fetch
 git diff --exit-code -- package.lock
 ```

@@ -3,7 +3,7 @@ namespace slay
 // Color is presentation only: all roles also have plain-text labels or
 // markers. The explicit pairs remain readable over either terminal default.
 enum ThemeMode { Plain, Basic, Indexed, TrueColor }
-enum Tone { Brand, Focus, Warning, Success, Neutral, Steel, Accent, Active, Muted }
+enum Tone { Brand, Focus, Warning, Success, Neutral, Steel, Accent, Active, Muted, Caution, Edge, Ink }
 
 fn theme_mode(tty: bool, term: str, colorterm: str, no_color: str, windows: bool, tui: bool) -> ThemeMode {
     if !tty || !no_color.is_empty() || term == "dumb" { return .Plain }
@@ -29,6 +29,9 @@ fn paint(mode: ThemeMode, tone: Tone, text: str) -> str {
     let code = match mode {
         .TrueColor => match tone {
             // Ivory on blood red; charcoal on the brighter feedback colors.
+            .Ink => "1;38;2;230;57;78;48;2;18;17;19",
+            .Edge => "38;2;250;239;227;48;2;18;17;19",
+            .Caution => "38;2;230;180;80;48;2;18;17;19",
             .Steel => "38;2;245;233;222;48;2;18;17;19",
             .Accent => "1;38;2;246;85;104;48;2;18;17;19",
             .Active => "1;38;2;255;239;230;48;2;108;27;42",
@@ -40,6 +43,9 @@ fn paint(mode: ThemeMode, tone: Tone, text: str) -> str {
             .Neutral => "38;2;245;233;222;48;2;36;32;35",
         },
         .Indexed => match tone {
+            .Ink => "1;38;5;197;48;5;233",
+            .Edge => "38;5;230;48;5;233",
+            .Caution => "38;5;221;48;5;233",
             .Steel => "38;5;230;48;5;233",
             .Accent => "1;38;5;203;48;5;233",
             .Active => "1;38;5;230;48;5;88",
@@ -51,7 +57,7 @@ fn paint(mode: ThemeMode, tone: Tone, text: str) -> str {
             .Neutral => "38;5;230;48;5;235",
         },
         .Basic => match tone {
-            .Steel => "97;40", .Accent => "1;91;40",
+            .Ink => "1;91;40", .Edge => "1;97;40", .Caution => "1;93;40", .Steel => "97;40", .Accent => "1;91;40",
             .Active => "1;97;41", .Muted => "37;40",
             .Brand => "1;97;41",
             .Focus => "1;30;101",

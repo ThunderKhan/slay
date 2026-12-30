@@ -6,7 +6,27 @@ The README layout is inspired by the user's TRACE repository. The Slay wordmark,
 - Focus crimson: `#F04A55`; charcoal: `#171419`; neutral surface: `#242023`.
 - Status accents: amber `#E6B450` and muted teal `#7AB8A4`.
 
-## Terminal capture
+## Current katana captures
+
+The README uses `slay-katana-pty.png`, a 120×40 Linux PTY frame captured with
+true color. `slay-compact-pty.png` shows the 55×18 no-color layout. Both are
+real dry-run sessions on generated test data. The separate `slay-katana-concept.webp`
+is design artwork, not a product screenshot. The [terminal guide](../TERMINAL_THEME.md#the-katana-browser)
+explains the controls and responsive behavior.
+
+The captures come from [the final terminal source at f66e323](https://github.com/ThunderKhan/slay/tree/f66e32312498fdb4b472c5139ff3873ca7c78920).
+SHA-256 of the PNG files:
+
+- Wide: `ce75c4dd5f0986277538ba70a7f1dae17521d1d56964c146cedaf1d6b42899bc`
+- Compact: `de756dbe82ae9d169a08b2e980ec90fcdb36243c92924bc3eb57a18950ba0d25`
+
+To generate fresh raw frames from your own frozen build on Linux, create an
+empty output directory and run
+`python3 tests/terminal/layout.py /absolute/path/to/slay --capture-dir /absolute/path/to/output`.
+The test uses temporary fixtures. First-touch paths and timestamps can vary;
+a fresh frame need not match the recorded PNG byte for byte.
+
+## Historical terminal capture
 
 `slay-terminal.png` is a raster rendering of **actual** Linux terminal output,
 not an imagined screenshot. `slay-terminal.ansi.b64` retains the unchanged 446-byte raw frame in Base64
@@ -18,8 +38,7 @@ names, allocation values, selection markers or status text are composed by hand.
 
 - Theme source: `c5778acb6a9f31e347dd84869aa0ab69c95a9e32`, an isolated
   theme snapshot based on integration `e51d6f8ad5823b0be15a3713c1776e60e0a13985`.
-  It was in development at capture time; the source-build quick start is pinned
-  to the earlier integration snapshot, so its exact colors may differ.
+  It was in development at capture time and predates the katana UI.
 - Actual native binary SHA-256:
   `788a73eb10df56cb257363214cb2def3b221c79eb7ebbddd828d5919b5b576eb`.
 - Raw ANSI SHA-256:

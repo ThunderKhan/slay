@@ -2,6 +2,8 @@ namespace slay
 
 struct Browser {
     theme: ThemeMode = .Plain
+    unicode: bool = false
+    home: str = ""
     now: i64 = 0
     total_bytes: u64 = 0
     known_rows: u64 = 0
@@ -203,7 +205,8 @@ fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) need
     }
     let ok = try {
         std.sys.Stdio.write_out("\x1b[?1049h\x1b[?25l")?
-        let ui = Browser { now, theme: output_theme(1, true), panels: Panels { request: snapshot(request), base: base.clone() } }
+        let locale = std.text.lower(std.os.env("LC_ALL") ?? std.os.env("LC_CTYPE") ?? std.os.env("LANG") ?? "")
+        let ui = Browser { unicode: locale.contains("utf-8") || locale.contains("utf8"), now, home: home.clone(), theme: output_theme(1, true), panels: Panels { request: snapshot(request), base: base.clone() } }
         let running = true
         while running {
             ui.scan_failed = false

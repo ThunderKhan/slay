@@ -31,26 +31,36 @@ def fixture(root):
 def verified(root,binary,size,mode,entries):
     h,w=size
     args=['--dry-run','-t','node_modules,.next,.venv,target,dist','-s','path']
-    pid,fd,before=start(root,binary,args,mode,size=size)
+    pid,fd,before=start(root,binary,args,mode,size=size,home=root.parent,locale='C.UTF-8' if mode=='truecolor' else 'C')
     try:
         def frame(key,expected):
             if key: os.write(fd,key)
             return last_frame(read_until(fd,expected))
         data=frame(None,b'Scan complete')
-        # Select the first row and advance to the next; artwork never fakes a selection.
+        # Navigate to the fourth real row and mark it; the artwork never fakes a selection.
         if h>=12:
-            data=frame(b'\x1b[Ht j',b'Selected: 1')
+            data=frame(b'\x1b[Hjjjt ',b'Selected: 1')
         plain=SGR.sub(b'',data.removeprefix(CLEAR))
-        assert (b'Reclaim space on your terms.' in plain)==(w>=86 and h>=20)
+        assert (b'Reclaim space on your terms.' in plain)==(w>=114 and h>=27)
         assert b'DRY RUN' in plain and b'5 matches' in plain, plain
-        assert all(len(line)<=w for line in plain.splitlines()), (size,plain)
+        assert all(len(line.decode())<=w for line in plain.splitlines()), (size,plain)
         assert len(plain.splitlines())<=h,(size,plain)
         if mode=="no-color": assert not SGR.search(data)
+        if w>=114 and h>=27:
+            assert b'~/projects' in plain
+            if mode=='truecolor':
+                assert '╭─'.encode() in plain and '△'.encode() in plain and '⣴'.encode() in plain
+                ink=b'\x1b[1;38;2;230;57;78;48;2;18;17;19m'
+                hero_rows=data.split(b'\r\n')[:11]
+                assert all(ink in hero_rows[i] for i in (3,4,5,6)), "missing blade streaks"
+                assert '♦'.encode() in hero_rows[6] and '•'.encode() in hero_rows[8]
+            else:
+                assert b'+-----' in plain and b'[!] Review before removal.' in plain and plain.isascii()
         if h < 9: assert b"q quit" in plain, plain
         if w >= 74 and h >= 12:
             assert all(s in plain for s in (b'NAME',b'PROJECT',b'SIZE',b'LAST ACTIVE',b'days ago',b'9 MB measured'))
         if h>=20:
-            assert b'[x]' in plain and b'> [ ]' in plain
+            assert b'> [x]' in plain and b'  [ ]' in plain
         os.write(fd,b'q')
         read_until(fd,b'\x1b[?1049l')
         _,status=os.waitpid(pid,0)
@@ -120,7 +130,7 @@ if __name__=='__main__':
         root=Path(tmp)/'projects'
         root.mkdir()
         entries=fixture(root)
-        for dim,mode in [((40,120),'truecolor'),((24,80),'truecolor'),((18,55),'no-color'),((8,36),'no-color')]:
+        for dim,mode in [((40,120),'truecolor'),((34,114),'no-color'),((24,80),'truecolor'),((18,55),'no-color'),((8,36),'no-color')]:
             data=verified(root,args.binary.resolve(),dim,mode,entries)
             if args.capture_dir:
                 (args.capture_dir/f'slay-{dim[1]}x{dim[0]}.ansi').write_bytes(data)

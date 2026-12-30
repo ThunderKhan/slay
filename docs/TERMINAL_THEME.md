@@ -46,18 +46,20 @@ capture is native Windows evidence when it was produced on Linux.
 
 ![Actual Linux PTY, 120-column katana layout and five disposable candidates](assets/slay-katana-pty.png)
 
-At 86 columns and 20 lines or more, a six-line original ASCII blade sits next to
-the wordmark. At 104 columns the blade extends. Smaller terminals skip the
+At 114 columns and 27 lines or more, a ten-line katana sits beside the SLAY
+wordmark. UTF-8 locales use a fine dotted silhouette, a wrapped grip and a framed
+scan strip. A plain-text locale (for example, `LC_ALL=C`) uses an ASCII blade,
+borders, alert and key legends. Smaller terminals skip the
 artwork first; below 73 columns the name, size and relative project path share
-one line. No special font, icons, background process or external assets are
-required. With few rows the hints sit below the real results, not at the bottom
+one line. No icon pack, background process or external assets are required. With few rows the hints sit below the real results, not at the bottom
 of an empty screen; a fuller list pages within the available height.
 
 The header counts the current filter's matches. **Measured** sums the sizes
 available across the entire scan, not the current selection, and indicates when
 some sizes are unknown. Last active uses the measured project timestamp and
 the scan's reference time. A disabled measurement is unknown, not zero.
-The mode is explicit: **DRY RUN** or **REVIEW BEFORE REMOVAL**. Space on a
+The wide status badge shows **DRY RUN** or **CONFIRM REQUIRED**; compact
+non-preview screens say **REVIEW BEFORE REMOVAL**. Space on a
 normal results row opens a review; it does not mark it or immediately remove
 it. In multi-select, Space marks the row and Enter reviews the marked set.
 
@@ -79,7 +81,7 @@ python3 tests/terminal/layout.py /path/to/slay --capture-dir /existing/output/di
 python3 tests/terminal/interactions.py /path/to/slay --reference /path/to/pinned/npkill/lib/cli.js
 ```
 
-The layout suite checks 120×40, 80×24, 55×18, 36×8, wide/combining filenames,
+The layout suite checks 120×40 (UTF-8), 114×34 (ASCII), 80×24, 55×18, 36×8, wide/combining filenames,
 markers, real measured values and termios restoration. The pin for the optional
 interactive reference is `ca908483869c51ccf81dcde05a717c165b053785`. It confirms
 that details is a separate read-only mode and q returns to results before a
