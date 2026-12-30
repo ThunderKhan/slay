@@ -57,6 +57,31 @@ fn ascii_rule(n: u64) -> str {
     line
 }
 
+// Tint existing blade strokes, not the space around them. Keep runs together
+// so the mark uses only a few extra SGR sequences and never shifts a column.
+fn stained_edge(mode: ThemeMode, art: str, row: u64) -> str {
+    if mode is .Plain || row < 2 || row > 5 { return paint(mode,.Edge,art) }
+    let out = ""
+    let run = ""
+    let ink = false
+    let x: u64 = 0
+    for scalar in art.chars() {
+        let stain = (row == 2 && x >= 63 && x <= 64)
+            || (row == 3 && ((x >= 60 && x <= 62) || x == 54))
+            || (row == 4 && ((x >= 50 && x <= 55) || x == 43))
+            || (row == 5 && (x == 38 || x == 33))
+        if ink != stain {
+            out.push(paint(mode, if ink { .Ink } else { .Edge }, run))
+            run = ""
+            ink = stain
+        }
+        run.push(std.text.from_scalar(scalar))
+        x += 1
+    }
+    out.push(paint(mode, if ink { .Ink } else { .Edge }, run))
+    out
+}
+
 fn katana(mode: ThemeMode, unicode: bool) -> str {
     // Fixed cell artwork. The two edges meet at the tip; a wrapped grip
     // meets a separate crossguard. Don't scale by dropping interior strokes.
@@ -102,14 +127,16 @@ fn katana(mode: ThemeMode, unicode: bool) -> str {
     let pole = if unicode { "│" } else { "|" }
     let out = "${paint(mode,.Accent,">")} ${paint(mode,.Steel,"slay")}\r\n"
     for i in 0..blade.len() {
-        let drip = if i == 4 { ":" } else if i == 5 { "o" } else if i == 7 { "." } else { " " }
+        let drip = if unicode {
+            if i == 4 { "╷ " } else if i == 5 { "♦ " } else if i == 7 { "• " } else { "  " }
+        } else { if i == 4 { "' " } else if i == 5 { "v " } else if i == 7 { ". " } else { "  " } }
         let drawing = if unicode { dots[i] } else { blade[i] }
         let used: u64 = 0
         for _ in drawing.chars() { used += 1 }
         let limit: u64 = if i >= 4 { 63 } else { 67 }
         let pad = if limit > used { limit-used } else { 0 }
-        out.push("${paint(mode,.Edge,drawing)}${cell("",pad)}")
-        if i >= 4 { out.push("${paint(mode,.Accent,drip)}   ") }
+        out.push("${stained_edge(mode,drawing,i)}${cell("",pad)}")
+        if i >= 4 { out.push("${paint(mode,.Ink,drip)}  ") }
         let bar = if i == 0 || i == 9 { " " } else { pole }
         out.push(" ${paint(mode,.Accent,bar)}  ${paint(mode,.Steel,word[i])}")
         if i == 6 { out.push(paint(mode,.Accent," __")) }

@@ -50,6 +50,10 @@ def verified(root,binary,size,mode,entries):
             assert b'~/projects' in plain
             if mode=='truecolor':
                 assert '╭─'.encode() in plain and '△'.encode() in plain and '⣴'.encode() in plain
+                ink=b'\x1b[1;38;2;230;57;78;48;2;18;17;19m'
+                hero_rows=data.split(b'\r\n')[:11]
+                assert all(ink in hero_rows[i] for i in (3,4,5,6)), "missing blade streaks"
+                assert '♦'.encode() in hero_rows[6] and '•'.encode() in hero_rows[8]
             else:
                 assert b'+-----' in plain and b'[!] Review before removal.' in plain and plain.isascii()
         if h < 9: assert b"q quit" in plain, plain
