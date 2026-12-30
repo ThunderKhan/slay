@@ -19,14 +19,14 @@ SGR = re.compile(rb'\x1b\[[0-9;]*m')
 CLEAR = b'\x1b[H\x1b[2J'
 ANSI = b'\x1b'
 BRAND = b'\x1b[1;38;2;245;233;222;48;2;165;29;53m'
-FOCUS = b'\x1b[1;38;2;23;20;25;48;2;240;74;85m'
+FOCUS = b'\x1b[1;38;2;255;239;230;48;2;108;27;42m'
 WARN = b'\x1b[1;38;2;23;20;25;48;2;230;180;80m'
 SUCCESS = b'\x1b[38;2;23;20;25;48;2;122;184;164m'
 PALETTES = {
     'truecolor': [BRAND, FOCUS, WARN, SUCCESS],
-    'indexed': [b'\x1b[1;38;5;230;48;5;124m', b'\x1b[1;38;5;16;48;5;203m',
+    'indexed': [b'\x1b[1;38;5;230;48;5;124m', b'\x1b[1;38;5;230;48;5;88m',
                 b'\x1b[1;38;5;16;48;5;221m', b'\x1b[38;5;16;48;5;79m'],
-    'basic': [b'\x1b[1;97;41m', b'\x1b[1;30;101m', b'\x1b[1;30;103m', b'\x1b[30;106m'],
+    'basic': [b'\x1b[1;97;41m', b'\x1b[1;97;41m', b'\x1b[1;30;103m', b'\x1b[30;106m'],
 }
 ENVS = {
     'truecolor': ('xterm-256color', 'truecolor', ''),
@@ -48,7 +48,7 @@ def environment(root, mode):
     return env
 
 
-def start(root, binary, args, mode):
+def start(root, binary, args, mode, size=(32, 120)):
     read, write = os.pipe()
     pid, fd = pty.fork()
     if not pid:
@@ -61,7 +61,7 @@ def start(root, binary, args, mode):
         finally:
             os._exit(127)
     os.close(read)
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 32, 120, 0, 0))
+    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', *size, 0, 0))
     baseline = termios.tcgetattr(fd)
     os.write(write, b'1')
     os.close(write)
@@ -117,7 +117,7 @@ def tui(root, binary, mode, capture=None):
             if PALETTES[mode][1] not in frame:
                 os.write(fd, b'k')
                 frame = last_frame(read_until(fd, b'3 matches'))
-        assert b'alpha/node_modules' in frame and b'omega/node_modules' in frame
+        assert all(any(name in line and b'node_modules' in line for line in frame.splitlines()) for name in (b'alpha',b'omega'))
         assert b'! ' in frame
         verify_colors(frame, mode, [0, 1, 2])
         if capture is not None:
@@ -132,7 +132,9 @@ def tui(root, binary, mode, capture=None):
         assert b'Cancelled' in data
         os.write(fd, b'h')
         data = read_until(fd, b'> Sensitive results')
-        verify_colors(data, mode, [0, 1])
+        verify_colors(data, mode, [0])
+        if mode in PALETTES:
+            assert {'truecolor': b'\x1b[1;38;2;23;20;25;48;2;240;74;85m', 'indexed': b'\x1b[1;38;5;16;48;5;203m','basic': b'\x1b[1;30;101m'}[mode] in data
         os.write(fd, b'h')
         data = read_until(fd, b'Help')
         verify_colors(data, mode, [0])

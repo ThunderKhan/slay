@@ -50,9 +50,11 @@ def check(binary, reference=False):
                 assert b'Filter: "alph"' in frame, frame
                 key(b"/\x1b", b"2 matches")
                 frame = key(b"/   \r", b"2 matches")
-                assert b'Filter: ""' in frame, frame
-                key(b"\x1bOF", b"2 matches")
-                key(b"\x1bOH", b"2 matches")
+                assert b'Filter:' not in frame and b'alpha' in frame and b'beta' in frame, frame
+                frame = key(b"\x1bOF", b"2 matches")
+                assert any(line.startswith(b"> ") and b"beta" in line for line in frame.splitlines())
+                frame = key(b"\x1bOH", b"2 matches")
+                assert any(line.startswith(b"> ") and b"alpha" in line for line in frame.splitlines())
                 # Ctrl+C restores terminal from search typing.
                 key(b"/", b"2 matches")
                 os.write(fd,b"\x03")
@@ -60,8 +62,14 @@ def check(binary, reference=False):
                 os.write(fd,b"\r")
                 time.sleep(.2)
                 os.write(fd,b"q")
-            _, status = os.waitpid(pid, 0)
-            pid = 0
+            deadline=time.monotonic()+8
+            while time.monotonic()<deadline:
+                child,status=os.waitpid(pid, os.WNOHANG)
+                if child:
+                    pid=0
+                    break
+                time.sleep(.03)
+            assert not pid, "terminal did not exit"
             assert os.waitstatus_to_exitcode(status) == 0
             assert termios.tcgetattr(fd) == before
             assert all(p.read_text() == "intact" for p in files)

@@ -41,3 +41,47 @@ python3 tests/terminal/theme.py /path/to/slay --only-capture --capture slay.ansi
 All paths in the capture belong to a disposable fixture. The capture code
 cancels the removal review; it never sends a confirmation key. Do not claim a
 capture is native Windows evidence when it was produced on Linux.
+
+## The katana browser
+
+![Actual Linux PTY, 120-column katana layout and five disposable candidates](assets/slay-katana-pty.png)
+
+At 86 columns and 20 lines or more, a six-line original ASCII blade sits next to
+the wordmark. At 104 columns the blade extends. Smaller terminals skip the
+artwork first; below 73 columns the name, size and relative project path share
+one line. No special font, icons, background process or external assets are
+required. With few rows the hints sit below the real results, not at the bottom
+of an empty screen; a fuller list pages within the available height.
+
+The header counts the current filter's matches. **Measured** sums the sizes
+available across the entire scan, not the current selection, and indicates when
+some sizes are unknown. Last active uses the measured project timestamp and
+the scan's reference time. A disabled measurement is unknown, not zero.
+The mode is explicit: **DRY RUN** or **REVIEW BEFORE REMOVAL**. Space on a
+normal results row opens a review; it does not mark it or immediately remove
+it. In multi-select, Space marks the row and Enter reviews the marked set.
+
+The ivory blade, crimson accents, and burgundy current row have independent
+presentation roles. The `>` cursor, `[x]` mark, and `!` warning remain visible
+without color. Path output escapes terminal controls. The data columns are
+anchored after non-ASCII text so wide glyphs and combining marks do not
+shift dates or sizes. Long labels are conservatively clipped at a UTF-8
+boundary; the dedicated Details view gives the full escaped path.
+
+![Actual Linux PTY, compact 55-column NO_COLOR view](assets/slay-compact-pty.png)
+
+Both PNGs are rasterized from the real Linux CLI's output on disposable
+fixtures, cropped to the occupied rows. They are not the design concept,
+or evidence of native Windows/macOS results. Capture your own raw frames:
+
+```sh
+python3 tests/terminal/layout.py /path/to/slay --capture-dir /existing/output/dir
+python3 tests/terminal/interactions.py /path/to/slay --reference /path/to/pinned/npkill/lib/cli.js
+```
+
+The layout suite checks 120×40, 80×24, 55×18, 36×8, wide/combining filenames,
+markers, real measured values and termios restoration. The pin for the optional
+interactive reference is `ca908483869c51ccf81dcde05a717c165b053785`. It confirms
+that details is a separate read-only mode and q returns to results before a
+second q exits. The exact [search engine limitations](../tests/terminal/search.md)
+still apply; this is not a claim that all UI and RegExp behavior matches npkill.

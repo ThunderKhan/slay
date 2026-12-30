@@ -2,6 +2,10 @@ namespace slay
 
 struct Browser {
     theme: ThemeMode = .Plain
+    now: i64 = 0
+    total_bytes: u64 = 0
+    known_rows: u64 = 0
+    scan_failed: bool = false
     status: str = ""
     selection: Selection = Selection {}
     cursor: u64 = 0
@@ -14,53 +18,26 @@ struct Browser {
     panels: Panels
 }
 
-fn draw(preview: bool, rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64, width: u64, unit: str) -> str {
+fn draw(preview: bool, rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64, width: u64, lines: u64, unit: str, scanning: bool) -> str {
     if ui.panels.view != "results" { return panel_draw(ui.panels, height, width, ui.theme) }
     if ui.details && ui.cursor < hits.len() {
         let row = rows[hits[ui.cursor]]
         let bytes = if row.bytes is .Some(n) { format_size(n, unit) } else { "Unknown" }
         let time = if row.modified is .Some(ms) { "$ms" } else { "Unknown" }
         let out = "\x1b[H\x1b[2J${paint(ui.theme, .Brand, "Result Details")}\r\n"
-        out.push("Path: ${std.json.encode(row.path)}\r\nSize: $bytes\r\nModified (ms): $time\r\n")
+        out.push("Path: \"${safe_label(row.path)}\"\r\nSize: $bytes\r\nModified (ms): $time\r\n")
         if !row.reason.is_empty() { out.push(paint_line(ui.theme, .Warning, "Warning: ${row.reason}", "\r\n")) }
         out.push("h / Left / Esc / q: back   o: open parent\r\n")
         return out
     }
-    let screen = "\x1b[H\x1b[2J${paint(ui.theme, .Brand, "SLAY")}  ${hits.len()} matches  ·  Space select · t multi\r\n"
-    screen.push("j/k move   / search   l details   o parent   h options   ? help   e errors   q quit\r\n")
-    screen.push("Filter: ${std.json.encode(ui.query)}\r\n")
-    if ui.selection.multi { screen.push(paint_line(ui.theme, .Focus, "Selected: ${ui.selection.selected.len()}   v range   a all   Enter review", "\r\n")) }
     if !ui.selection.requested.is_empty() {
-        for path in ui.selection.requested { screen.push("\r\n  ${std.json.encode(path)}") }
+        let screen = "\x1b[H\x1b[2J${paint(ui.theme, .Brand, "SLAY")}  Removal review\r\n"
+        for path in ui.selection.requested { screen.push("\r\n  \"${safe_label(path)}\"") }
         let action = if preview { "Dry run" } else { "Delete permanently" }
         screen.push("\r\n${paint(ui.theme, .Warning, "$action: ${ui.selection.requested.len()} requested · y confirm / n cancel")}\r\n")
         return screen
     }
-    if !ui.status.is_empty() {
-        let tone: Tone = if ui.status.contains("failed") || ui.status.contains("Could not") { .Warning }
-            else if ui.status.starts_with("Done: deleted") { .Success } else { .Neutral }
-        screen.push(paint_line(ui.theme, tone, ui.status, "\r\n"))
-    }
-    if hits.is_empty() { screen.push("No matches\r\n") }
-    let first = ui.cursor / height * height
-    for i in first..hits.len() {
-        if i >= first + height { break }
-        let row = rows[hits[i]]
-        let size = if row.bytes is .Some(n) { format_size(n, unit) } else { "?" }
-        let mark = if i == ui.cursor { "> " } else { "  " }
-        let flag = if ui.selection.selected.contains(row.path) { "[x] " } else { "" }
-        let outcome = if ui.deleted.contains(row.path) { "[deleted] " } else if ui.simulated.contains(row.path) { "[simulated] " } else { "" }
-        let warning = if row.reason.is_empty() { "" } else { "! " }
-        let label = clip(std.json.encode(row.path), if width > 16 { width - 16 } else { 6 })
-        let line = "$mark$flag$outcome$warning$size  $label"
-        let styled = if !row.reason.is_empty() { paint(ui.theme, .Warning, line) }
-            else if i == ui.cursor || !flag.is_empty() { paint(ui.theme, .Focus, line) }
-            else if ui.deleted.contains(row.path) { paint(ui.theme, .Success, line) }
-            else if ui.simulated.contains(row.path) { paint(ui.theme, .Neutral, line) } else { line }
-        screen.push("$styled\r\n")
-
-    }
-    screen
+    results_view(preview, rows, hits, ui, height, width, lines, unit, scanning)
 }
 
 fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool needs { WinConsole, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
@@ -69,13 +46,12 @@ fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool
         let preview = ui.panels.request.has("--dry-run")
         let unit = ui.panels.request.value("--size-unit")
         let dims = terminal_dims(fd)?
-        let height = if dims.rows > 6 { dims.rows.to_u64()-6 } else { 1 }
+        let height = page_height(dims.rows.to_u64(), dims.cols.to_u64(), ui)
         let hits = visible(rows, ui.filter)
         let last = if hits.is_empty() { 0 } else { hits.len()-1 }
         if ui.cursor > last { ui.cursor = last }
-        std.sys.Stdio.write_out(draw(preview, rows, hits, ui, height, dims.cols.to_u64(), unit))?
+        std.sys.Stdio.write_out(draw(preview, rows, hits, ui, height, dims.cols.to_u64(), dims.rows.to_u64(), unit, scanning))?
         if scanning {
-            std.sys.Stdio.write_out(paint(ui.theme, .Neutral, "Scanning..."))?
             if (std.os.bytes_readable(fd) ?? 0) == 0 { return true }
         }
         let input = std.bytes.Bytes.new()
@@ -83,7 +59,7 @@ fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool
         // The tty can resize while the blocking read waits. Apply the key
         // against the current viewport, not the last rendered dimensions.
         let next_dims = terminal_dims(fd)?
-        height = if next_dims.rows > 6 { next_dims.rows.to_u64()-6 } else { 1 }
+        height = page_height(next_dims.rows.to_u64(), next_dims.cols.to_u64(), ui)
         let awaiting = !ui.selection.requested.is_empty()
         for key in keys_in(input.to_str() ?? "") {
         hits = visible(rows, ui.filter)
@@ -227,9 +203,12 @@ fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) need
     }
     let ok = try {
         std.sys.Stdio.write_out("\x1b[?1049h\x1b[?25l")?
-        let ui = Browser { theme: output_theme(1, true), panels: Panels { request: snapshot(request), base: base.clone() } }
+        let ui = Browser { now, theme: output_theme(1, true), panels: Panels { request: snapshot(request), base: base.clone() } }
         let running = true
         while running {
+            ui.scan_failed = false
+            ui.total_bytes = 0
+            ui.known_rows = 0
             ui.panels.rescan = false
             ui.status = ""
             ui.deleted = Set.new<str>()
@@ -246,6 +225,7 @@ fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) need
                     if !reason.is_empty() && !current.has("--include-sensitive") { return true }
                     let row = measure(current, path, reason, home)
                     if older(row.modified, now, days) {
+                        if row.bytes is .Some(bytes) { ui.total_bytes += bytes; ui.known_rows += 1 }
                         rows.push(row)
                         running = frame(rows, fd, mut ui, true)?
                     }
@@ -253,7 +233,7 @@ fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) need
                 }?
                 true
             } catch { _ => false }
-            if !scanned { ui.panels.logs.push("Could not scan ${std.json.encode(root)}"); ui.status = "Scan failed; e shows the error log" }
+            if !scanned { ui.scan_failed = true; ui.panels.logs.push("Could not scan ${std.json.encode(root)}"); ui.status = "Scan failed; e shows the error log" }
             ui.panels.resort = true
             while running && !ui.panels.rescan {
                 if ui.panels.resort {
