@@ -6,7 +6,7 @@ fn adapter_remove(path: str) -> bool needs { LinuxRename, std.os.Libc, std.sys.R
     if !std.os.linux() || !path.starts_with("/") { return false }
     let parts = path[1..path.len()].clone().split("/")
     if parts.len() < 2 || parts.len() > 256 { return false }
-    for part in parts { if !component(part) { return false } }
+    for part in parts { if !component(part) || recovery_name(part) { return false } }
     let root = std.os.DirFd.open_dir_nofollow("/") catch { _ => { return false } }
     let ancestors = Vec.new<u64>()
     let ok = adapter_remove_at(root, parts, 0, path, mut ancestors)

@@ -41,3 +41,25 @@ not an exact ECMAScript replacement and a full TUI oracle is not established.
 Strict all-host installed-product checks on a single integrated revision,
 independent review and real cold-cache measurements on controlled hardware
 remain separate gates. Do not turn a passed CI job into a parity or speed claim.
+
+## Recovery namespace regression
+
+At the input revision a read-only public scan of an artificial leftover stage
+returned its nested dependency directory as a candidate. No destructive
+baseline command was used. A recovery stage is not ordinary project data.
+
+The defense checks the exact generated shape (32 hex digits, with ASCII case
+folding for case-insensitive volumes) before traversal or selection. Explicit
+roots within a stage are also ignored. Direct native removal rejects any
+reserved component, and manifest preflight rejects a selected ancestor
+containing one before staging that ancestor. It does not remove, repair,
+rename or overwrite existing recoveries. Preflight is not an atomic snapshot.
+
+`tests/integration/recovery_namespace.py` uses a disposable tree containing
+an ordinary candidate, a similar legitimate directory, nested and direct
+stand-in stages, and an external sentinel. It checks discovery in both
+default and opt-out modes, explicit stage selection and nested scan roots
+on each native host. Linux additionally checks ancestor refusal in preview,
+explicit bridge refusal for a directory, file and missing leaf, and identical
+names and bytes after every invocation. This is not evidence of working
+Windows or macOS deletion.
