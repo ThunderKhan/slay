@@ -1,0 +1,41 @@
+name: Read-only Darwin directory identity
+on:
+  push:
+    branches: [edith/darwin-guard]
+    paths: ['research/darwin_identity/**', '.github/workflows/darwin-identity.yml']
+  pull_request:
+    paths: ['research/darwin_identity/**', '.github/workflows/darwin-identity.yml']
+permissions:
+  contents: read
+jobs:
+  observation-and-refusal:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install verified Blood 0.0.26
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/darwin-blood"
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-macos-arm64.tar.gz -o "$RUNNER_TEMP/blood.tar.gz"
+          echo "d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028  $RUNNER_TEMP/blood.tar.gz" | shasum -a 256 -c
+          tar xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/darwin-blood"
+          echo "$RUNNER_TEMP/darwin-blood" >> "$GITHUB_PATH"
+      - name: Check native ABI and read-only observation oracle
+        working-directory: research/darwin_identity
+        run: |
+          set -euo pipefail
+          xcrun clang -std=c11 -D_DARWIN_C_SOURCE -Werror -fsyntax-only sdk_abi.c
+          blood check
+          blood test
+          blood build -o "$RUNNER_TEMP/darwin-observation"
+          python3 verify.py "$RUNNER_TEMP/darwin-observation"
+      - name: Check shipped Slay entry points still refuse deletion
+        run: |
+          set -euo pipefail
+          blood pkg fetch
+          git diff --exit-code -- package.lock
+          blood build --frozen -o "$RUNNER_TEMP/slay"
+          python3 tests/integration/native_guard.py "$RUNNER_TEMP/slay"

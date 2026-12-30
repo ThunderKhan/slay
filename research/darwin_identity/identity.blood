@@ -1,0 +1,125 @@
+namespace observation
+
+// Protocol is limited to directory observations. There is no operation that
+// opens a leaf for reading, follows the final symlink, stages or removes.
+@derive(Copy)
+@repr(C)
+struct AttributeList {
+    bitmapcount: u16 = 5
+    reserved: u16 = 0
+    common: u32 = 0x82000a0c
+    volume: u32 = 0
+    dir: u32 = 0
+    file: u32 = 0
+    fork: u32 = 0
+}
+extern service DarwinObservation {
+    fn held(fd: i32, request: AttributeList, @ptr mut bytes: [u8], len: u64, flags: u64) -> i32 fails { std.os.Errno } = "fgetattrlist"
+    fn named(fd: i32, @ptr name: [u8], request: AttributeList, @ptr mut bytes: [u8], len: u64, flags: u64) -> i32 fails { std.os.Errno } = "getattrlistat"
+}
+
+struct Stamp { mount: str, inode: u64, born: str, change: str }
+
+fn decode(bytes: std.bytes.Bytes) -> Option<Stamp> {
+    if bytes.len() != 76 { return .None }
+    let p = bytes.view_of()
+    if std.bytes.load_u32_le(p,0) != 76 || std.bytes.load_u32_le(p,4) != 0x82000a0c ||
+       std.bytes.load_u32_le(p,8) != 0 || std.bytes.load_u32_le(p,12) != 0 ||
+       std.bytes.load_u32_le(p,16) != 0 || std.bytes.load_u32_le(p,20) != 0 ||
+       std.bytes.load_u32_le(p,32) != 2 { return .None } // VDIR only
+    let a=std.bytes.load_u32_le(p,24)
+    let b=std.bytes.load_u32_le(p,28)
+    let born=std.bytes.load_u64_le(p,36)
+    let born_nsec=std.bytes.load_u64_le(p,44)
+    let changed=std.bytes.load_u64_le(p,52)
+    let change_nsec=std.bytes.load_u64_le(p,60)
+    let inode=std.bytes.load_u64_le(p,68)
+    if (a==0 && b==0) || (born==0 && born_nsec==0) || born_nsec>=1000000000 ||
+        (changed==0 && change_nsec==0) || change_nsec>=1000000000 || inode==0 { return .None }
+    .Some(Stamp {mount:"$a:$b", inode, born:"$born:$born_nsec", change:"$changed:$change_nsec"})
+}
+
+fn held(fd: std.os.DirFd) -> Option<Stamp> needs { DarwinObservation } {
+    let bytes=std.bytes.Bytes.zeroed(76)
+    {
+        let buf=bytes.slice_mut(0,76)
+        let _=DarwinObservation.held(fd.raw_fd(),AttributeList {},mut buf,76,0x200) catch {_=>{return .None}}
+    }
+    decode(bytes)
+}
+
+fn named(fd: std.os.DirFd, name: str) -> Option<Stamp> needs { DarwinObservation } {
+    let bytes=std.bytes.Bytes.zeroed(76)
+    let raw=std.bytes.of_str(name)
+    raw.push(0)
+    {
+        let buf=bytes.slice_mut(0,76)
+        let _=DarwinObservation.named(fd.raw_fd(),raw,AttributeList {},mut buf,76,0x201) catch {_=>{return .None}}
+    }
+    decode(bytes)
+}
+
+fn stable(a: Stamp, b: Stamp, leaf: bool) -> bool {
+    a.mount==b.mount && a.inode==b.inode && a.born==b.born && (!leaf || a.change==b.change)
+}
+
+fn exact_parts(path: str) -> Option<Vec<str>> {
+    if !path.starts_with("/") || path.len()<2 || path.len()>4096 { return .None }
+    let parts=path[1..path.len()].clone().split("/")
+    if parts.len()>64 { return .None }
+    for name in parts {
+        if name.is_empty() || name=="." || name==".." || name.contains("\x00") || name.len()>255 { return .None }
+    }
+    .Some(parts)
+}
+
+fn record(s: Stamp) -> str { "[${std.json.encode(s.mount)},${s.inode},${std.json.encode(s.born)}]" }
+
+// Every held child is opened through its observed parent. Check the name
+// again on unwind while both descriptors still exist; never infer continuous
+// attachment after the last observation.
+fn below(parent: std.os.DirFd, parts: Vec<str>, root_depth: u64, at: u64, mount: str,
+         mut chain: Vec<str>) -> Option<Stamp> needs { std.os.Libc, DarwinObservation } {
+    let name=parts[at]
+    let .Some(before)=named(parent,name) else { return .None }
+    let child=parent.open_dir_at_nofollow(name) catch {_=>{return .None}}
+    let result=if held(child) is .Some(s) {
+        let leaf=at+1==parts.len()
+        if !stable(before,s,leaf) || (at>=root_depth && s.mount!=mount) { .None }
+        else {
+            chain.push(record(s))
+            let expected_mount=if at+1==root_depth {s.mount} else {mount}
+            let final: Option<Stamp> = if leaf {.Some(s.clone())} else {below(child,parts,root_depth,at+1,expected_mount,mut chain)}
+            if named(parent,name) is .Some(after) {
+                if stable(s,after,leaf) { final } else { .None }
+            } else { .None }
+        }
+    } else { .None }
+    child.close_quiet()
+    result
+}
+
+fn observation(root: str, target: str) -> Option<str> needs { std.os.Libc, DarwinObservation } {
+    if !std.os.macos() { return .None }
+    let .Some(base)=exact_parts(root) else {return .None}
+    let .Some(parts)=exact_parts(target) else {return .None}
+    if parts.len()<=base.len() {return .None}
+    let i=0u64
+    while i<base.len() {if parts[i]!=base[i] {return .None}; i+=1}
+    let anchor=std.os.DirFd.open_dir_nofollow("/") catch {_=>{return .None}}
+    let result=if held(anchor) is .Some(s) {
+        let chain:Vec<str>=[record(s)]
+        if below(anchor,parts,base.len(),0,"",mut chain) is .Some(last) {
+            .Some("{\"root\":${std.json.encode(root)},\"target\":${std.json.encode(target)},\"chain\":[${std.text.join(chain,",")}],\"change\":${std.json.encode(last.change)}}")
+        } else { .None }
+    } else { .None }
+    anchor.close_quiet()
+    result
+}
+
+test "absolute and exact, no path rewriting or root candidate" {
+    for p in ["/", "//root", "/a/./b", "/a/../b", "/a//b", "/a/", "relative", "/a\x00b"] {
+        assert exact_parts(p).is_none()
+    }
+    assert exact_parts("/private/Research 場所/node_modules").is_some()
+}

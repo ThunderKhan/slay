@@ -1,0 +1,9 @@
+namespace observation
+
+pub fn main() needs { std.os.Libc, std.sys.Stdio, std.sys.Env } fails {std.sys.IoError} {
+    let args=std.os.args()
+    if !std.os.macos() || args.len()!=2 { std.sys.Stdio.write_out("null\n")?; return }
+    provide { DarwinObservation } {
+        std.sys.Stdio.write_out("${observation(args[0],args[1]).unwrap_or("null")}\n")?
+    }
+}
