@@ -69,6 +69,8 @@ def main(binary, ref):
     compare_profiles(binary, ref)
     subprocess.run(["node", Path(__file__).with_name("api_file_reads.mjs"), binary, ref],
                    check=True, timeout=60)
+    subprocess.run(["node", Path(__file__).with_name("adapter_services.mjs"), binary, ref],
+                   check=True, timeout=60)
 
 
 if __name__ == "__main__":

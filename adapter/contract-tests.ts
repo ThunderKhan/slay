@@ -105,7 +105,7 @@ try {
   const scan=new Subject<string>()
   const size=new Subject<number>()
   let starts=0, stops=0, deletes=0
-  let failStart=false, syncFailure=false
+  let failStart=false
   const api=new Npkill({fileService:{
     isValidRootFolder:()=>({isValid:true}),
     listDir:()=>{starts++;if(failStart) throw Error('fixture scan failed');return scan},
@@ -115,9 +115,7 @@ try {
     stopScan:()=>{stops++},
     delete:()=>{
       deletes++
-      const e=Object.assign(Error('fixture denied'),{code:'EACCES'})
-      if(syncFailure) throw e
-      return Promise.reject(e)
+      return Promise.resolve(true)
     }
   }})
   const cold=api.startScan$(root,targets)
@@ -165,14 +163,10 @@ try {
   assert(dry.success)
   assert.equal(deletes,0)
   const deletionErrors=logs(api)
-  for(const sync of [false,true]) {
-    syncFailure=sync
-    assert.deepEqual(await firstValueFrom(api.delete$(regular,{dryRun:undefined})),{
-      path:regular,success:false,error:{message:'fixture denied',code:'EACCES'}
-    })
-  }
-  assert.equal(deletes,2)
-  assert(deletionErrors.entries.some(e=>e.level==='error'&&e.message.includes('fixture denied')))
+  const refused=await firstValueFrom(api.delete$(regular,{dryRun:undefined}))
+  assert(!refused.success && refused.error.code==='ENOTSUP')
+  assert.equal(deletes,0)
+  assert(deletionErrors.entries.some(e=>e.level==='error'&&e.message.includes('Live removal is unavailable')))
   deletionErrors.sub.unsubscribe()
 
   // Exercise the actual process I/O path without staging or deleting a file.
@@ -244,6 +238,28 @@ else if(mode==='valid') process.stdout.write(JSON.stringify(good))
     assert.deepEqual(await firstValueFrom(api.getNewestFile$(join(root,'valid'))),
       {path:join(root,'valid'),name:'valid',modificationTime:0})
   }
+
+  // A worker override has a typed, cold, size-only channel. It must detach on
+  // unsubscribe, preserve provider errors, and never start a foreign scan.
+  const workerStreams:Subject<number>[]=[]
+  const withWorker=new Npkill({fileWorkerService:{getSize:(stream,path)=>{
+    assert.equal(path,regular)
+    workerStreams.push(stream)
+  }}})
+  const coldSize=withWorker.getSize$(regular)
+  assert.equal(workerStreams.length,0)
+  const cancelled=coldSize.subscribe()
+  assert(workerStreams[0].observed)
+  cancelled.unsubscribe()
+  assert(!workerStreams[0].observed)
+  const failedSize=firstValueFrom(coldSize)
+  workerStreams[1].error(Error('size unavailable'))
+  await assert.rejects(failedSize,/size unavailable/)
+  const sizeWithBoth=new Npkill({fileWorkerService:{getSize:()=>assert.fail('fileService must win')},fileService:{
+    isValidRootFolder:()=>({isValid:true}),listDir:()=>of(),isDangerous:()=>({isSensitive:false}),
+    stopScan:()=>{},getSize:()=>of(9),getRecentModificationInDir:async()=>null
+  }})
+  assert.deepEqual(await firstValueFrom(sizeWithBoth.getSize$(regular)),{size:9})
 
   // Injected logger remains the only source, with no duplicate emissions.
   const loggerEntries=new ReplaySubject<LogEntry>()

@@ -128,6 +128,17 @@ export interface NpkillInterface {
 }
 interface Services {
   binary?:string
+  // Upstream's public Npkill methods do not consult custom stream/profile
+  // registries. Accept these keys for construction, without invoking them.
+  streamService?:object
+  profilesService?:object
+  searchStatus?:object
+  fileWorkerService?:{
+    getSize(stream:Subject<number>,path:string):void
+    startScan?:unknown
+    cancelScan?:unknown
+    stopScan?:unknown
+  }
   logger?:{info(s:string):void; error?(s:string):void; getEntries$():Observable<LogEntry>}
   fileService?:{
     isValidRootFolder(path:string):ValidateRootResult
@@ -136,7 +147,8 @@ interface Services {
     stopScan():void
     getSize(path:string):Observable<number>
     getRecentModificationInDir(path:string):Promise<GetNewestFileResult|null>
-    delete(path:string):Promise<boolean>
+    // Accepted for structural compatibility. Slay never calls an injected remover.
+    delete?(path:string):Promise<boolean>
   }
 }
 
@@ -196,6 +208,8 @@ export class Npkill implements NpkillInterface {
   private logUpdates = new Subject<void>()
   private activeScan?: {stop:ReplaySubject<void>; stopped:boolean}
   constructor(private services:Services = {}) {
+    if(services.searchStatus!==undefined && !services.fileService && !services.fileWorkerService)
+      throw Error('Custom searchStatus requires npkill worker-pool counters, which the native scanner does not expose')
     this.log(`Slay started! v${this.getVersion()}`)
   }
   private log(message:string, level:'info'|'error'='info') {
@@ -307,6 +321,9 @@ export class Npkill implements NpkillInterface {
         const file=this.services.fileService
         const analyze=options.performRiskAnalysis!==false
         if(file) return file.listDir(root,options).pipe(map(path=>analyze?{path,riskAnalysis:file.isDangerous(path)}:{path}))
+        const worker=this.services.fileWorkerService
+        if(worker && (worker.startScan!==undefined || worker.stopScan!==undefined || worker.cancelScan!==undefined))
+          throw Error('Custom fileWorkerService.startScan/cancelScan/stopScan is unsupported: discovery and risk checks belong to the native scanner')
         const tmp=mkdtempSync(join(tmpdir(),'slay-'))
         const config=join(tmp,'.npkillrc')
         try {
@@ -338,11 +355,20 @@ export class Npkill implements NpkillInterface {
       if(this.activeScan===run) this.services.fileService?.stopScan()
     } finally {run?.stop.next()}
   }
+  private workerSize(worker:NonNullable<Services['fileWorkerService']>, path:string) {
+    return new Observable<number>(observer=>{
+      const stream=new Subject<number>()
+      stream.subscribe(observer)
+      worker.getSize(stream,path)
+    })
+  }
   getSize$(path:string) {
     return defer(()=>{
       const p=absolute(path)
       this.log("Calculating size for "+p)
-      return (this.services.fileService?.getSize(p) ?? this.readOne('size',p,value=>{
+      const worker=this.services.fileWorkerService
+      const custom=this.services.fileService?this.services.fileService.getSize(p):worker?this.workerSize(worker,p):undefined
+      return (custom ?? this.readOne('size',p,value=>{
         if(typeof value!=='number' || !Number.isInteger(value) || value<0) throw Error()
         return value
       })).pipe(
@@ -372,9 +398,11 @@ export class Npkill implements NpkillInterface {
       const dryRun=o.dryRun===true
       this.log(`Delete request ${p}${dryRun?' (dry run)':''}`)
       if(dryRun) return of<DeleteResult>({path:p,success:true})
-      const file=this.services.fileService
-      const result=file
-        ?defer(()=>from(file.delete(p))).pipe(map((ok):DeleteResult=>ok?{path:p,success:true}:failedDeletion(p,Error('Removal refused'))))
+      // A replacement filesystem/worker describes fixture reads, not
+      // authorization. Do not dispatch to its remover or unexpectedly use the
+      // real native filesystem when the caller supplied a replacement.
+      const result=this.services.fileService || this.services.fileWorkerService
+        ?of(failedDeletion(p,{code:'ENOTSUP',message:'Live removal is unavailable with an injected file or worker service'}))
         :this.executeRemoval(p)
       return result.pipe(
         catchError(e=>of(failedDeletion(p,e))),
