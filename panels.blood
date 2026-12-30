@@ -167,8 +167,8 @@ fn panel_key(mut p: Panels, key: str, height: u64) needs { std.sys.Fs } {
             "k" => { if p.offset > 0 { p.offset -= 1 } },
             "\x1b[H" | "\r" | "\n" => { p.offset = 0 },
             "\x1b[F" => { p.offset = end },
-            "d" | "\x1b[6~" => { p.offset += height; if p.offset > end { p.offset = end } },
-            "u" | "\x1b[5~" => { p.offset = if p.offset > height { p.offset-height } else { 0 } },
+            "d" | "\x04" | "\x1b[6~" => { p.offset += height; if p.offset > end { p.offset = end } },
+            "u" | "\x15" | "\x1b[5~" => { p.offset = if p.offset > height { p.offset-height } else { 0 } },
             "?" | "q" | "l" | "\x1b[C" | "\x1b" => { p.view = "options" },
             _ => {}
         }

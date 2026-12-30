@@ -16,6 +16,16 @@ struct Browser {
 
 fn draw(preview: bool, rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64, width: u64, unit: str) -> str {
     if ui.panels.view != "results" { return panel_draw(ui.panels, height, width, ui.theme) }
+    if ui.details && ui.cursor < hits.len() {
+        let row = rows[hits[ui.cursor]]
+        let bytes = if row.bytes is .Some(n) { format_size(n, unit) } else { "Unknown" }
+        let time = if row.modified is .Some(ms) { "$ms" } else { "Unknown" }
+        let out = "\x1b[H\x1b[2J${paint(ui.theme, .Brand, "Result Details")}\r\n"
+        out.push("Path: ${std.json.encode(row.path)}\r\nSize: $bytes\r\nModified (ms): $time\r\n")
+        if !row.reason.is_empty() { out.push(paint_line(ui.theme, .Warning, "Warning: ${row.reason}", "\r\n")) }
+        out.push("h / Left / Esc / q: back   o: open parent\r\n")
+        return out
+    }
     let screen = "\x1b[H\x1b[2J${paint(ui.theme, .Brand, "SLAY")}  ${hits.len()} matches  ·  Space select · t multi\r\n"
     screen.push("j/k move   / search   l details   o parent   h options   ? help   e errors   q quit\r\n")
     screen.push("Filter: ${std.json.encode(ui.query)}\r\n")
@@ -48,10 +58,7 @@ fn draw(preview: bool, rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64,
             else if ui.deleted.contains(row.path) { paint(ui.theme, .Success, line) }
             else if ui.simulated.contains(row.path) { paint(ui.theme, .Neutral, line) } else { line }
         screen.push("$styled\r\n")
-        if i == ui.cursor && ui.details {
-            let ms = row.modified.unwrap_or(-1)
-            screen.push("  Modified (ms): $ms   ${row.reason}\r\n")
-        }
+
     }
     screen
 }
@@ -121,18 +128,26 @@ fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool
             if ui.panels.rescan || ui.panels.resort || (view != "results" && ui.panels.view == "results") || (editing && !ui.panels.edit) { break }
             continue
         }
+        if ui.details {
+            if key == "q" || key == "h" || key == "\x1b[D" || key == "\x1b" {
+                ui.details = false
+                // Don't apply bytes queued behind Back to the results list.
+                break
+            }
+            if key != "o" { continue }
+        }
         if ui.editing {
             if key == "\x1b" {
                 ui.query = ""
                 ui.editing = false
-            } else if key == "\x7f" && !ui.query.is_empty() {
-                let end = ui.query.floor_char_boundary(ui.query.len()-1)
-                ui.query = ui.query[0..end].clone()
-            } else {
-                ui.query.push(key.replace("\r", "").replace("\n", ""))
-                if ui.cursor > last { ui.cursor = last }
-        if key.contains("\r") || key.contains("\n") { ui.editing = false }
-            }
+            } else if key == "\r" || key == "\n" {
+                ui.editing = false
+                if ui.query.trim().is_empty() { ui.query = "" }
+            } else if key == "\x7f" || key == "\x08" {
+                if !ui.query.is_empty() { ui.query = ui.query[0..ui.query.floor_char_boundary(ui.query.len()-1)].clone() }
+            } else if key >= " " && !key.starts_with("\x1b") {
+                ui.query.push(key)
+            } else { continue }
             update_search(mut ui.filter, ui.query)
             ui.cursor = 0
             continue
@@ -147,14 +162,14 @@ fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool
                 continue
             },
             "\x1b" => { ui.details = false },
-            "l" | "\x1b[C" => { ui.details = true },
+            "l" | "\x1b[C" => { ui.details = !hits.is_empty(); continue },
             "/" => { ui.editing = true },
             "j" | "\x1b[B" => { if ui.cursor < last { ui.cursor += 1 } },
             "k" | "\x1b[A" => { if ui.cursor > 0 { ui.cursor -= 1 } },
             "\x1b[H" => { ui.cursor = 0 },
             "\x1b[F" => { ui.cursor = last },
-            "d" | "\x1b[6~" => { ui.cursor += height },
-            "u" | "\x1b[5~" => { ui.cursor = if ui.cursor > height { ui.cursor-height } else { 0 } },
+            "d" | "\x04" | "\x1b[6~" => { ui.cursor += height },
+            "u" | "\x15" | "\x1b[5~" => { ui.cursor = if ui.cursor > height { ui.cursor-height } else { 0 } },
             "o" => {
                 if !hits.is_empty() {
                     let parent = std.path.parent(rows[hits[ui.cursor]].path) ?? ""
@@ -270,11 +285,22 @@ fn keys_in(chunk: str) -> Vec<str> {
     let pending = ""
     for scalar in chunk.chars() {
         let c = std.text.from_scalar(scalar)
-        if c == "\x1b" || pending == "\x1b" && c == "[" || pending == "\x1b[" && (c == "3" || c == "5" || c == "6") {
+        if pending.is_empty() && c == "\x1b" {
+            pending = c
+        } else if pending == "\x1b" && (c == "[" || c == "O") {
+            pending.push(c)
+        } else if pending.starts_with("\x1b[") && c >= " " && c <= "?" {
             pending.push(c)
         } else {
             pending.push(c)
-            keys.push(pending)
+            let key = match pending {
+                "\x1bOH" | "\x1b[1~" | "\x1b[7~" => "\x1b[H",
+                "\x1bOF" | "\x1b[4~" | "\x1b[8~" => "\x1b[F",
+                "\x1bOA" => "\x1b[A", "\x1bOB" => "\x1b[B",
+                "\x1bOC" => "\x1b[C", "\x1bOD" => "\x1b[D",
+                _ => pending.clone(),
+            }
+            keys.push(key)
             pending = ""
         }
     }

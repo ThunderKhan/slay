@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
         frame(b'', b'beta')
         frame(b'j', b'beta')
         frame(b'l', b'Modified')
+        frame(b'q', b'2 matches')
         frame(b'/beta\ro', b'1 matches')
         assert (Path(tmp) / 'opened').read_text() == str(Path(tmp) / 'beta')
         frame(b"t \r", b"Delete permanently: 1 requested")
