@@ -12,12 +12,9 @@ import tempfile
 STAGE = ".slay-0123456789abcdef0123456789abcdef"
 
 
-def interrupt():
-    # Called only with cwd set to the freshly created Python temp fixture.
-    # No externally supplied paths are passed to the rename primitive.
-    assert Path(".").resolve().name.startswith("slay-darwin-recovery-")
-    assert set(os.listdir(".")) == {"workspace", "outside"}
-    root = os.open("workspace", os.O_DIRECTORY | os.O_NOFOLLOW)
+def interrupt(root):
+    # The parent passes an inherited descriptor for the freshly generated
+    # temporary workspace. There is no separate mutation command or path.
     os.mkdir(STAGE, mode=0o700, dir_fd=root)
     stage = os.open(STAGE, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root)
     move = ctypes.CDLL(None, use_errno=True).renameatx_np
@@ -49,9 +46,20 @@ def main():
         (target / "untouched").write_bytes(b"unmoved leaf")
         (target / "link").symlink_to(outside, target_is_directory=True)
         (root / "intact").write_bytes(b"collision survivor")
-        child = subprocess.run([sys.executable, Path(__file__).resolve(), "--interrupt-fixture"],
-                               cwd=base, capture_output=True, timeout=10)
-        assert child.returncode == 77, child
+        fd = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            pid = os.fork()
+            if pid == 0:
+                try:
+                    interrupt(fd)
+                except BaseException:
+                    import traceback
+                    traceback.print_exc()
+                    os._exit(1)
+            _, status = os.waitpid(pid, 0)
+            assert os.waitstatus_to_exitcode(status) == 77, status
+        finally:
+            os.close(fd)
 
         stage = root / STAGE
         target.mkdir()
@@ -116,7 +124,4 @@ def main():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--interrupt-fixture"]:
-        interrupt()
-    else:
-        main()
+    main()
