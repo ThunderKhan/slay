@@ -34,6 +34,7 @@ jobs:
           python3 tests/removal/check.py
           python3 tests/removal/raw_names.py "$RUNNER_TEMP/slay"
           python3 tests/authorization/check.py "$RUNNER_TEMP/slay"
+          python3 tests/integration/recovery_namespace.py "$RUNNER_TEMP/slay"
           python3 tests/batch/check.py "$RUNNER_TEMP/slay"
           python3 tests/json/check.py "$RUNNER_TEMP/slay"
       - name: Build TypeScript adapter and run consumer
@@ -80,6 +81,7 @@ jobs:
           python tests/args/check.py ./slay.exe
           python tests/integration/native.py ./slay.exe
           python tests/authorization/check.py ./slay.exe
+          python tests/integration/recovery_namespace.py ./slay.exe
           if [[ "$RUNNER_OS" == Windows ]]; then
             python tests/identity/windows.py
           fi
@@ -102,6 +104,20 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: python tests/integration/windows_removal_acceptance.py ./slay.exe --profile readonly
+      - name: Check out pinned npkill for native profile parity
+        uses: actions/checkout@v4
+        with:
+          repository: voidcosmos/npkill
+          ref: ca908483869c51ccf81dcde05a717c165b053785
+          path: reference-profiles
+          persist-credentials: false
+      - name: Compare native profile results against the pinned CLI
+        shell: bash
+        working-directory: reference-profiles
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          python ../tests/integration/profile_matrix.py ../slay.exe .
   reference:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

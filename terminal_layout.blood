@@ -1,0 +1,198 @@
+namespace slay
+
+// Clip before painting. All art and controls use portable ASCII; raw paths
+// reach the screen only through the escaped label helper, never as VT codes.
+fn fit_line(text: str, width: u64) -> str {
+    if text.len() <= width { return text.clone() }
+    if width <= 3 { return "..."[0..width].clone() }
+    let end = text.floor_char_boundary(width-3)
+    "${text[0..end]}..."
+}
+
+fn safe_label(raw: str) -> str {
+    let quoted = std.json.encode(raw)
+    let clean = ""
+    for code in quoted[1..quoted.len()-1].chars() {
+        if (code >= 127 && code <= 159) || (code >= 8234 && code <= 8238) || (code >= 8294 && code <= 8297) {
+            clean.push("<code:${code.to_u64()}>")
+        } else { clean.push(std.text.from_scalar(code)) }
+    }
+    clean
+}
+
+fn cell(text: str, width: u64) -> str {
+    let out = fit_line(text, width)
+    for _ in out.len()..width { out.push(" ") }
+    out
+}
+
+// A Unicode cluster does not necessarily occupy one cell per UTF-8 byte.
+// Clip conservatively at a scalar boundary. After non-ASCII fields, anchor
+// the next column at a trusted absolute column rather than guessing wcwidth
+// for a terminal's locale, wide glyphs, or combining marks.
+fn field_to(text: str, width: u64, next_col: u64) -> str {
+    let padded = cell(text, width)
+    for scalar in padded.chars() {
+        if scalar > 127 { return "$padded\x1b[${next_col}G" }
+    }
+    padded
+}
+
+fn rich_layout(rows: u64, cols: u64) -> bool { rows >= 20 && cols >= 86 }
+
+// The real scan, filters and status reserve space before optional branding.
+fn page_height(rows: u64, cols: u64, ui: Browser) -> u64 {
+    if ui.panels.view != "results" { return if rows > 6 { rows-6 } else { 1 } }
+    if rows < 9 { return 1 }
+    let head: u64 = if rich_layout(rows, cols) { 13 } else { 4 }
+    let extra: u64 = if ui.selection.multi { 1 } else { 0 }
+    if !ui.status.is_empty() { extra += 1 }
+    if ui.editing || !ui.query.is_empty() { extra += 1 }
+    if rows > head+extra { rows-head-extra } else { 1 }
+}
+
+fn katana(mode: ThemeMode, width: u64) -> str {
+    let blade: Vec<str> = [
+        "                                  .-'/",
+        "                          .-:--''' .'",
+        "                  .-:--'''   .-:--'",
+        "       _  .-:--'''   .-:--'''",
+        " .:xxx| |'   .-:--'''",
+        "'-----|_|---'",
+    ]
+    let long = width >= 104
+    if long {
+        blade = [
+            "                                                        .-'/",
+            "                                              .-:---'''  .'",
+            "                                  .-:--+--:---'  .-:--'''",
+            "                     .-:--+--:---'  .-:--:---'''",
+            "  .:xxxxxxx||==:---'  .-:--:---'''",
+            "'----:-----||----:---'",
+        ]
+    }
+    let word: Vec<str> = [
+        "    _____ __    ___   __  __",
+        "   / ___// /   /   |  \\ \\/ /",
+        "   \\__ \\/ /   / /| |   \\  /",
+        "  ___/ / /___/ ___ |   / /",
+        " /____/_____/_/  |_|  /_/",
+        "Reclaim space on your terms.",
+    ]
+    let out = ""
+    for i in 0..blade.len() {
+        let end = if i == 3 { ":" } else if i == 4 { "'" } else { " " }
+        let left = cell(blade[i], if long { 61 } else { 38 })
+        out.push("${paint(mode, .Steel, left)}${paint(mode, .Accent, end)}    ${paint(mode, .Accent, "|")}   ${paint(mode, .Steel, word[i])}\r\n")
+    }
+    out
+}
+
+// The Windows CLI may carry mixed native and POSIX separators. Conversion
+// is only for display. A literal backslash remains part of a POSIX filename.
+fn display_path(path: str, windows: bool) -> str {
+    if windows { path.replace("\\", "/") } else { path.clone() }
+}
+
+fn relative_project(root: str, path: str) -> str {
+    let parent = std.path.parent(path) ?? ""
+    if parent == root { return "." }
+    let prefix = if root.ends_with("/") { root.len() } else { root.len()+1 }
+    if parent.starts_with(root) && parent.len() >= prefix { return safe_label(parent[prefix..parent.len()]) }
+    safe_label(parent)
+}
+
+fn active_label(modified: Option<i64>, now: i64) -> str {
+    let .Some(stamp) = modified else { return "unknown" }
+    if stamp <= 1 { return "unknown" }
+    if stamp > now { return "in future" }
+    let days = (now-stamp) / 86400000
+    if days == 0 { return "today" }
+    if days == 1 { return "1 day ago" }
+    "$days days ago"
+}
+
+fn results_view(preview: bool, rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64, cols: u64, lines: u64, unit: str, scanning: bool) -> str {
+    // Avoid an implicit wrap at the terminal's final column on a later CRLF.
+    let width = if cols > 1 { cols-1 } else { 1 }
+    let mode = ui.theme
+    let out = "\x1b[H\x1b[2J"
+    if rich_layout(lines, cols) { out.push(katana(mode, cols)); out.push("\r\n") }
+    let live = if scanning { "Scanning..." } else if ui.scan_failed { "Scan incomplete" } else { "Scan complete" }
+    let dry = if preview { "DRY RUN" } else { "REVIEW BEFORE REMOVAL" }
+    let count = "${hits.len()} matches"
+    let known = if rows.is_empty() || ui.known_rows == 0 { "size unknown" } else if ui.known_rows < rows.len() { "${format_size(ui.total_bytes, unit)} measured (partial)" } else { "${format_size(ui.total_bytes, unit)} measured" }
+    let header = "$count | $live | $known"
+    out.push("${paint(mode, .Brand, fit_line("SLAY", width))}")
+    if width > 7 { out.push("   ${paint(mode, .Steel, fit_line(header, width-7))}") }
+    out.push("\r\n")
+    if lines >= 9 && width >= 50 {
+        let scope = "Scope: ${safe_label(ui.panels.base)}"
+        let max = if width > dry.len()+4 { width-dry.len()-4 } else { 1 }
+        out.push("${paint(mode, .Muted, cell(scope, max))}  ${paint(mode, if preview { .Accent } else { .Warning }, dry)}\r\n")
+    }
+    if lines < 9 || width < 50 { out.push(paint_line(mode, if preview { .Accent } else { .Warning }, fit_line(dry,width), "\r\n")) }
+    if ui.selection.multi { out.push(paint_line(mode, .Muted, fit_line("Selected: ${ui.selection.selected.len()}   v range   a all   Enter review", width), "\r\n")) }
+    if ui.editing || !ui.query.is_empty() {
+        let edit = if ui.editing { "  [typing]" } else { "" }
+        let text = "Filter: \"${safe_label(ui.query)}\"$edit"
+        out.push(paint_line(mode, .Steel, fit_line(text, width), "\r\n"))
+    }
+    if !ui.status.is_empty() {
+        let tone: Tone = if ui.status.contains("failed") || ui.status.contains("Could not") { .Warning }
+            else if ui.status.starts_with("Done: deleted") { .Success } else { .Neutral }
+        out.push(paint_line(mode, tone, fit_line(ui.status, width), "\r\n"))
+    }
+    let wide = width >= 72 && lines >= 11
+    let ncol: u64 = if width > 100 { 24 } else { 17 }
+    let sizecol: u64 = 11
+    let agecol: u64 = 14
+    let pcol = if wide { width-6-ncol-sizecol-agecol } else { 0 }
+    if wide { out.push(paint_line(mode, .Muted, "      ${cell("NAME",ncol)}${cell("PROJECT",pcol)}${cell("SIZE",sizecol)}LAST ACTIVE", "\r\n")) }
+    if hits.is_empty() {
+        let text = if !ui.query.is_empty() { "No matches for this filter. / edits; Esc while typing clears." }
+            else if scanning { "Searching for candidates..." } else if ui.scan_failed { "No candidates to show." } else { "No candidates found." }
+        out.push(paint_line(mode, .Neutral, fit_line(text,width),"\r\n"))
+    }
+    let first = ui.cursor / height * height
+    for i in first..hits.len() {
+        if i >= first+height { break }
+        let row = rows[hits[i]]
+        let size = if row.bytes is .Some(n) { format_size(n, unit) } else { "unknown" }
+        let mark = if i == ui.cursor { "> " } else { "  " }
+        let flag = if ui.selection.selected.contains(row.path) { "[x] " } else { "[ ] " }
+        let done = if ui.deleted.contains(row.path) { "[deleted] " } else if ui.simulated.contains(row.path) { "[simulated] " } else { "" }
+        let warn = if row.reason.is_empty() { "" } else { "! " }
+        let presented = display_path(row.path, std.os.windows())
+        let parts = presented.split("/")
+        let name = parts[parts.len()-1]
+        let label = "$done$warn${safe_label(name)}"
+        let project = relative_project(display_path(ui.panels.base,std.os.windows()),presented)
+        let text = if wide {
+            "$mark$flag${field_to(label,ncol,7+ncol)}${field_to(project,pcol,7+ncol+pcol)}${cell(size,sizecol)}${fit_line(active_label(row.modified,ui.now),agecol)}"
+        } else { fit_line("$mark$flag$done$warn$size  $project/${safe_label(name)}",width) }
+        let tone: Tone = if !row.reason.is_empty() { .Warning } else if i == ui.cursor { .Active } else if flag == "[x] " { .Accent }
+            else if ui.deleted.contains(row.path) { .Success } else { .Steel }
+        out.push(paint_line(mode, tone, text, "\r\n"))
+    }
+    let footer = if ui.editing { "[Enter] Apply  [Esc] Clear" }
+        else if ui.selection.multi { "[j/k] Navigate  [Space] Select  [a] All  [v] Range  [Enter] Review  [t] Done" }
+        else { "[j/k] Navigate  [Space] Review  [t] Select  [/] Search  [l] Details  [?] Help  [q] Quit" }
+    if rich_layout(lines, cols) { out.push("\r\n") }
+    if lines >= 5 {
+        let compact = if ui.editing { "Enter apply | Esc clear" } else if ui.selection.multi { "Space mark | Enter review | q quit" } else { "j/k move | / find | ? help | q quit" }
+        out.push(paint(mode, .Accent, fit_line(if width < footer.len() { compact } else { footer },width)))
+    }
+    out
+}
+
+
+test "display-only path and size bounds keep raw identity outside the renderer" {
+    assert display_path(r#"C:\work/app\target"#, true) == "C:/work/app/target"
+    assert display_path(r#"/work/app/a\b"#, false) == r#"/work/app/a\b"#
+    assert safe_label("a\x1b[31mb").contains("\\u001b")
+    assert safe_label("a\nb").contains("\\n")
+    assert safe_label("a\x1b[31mb").contains("\x1b") == false
+    assert fit_line("abc", 2) == ".."
+    assert active_label(.None, 10000) == "unknown"
+}

@@ -47,6 +47,7 @@ def verify(binary, root):
 
         expect(None, b"1 matches")
         expect(b"l", b"Modified")
+        expect(b"q", b"1 matches")  # back from details; q at results quits
         expect(b"q", b"\x1b[?1049l")
         end = time.monotonic() + 8
         while time.monotonic() < end:

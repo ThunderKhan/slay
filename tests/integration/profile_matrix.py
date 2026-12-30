@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 import tempfile
@@ -31,11 +32,26 @@ def populate(root, cases):
     return sorted(expected)
 
 
-def capture(program, mode, profile, root, expected):
+def snapshot(base):
+    """Compare names, entry kinds and bytes, including the out-of-root marker."""
+    entries = {}
+    for path in base.rglob("*"):
+        key = path.relative_to(base).as_posix()
+        kind = path.lstat().st_mode
+        if stat.S_ISDIR(kind):
+            entries[key] = ("dir",)
+        elif stat.S_ISREG(kind):
+            entries[key] = ("file", path.read_bytes())
+        else:
+            raise AssertionError(f"unexpected fixture entry: {key}")
+    return entries
+
+
+def capture(program, mode, profile, root, home, expected):
     proc = subprocess.run(
         [*program, mode, "--no-stats", "--profiles", profile], cwd=root,
-        env=dict(os.environ, HOME=str(root), USERPROFILE=str(root)),
-        check=True, text=True, capture_output=True, timeout=30,
+        env=dict(os.environ, HOME=str(home), USERPROFILE=str(home)),
+        check=True, encoding="utf-8", capture_output=True, timeout=30,
     )
     assert not proc.stderr, (profile, mode, proc.stderr)
     if mode == "--json":
@@ -53,8 +69,6 @@ def capture(program, mode, profile, root, expected):
         row["path"] = Path(row["path"]).relative_to(root).as_posix()
     rows.sort(key=lambda row: row["path"])  # discovery order unspecified
     assert [row["path"] for row in rows] == expected, (profile, mode, rows, expected)
-    for relative in expected:
-        assert (root / relative / "keep.txt").read_text() == "unchanged"
     return data
 
 
@@ -66,16 +80,26 @@ def main(binary, ref):
     for key, rule in manifest["cases"].items():
         if key.startswith("T003."):
             groups.setdefault(key.split(".")[1], []).append((key, rule))
-    assert len(groups) == 20, sorted(groups)
+    assert len(groups) == 20 and sum(map(len, groups.values())) == 69, sorted(groups)
     for profile, cases in groups.items():
         for mode in ("--json", "--json-stream"):
             captures = []
-            for program in (["node", ref / "lib/cli.js"], [binary]):
-                with tempfile.TemporaryDirectory() as tmp:
-                    root = Path(tmp).resolve()
+            for program in (["node", ref / "lib/cli.js"], [binary], [binary]):
+                # Default Windows temp may be under AppData/Local, a correctly
+                # suppressed scope. Runner temp is neutral (as for native.py).
+                with tempfile.TemporaryDirectory(dir=os.getenv("RUNNER_TEMP") or None) as tmp:
+                    base = Path(tmp).resolve()
+                    root, home = base / "workspace", base / "home"
+                    home.mkdir()
+                    (base / "outside.txt").write_bytes(b"outside scan scope")
                     expected = populate(root, cases)
-                    captures.append(capture(program, mode, profile, root, expected))
-            assert captures[0] == captures[1], (profile, mode, captures)
+                    before = snapshot(base)
+                    result = capture(program, mode, profile, root, home, expected)
+                    assert snapshot(base) == before, (profile, mode, "unexpected fixture change")
+                    # Python equates True with 1. Compare encoded JSON to keep
+                    # machine-protocol booleans distinct from numbers.
+                    captures.append(json.dumps(result, sort_keys=True, allow_nan=False))
+            assert captures[0] == captures[1] == captures[2], (profile, mode, captures)
             print("PASS", profile, mode, len(cases), "positive/near-miss pairs")
 
 

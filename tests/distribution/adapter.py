@@ -1,4 +1,6 @@
 """Install the staged tgz into a new npm consumer, not the adapter source folder."""
+import base64
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,6 +13,32 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"tools"))
 import distribution as dist
+
+
+def prepare_consumer(consumer, archive, package):
+    """Pin the packed adapter and its runtime graph, without registry metadata."""
+    consumer.mkdir()
+    locked = json.loads((ROOT / "adapter/package-lock.json").read_text())["packages"]
+    if locked[""]["dependencies"] != package["dependencies"]:
+        raise ValueError("packed adapter runtime dependencies differ from the source lock")
+    name = package["name"]
+    tarball = "file:" + Path(os.path.relpath(archive, consumer)).as_posix()
+    manifest = {"name": "slay-local-check", "private": True, "type": "module",
+                "dependencies": {name: tarball}}
+    # npm ci caches the exact tarballs from the adapter lock, not necessarily
+    # the registry listings used by an unlocked npm install. A fresh consumer
+    # must not accidentally depend on metadata left by a prior online install.
+    packages = {key: entry for key, entry in locked.items() if key and not entry.get("dev")}
+    packages[""] = {"name": manifest["name"], "dependencies": manifest["dependencies"]}
+    integrity = base64.b64encode(hashlib.sha512(archive.read_bytes()).digest()).decode("ascii")
+    packages["node_modules/" + name] = {
+        "version": package["version"], "resolved": tarball, "integrity": "sha512-" + integrity,
+        "dependencies": package["dependencies"],
+    }
+    (consumer / "package.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (consumer / "package-lock.json").write_text(json.dumps({
+        "name": manifest["name"], "lockfileVersion": 3, "requires": True, "packages": packages,
+    }), encoding="utf-8")
 
 
 def run(binary,toolchain):
@@ -34,11 +62,11 @@ def run(binary,toolchain):
         with tarfile.open(archive, "r:gz") as tar:
             assert set(tar.getnames()) == {f"package/{x}" for x in
                 ["package.json","dist/index.js","dist/index.d.ts","LICENSE","NOTICE.md"]}
+            package = json.load(tar.extractfile("package/package.json"))
         consumer = root/"consumer"
-        consumer.mkdir()
-        (consumer/"package.json").write_text(json.dumps({"name":"slay-local-check","private":True,"type":"module"}))
-        subprocess.run([npm,"install","--offline","--ignore-scripts","--no-audit","--no-fund",archive],
-                       cwd=consumer,check=True,timeout=150)
+        prepare_consumer(consumer, archive, package)
+        subprocess.run([npm, "ci", "--offline", "--ignore-scripts", "--no-audit", "--no-fund"],
+                       cwd=consumer, check=True, timeout=150)
         # Typecheck against the actual tarball dependency, not the source tree.
         types = consumer/"api.mts"
         types.write_text("""

@@ -58,6 +58,20 @@ fn api_join(base: str, relative: str) -> str {
     std.path.join_in(std.path.host_flavor(), base, tail)
 }
 
+// Upstream visits sorted directory entries depth-first and keeps the first
+// file at the newest Date. Compare components only on ties; a flat path
+// comparison would place "a-start" before "a/file" on POSIX.
+fn api_newest_before(candidate: str, previous: str) -> bool {
+    let separator = if std.os.windows() { "\\" } else { "/" }
+    let left = candidate.split(separator)
+    let right = previous.split(separator)
+    let n = if left.len() < right.len() { left.len() } else { right.len() }
+    for i in 0..n {
+        if left[i] != right[i] { return left[i].cmp(right[i]) is .Less }
+    }
+    left.len() < right.len()
+}
+
 fn api_newest_directory(alias: str) -> Row needs { std.sys.Fs, std.os.Libc, WinAllocation, std.sys.Stdio } fails { std.sys.IoError } {
     let flavor = std.path.host_flavor()
     if !std.path.is_abs_in(flavor, alias) { fail std.sys.IoError { kind: .Invalid, path: alias.clone() } }
@@ -67,6 +81,9 @@ fn api_newest_directory(alias: str) -> Row needs { std.sys.Fs, std.os.Libc, WinA
         std.sys.Stdio.write_err_bytes(std.bytes.of_str("Not a directory: ${std.json.encode(alias)}\n"))?
         fail std.sys.IoError { kind: .NotDir, path: alias.clone() }
     }
+    // On POSIX read permission can allow listing a directory without search
+    // permission. Looking up "." requires search access to the root itself.
+    if !std.os.windows() { let _ = std.sys.Fs.lstat("$root/.")? }
     let row = measure_tree_paths(root, true, true)?
     if !scan_root_matches(alias, root, info) {
         std.sys.Stdio.write_err_bytes(std.bytes.of_str("Read-only newest-file root changed.\n"))?

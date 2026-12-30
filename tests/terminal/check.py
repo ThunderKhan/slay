@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
         frame(b'', b'beta')
         frame(b'j', b'beta')
         frame(b'l', b'Modified')
+        frame(b'q', b'2 matches')
         frame(b'/beta\ro', b'1 matches')
         assert (Path(tmp) / 'opened').read_text() == str(Path(tmp) / 'beta')
         frame(b"t \r", b"Delete permanently: 1 requested")
@@ -110,11 +111,16 @@ with tempfile.TemporaryDirectory() as tmp:
         assert expected in data, (keys, expected, data)
         return data
 
+    def row(frame, project, target):
+        # The table exposes project and target in separate columns; a match
+        # must occur on one actual result row, not in the filter or scope.
+        return any(b'[ ]' in line and target in line and project in line for line in frame.splitlines())
+
     try:
         show(b'', b'3 matches')
         filtered = show(b'/(ALPHA|ZeTa)/node_modul[e]s$\r', b'2 matches')
-        assert b'alpha/node_modules' in filtered and b'zeta/node_modules' in filtered
-        assert b'good/.next' not in filtered
+        assert row(filtered, b'alpha', b'node_modules') and row(filtered, b'zeta', b'node_modules')
+        assert not row(filtered, b'good', b'.next')
         show(b'/\x1b', b'3 matches')
         show(b'/[\r', b'0 matches')
         show(b'/\x1b', b'3 matches')
@@ -123,10 +129,10 @@ with tempfile.TemporaryDirectory() as tmp:
         show(b'h', b'> Sensitive results')
         show(b' ', b'Sensitive results: "on"')
         data = show(b'l', b'4 matches')
-        assert b'.config/node_modules' in data
+        assert row(data, b'.config', b'node_modules')
         show(b'h ', b'Sensitive results: "off"')
         data = show(b'l', b'3 matches')
-        assert b'.config/node_modules' not in data
+        assert not row(data, b'.config', b'node_modules')
         show(b'h', b'> Sensitive results')
         show(b'h', b'Help')
         show(b'\x1b[B', b'Quick Reference')
@@ -137,7 +143,7 @@ with tempfile.TemporaryDirectory() as tmp:
         show(b'l', b'Options')
         show(b'j\r', b'Sort by: "size"')
         data = show(b'l', b'3 matches')
-        assert data.index(b'zeta/node_modules') < data.index(b'alpha/node_modules'), data
+        assert data.index(b'zeta') < data.index(b'alpha'), data
         show(b't ', b'Selected: 1')
         show(b'hj ', b'Dry-run: "on"')
         data = show(b'l', b'3 matches')
@@ -152,7 +158,7 @@ with tempfile.TemporaryDirectory() as tmp:
         show(b'\x15bad*\r', b'Invalid exclusion pattern')
         show(b'\x15alpha\r', b'Exclude: "alpha"')
         data = show(b'l', b'2 matches')
-        assert b'alpha/node_modules' not in data and b'Selected: 1' not in data
+        assert not row(data, b'alpha', b'node_modules') and b'Selected: 1' not in data
         show(b'hj\r', b'Size unit: "mb"')
         show(b'\r', b'Size unit: "gb"')
         show(b'l', b'0.00 GB')
@@ -169,15 +175,15 @@ with tempfile.TemporaryDirectory() as tmp:
         show(b'\x15root-link\r', b'Expected an accessible directory')
         show(b'\x1b', b'Options')
         data = show(b'l', b'2 matches')
-        assert b'zeta/node_modules' in data, data
+        assert row(data, b'zeta', b'node_modules'), data
         show(b'hj\r', b'Editing:')
         show(b'\x15.next,cache\r', b'Targets: ".next,cache"')
         data = show(b'l', b'2 matches')
-        assert b'good/.next' in data and b'other/cache' in data and b'bad/.next' not in data, data
+        assert row(data, b'good', b'.next') and row(data, b'other', b'cache') and not row(data, b'bad', b'.next'), data
         show(b'hk\r', b'Editing:')
         show(b'\x15other\r', b'Options')
         data = show(b'l', b'1 matches')
-        assert b'other/cache' in data and b'good/.next' not in data, data
+        assert (b'/other' in data and row(data, b'.', b'cache') and not row(data, b'good', b'.next')), data
         # Result-mode commands bundled behind a modal exit must be discarded.
         show(b'h', b'Options')
         data = show(b'l y', b'1 matches')
@@ -193,3 +199,9 @@ with tempfile.TemporaryDirectory() as tmp:
             except ProcessLookupError:
                 pass
         os.close(fd)
+
+# These programs take the same built binary, create fresh private trees and
+# check terminal restoration; do not let a passing legacy suite skip new UI.
+import subprocess
+for suite in ("interactions.py", "layout.py"):
+    subprocess.run([sys.executable, str(Path(__file__).with_name(suite)), binary], check=True)

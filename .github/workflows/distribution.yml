@@ -41,6 +41,9 @@ jobs:
     # A release/acceptance-* PR or a strict manual/reusable call demands actual
     # native guarded removal on every host. It must not silently downgrade.
     env:
+      # A clean cache catches reliance on registry metadata from previous jobs.
+      # Both npm ci steps use it; the second may read only the locked tarballs.
+      NPM_CONFIG_CACHE: ${{ github.workspace }}/.slay-rehearsal-npm-cache
       SLAY_REMOVAL_POLICY: ${{ (inputs.require_all_native_removal || startsWith(github.head_ref, 'release/acceptance-')) && 'required' || matrix.removal_policy }}
     steps:
       - uses: actions/checkout@v4

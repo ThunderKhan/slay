@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { checkServices } from './adapter_services.mjs';
 import { verifyFileReads } from './api_file_reads.mjs';
 
 // Require against the consumer's locked adapter package, not global dependencies.
@@ -37,6 +38,8 @@ try {
   assert.deepEqual(await once(api.delete$(target, { dryRun: true })), { path: target, success: true });
   assert.equal(readFileSync(marker).every(byte => byte === 42), true);
   await verifyFileReads(api, once, root);
+  process.env.SLAY_BIN = resolve(process.argv[2]);
+  await checkServices(Npkill, { firstValueFrom, timeout, toArray }, root);
   console.log('PASS native Node consumer scan, size, newest, and adapter-only dry run');
 } finally {
   // The fixture root is generated here; the consumer is never given a live removal.

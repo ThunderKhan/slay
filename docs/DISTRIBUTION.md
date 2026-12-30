@@ -104,7 +104,7 @@ in that consumer workspace to remove it. No automatic downloads or package publi
 Run `python tests/distribution/check.py <release-binary> <extracted-blood-0.0.26> --removal-policy required|refused` on
 each native OS; explicitly choose the promised policy, not a fallback based on observed failures. With dependencies installed in `adapter/`, run
 `python tests/distribution/adapter.py <release-binary> <extracted-blood-0.0.26>` to exercise npm tarball install,
-an actual public API scan through a freshly installed native bundle, package declaration typecheck, and uninstall in a temporary consumer project. The rehearsal uses `npm --offline` after the locked adapter dependencies populate its cache; no registry access is needed during installation of the staged package.
+an actual public API scan through a freshly installed native bundle, package declaration typecheck, and uninstall in a temporary consumer project. The rehearsal builds a temporary consumer lockfile from the verified local tarball and the runtime entries of `adapter/package-lock.json`. It runs `npm ci --offline` against the same cache used by dependency preparation. No installed modules are copied and no registry metadata or network access is needed during the consumer install.
 
 On Linux build the pinned npkill oracle as in [REFERENCE.md](REFERENCE.md). With GNU
 time and Python 3.11+ run:
@@ -131,7 +131,7 @@ The Distribution rehearsal verifies the exact frozen release executable **after
 checksummed archive extraction** into an isolated user-local install. It checks
 all archive member bytes, package metadata, executable format, version, existing
 destination rejection, a changed-file or unrelated-directory uninstall refusal,
-and leaves unrelated data untouched during one-command uninstall. It uses no
+and leaves unrelated data untouched during one-command uninstall. It also exercises a custom install path with spaces. With the first owned file already missing, a modified remaining file blocks the uninstall without any additional changes; after restoration, retry removes only known files. This is a simulated partial-uninstall state, not a live process-interruption or kernel-recovery test. It uses no
 network for the native install transaction; the earlier compiler and optional
 adapter dependency preparation can use the network. Do not describe that as a
 network-isolated operating-system audit.

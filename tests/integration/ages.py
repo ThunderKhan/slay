@@ -28,7 +28,20 @@ def populate(root, now):
             marker = base / "zero"
             marker.touch()
             os.utime(marker, (0, 0))
-    return {name: None if seconds is None else seconds*1000 for name, seconds in ages.items()}
+    expected = {name: None if seconds is None else seconds*1000 for name, seconds in ages.items()}
+    # Upstream stats.mtime is a JavaScript Date, rounded rather than truncated.
+    # Distinct fractional inputs, including a value just below an IEEE-754 tie.
+    for suffix, nanos, rounded in (("below", 499000, 0), ("half", 500000, 1),
+                                   ("above", 899000, 1), ("float-tie", 499999, 1)):
+        name = "fraction-" + suffix
+        base = root / name
+        (base / "node_modules").mkdir(parents=True)
+        path = base / "source"
+        path.touch()
+        ns = 1700000000 * 10**9 + nanos
+        os.utime(path, ns=(ns, ns))
+        expected[name] = 1700000000000 + rounded
+    return expected
 
 
 def capture(command, mode, options, now):
@@ -41,7 +54,7 @@ def capture(command, mode, options, now):
         for project in expected:
             (root / project / "outside-link.js").symlink_to(outside)
         if "--older-than" in options:
-            expected = {"archive": expected["archive"]}
+            expected = {key: value for key, value in expected.items() if value is not None and value < (now - 7*86400)*1000}
         elif "--no-stats" in options:
             expected = dict.fromkeys(expected)
         p = subprocess.run([*command, mode, *options], cwd=root,
