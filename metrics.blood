@@ -9,6 +9,25 @@ struct Row {
     modified: Option<i64> = .None
 }
 
+// Node Stats constructs a Date by rounding the floating-point milliseconds
+// from seconds + nanosecond remainder. Match that conversion even just below
+// a half millisecond at a modern Unix timestamp, without overflowing ns.
+fn file_date_ms(ns: i64) -> i64 {
+    let seconds = ns.div_floor(1000000000)
+    let nanos = ns.rem_floor(1000000000)
+    let ms = seconds.to_f64() * 1000.0 + nanos.to_f64() / 1000000.0
+    let floor = ms.floor()
+    floor.to_i64() + (if ms - floor >= 0.5 { 1 } else { 0 })
+}
+
+test "file Date rounding includes epoch ties and floating-point time resolution" {
+    assert file_date_ms(-1500000) == -1
+    assert file_date_ms(-500000) == 0
+    assert file_date_ms(499999) == 0
+    assert file_date_ms(500000) == 1
+    assert file_date_ms(1700000000000499999) == 1700000000001
+}
+
 // A size is based on allocated blocks, not logical length. Only explicit
 // read requests may charge a link; traversal excludes links at leaf lstat.
 fn allocated_leaf(path: str, include_link: bool) -> Option<u64> needs { std.os.Libc, WinAllocation } {
@@ -34,8 +53,14 @@ fn measure_tree_paths(dir: str, age: bool, native_paths: bool) -> Row needs { st
     let total: u64 = 0
     while !pending.is_empty() {
         let base = pending.pop() ?? ""
-        if !(std.sys.Fs.lstat(base)?.kind is .Dir) { continue }
-        for entry in std.sys.Fs.list(base)? {
+        // The public newest API fails on an unreadable root but skips denied
+        // or vanished descendants, like the reference's per-directory walk.
+        let skip_denied = native_paths && base != dir
+        let directory = if skip_denied { try { std.sys.Fs.lstat(base)?.kind is .Dir } catch { _ => false } }
+            else { std.sys.Fs.lstat(base)?.kind is .Dir }
+        if !directory { continue }
+        let entries = if skip_denied { std.sys.Fs.list(base) ?? [] } else { std.sys.Fs.list(base)? }
+        for entry in entries {
             let p = if native_paths { api_join(base, entry.name) } else { std.path.join(base, entry.name) }
             if entry.kind is .Dir {
                 if !age { total += 4096 }
@@ -45,11 +70,17 @@ fn measure_tree_paths(dir: str, age: bool, native_paths: bool) -> Row needs { st
             } else if !(entry.kind is .Symlink) {
                 if age {
                     if !(entry.kind is .File) { continue }
-                    let info = std.sys.Fs.lstat(p)?
-                    let ms = info.modified.ns / 1000000
+                    let info = if native_paths {
+                        let found: Option<std.sys.Stat> = try { .Some(std.sys.Fs.lstat(p)?) } catch { _ => .None }
+                        let .Some(st) = found else { continue }
+                        if !(st.kind is .File) { continue }
+                        st
+                    } else { std.sys.Fs.lstat(p)? }
+                    let ms = file_date_ms(info.modified.ns)
                     // CLI age reserves <=1; the explicit newest-file API
                     // must report actual timestamps, including the Unix epoch.
-                    if (native_paths || ms > 1) && (newest.is_none() || ms > newest.unwrap_or(0)) { newest = .Some(ms)
+                    let first_tie = native_paths && newest.is_some() && ms == newest.unwrap_or(0) && api_newest_before(p, newest_path)
+                    if (native_paths || ms > 1) && (newest.is_none() || ms > newest.unwrap_or(0) || first_tie) { newest = .Some(ms)
                         newest_path = p.clone() }
                 } else {
                     if allocated_leaf(p, false) is .Some(bytes) { total += bytes }

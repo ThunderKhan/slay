@@ -223,8 +223,8 @@ export class Npkill implements NpkillInterface {
   validateRoot(path:string):ValidateRootResult {
     if(this.services.fileService) return this.services.fileService.isValidRootFolder(path)
     let root:string
-    // Validation follows the public readable-directory contract. The native
-    // scanner currently refuses a final root symlink rather than following it.
+    // Explicit read-only API roots may be aliases; ordinary CLI and removal
+    // guards do not inherit this allowance.
     try {
       root=absolute(path)
       if(!statSync(root).isDirectory()) return {isValid:false,invalidReason:'The path must point to a directory.'}
@@ -245,6 +245,26 @@ export class Npkill implements NpkillInterface {
       })
       child.on('close',code=>code===0?observer.complete():observer.error(Error(error || 'Native process failed')))
       return ()=>{lines.close(); if(child.exitCode===null) child.kill()}
+    })
+  }
+  // Unlike scan NDJSON, a measurement is a single result. In particular,
+  // firstValueFrom must not see provisional stdout before a failure on exit.
+  private readOne<T>(operation:'size'|'newest', path:string, decode:(value:unknown)=>T) {
+    return new Observable<T>(observer=>{
+      const child=execFile(this.services.binary ?? process.env.SLAY_BIN ?? 'slay',
+        ['--internal-v1',operation,path],{encoding:'utf8',maxBuffer:1024*1024},
+        (error,stdout,stderr)=>{
+          if(error) {
+            observer.error(stderr.trim()?Object.assign(Error(stderr.trim()),{code:error.code}):error)
+            return
+          }
+          let value:T
+          try { value=decode(JSON.parse(stdout)) }
+          catch {observer.error(Error(`Invalid native ${operation} response`));return}
+          observer.next(value)
+          observer.complete()
+        })
+      return ()=>{if(child.exitCode===null && child.signalCode===null) child.kill()}
     })
   }
   private executeRemoval(path:string):Observable<DeleteResult> {
@@ -322,7 +342,10 @@ export class Npkill implements NpkillInterface {
     return defer(()=>{
       const p=absolute(path)
       this.log("Calculating size for "+p)
-      return (this.services.fileService?.getSize(p) ?? this.execute<number>(['--internal-v1','size',p])).pipe(
+      return (this.services.fileService?.getSize(p) ?? this.readOne('size',p,value=>{
+        if(typeof value!=='number' || !Number.isInteger(value) || value<0) throw Error()
+        return value
+      })).pipe(
         take(1), map(size=>({size})), tap(({size})=>this.log(`Size of ${p}: ${size} bytes`)))
     })
   }
@@ -332,7 +355,12 @@ export class Npkill implements NpkillInterface {
       this.log("Calculating last mod. of "+p)
       const result=this.services.fileService
         ?from(this.services.fileService.getRecentModificationInDir(p))
-        :this.execute<GetNewestFileResult|null>(['--internal-v1','newest',p]).pipe(map(r=>r && {...r,name:basename(r.path)}))
+        :this.readOne('newest',p,value=>{
+          if(value===null) return null
+          if(typeof value!=='object' || !('path' in value) || typeof value.path!=='string' || !value.path ||
+             !('modificationTime' in value) || typeof value.modificationTime!=='number' || !Number.isInteger(value.modificationTime)) throw Error()
+          return {path:value.path,name:basename(value.path),modificationTime:value.modificationTime}
+        })
       return result.pipe(tap(r=>{if(r) this.log(`Last mod. of ${p}: ${r.modificationTime}`)}))
     })
   }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {accessSync,chmodSync,constants as fsConstants,mkdtempSync,mkdirSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {firstValueFrom,lastValueFrom,of,ReplaySubject,Subject,toArray} from 'rxjs'
+import {type Observable,firstValueFrom,lastValueFrom,of,ReplaySubject,Subject,toArray} from 'rxjs'
 import {Npkill,type LogEntry,type ScanOptions,type TargetDefinition,type ScanResult} from './index.js'
 
 const root=mkdtempSync(join(tmpdir(),'slay-contract-'))
@@ -208,6 +208,41 @@ if(mode==='recovery') {
     const noBinary=new Npkill({binary:join(root,'no-executable')})
     const failure=await firstValueFrom(noBinary.delete$(regular))
     assert(!failure.success && failure.error.code==='ENOENT')
+  }
+
+  // Native reads return exactly one value, and only after a successful exit.
+  // A late diagnostic or an extra JSON frame must never be hidden by take(1).
+  if(process.platform!=='win32') {
+    const reader=join(root,'read-fixture')
+    writeFileSync(reader,`#!/usr/bin/env node
+const [, , , operation, target]=process.argv
+const mode=require('node:path').basename(target)
+const good=operation==='size' ? 0 : {path:target,modificationTime:0}
+if(mode==='failure'){
+  process.stdout.write(JSON.stringify(good)+'\\n')
+  setTimeout(()=>{process.stderr.write('measurement incomplete');process.exitCode=2},10)
+} else if(mode==='duplicate') process.stdout.write(JSON.stringify(good)+'\\n'+JSON.stringify(good)+'\\n')
+else if(mode==='wrong') process.stdout.write(operation==='size' ? '"zero"' : '{"path":false,"modificationTime":null}')
+else if(mode==='valid') process.stdout.write(JSON.stringify(good))
+`,{mode:0o700})
+    const api=new Npkill({binary:reader})
+    for(const operation of ['getSize$','getNewestFile$'] as const) {
+      for(const mode of ['failure','duplicate','wrong','empty']) {
+        const events=await new Promise<{values:unknown[];error?:Error}>(resolve=>{
+          const values:unknown[]=[]
+          const stream:Observable<unknown>=api[operation](join(root,mode))
+          stream.subscribe({
+            next:value=>values.push(value),error:error=>resolve({values,error}),complete:()=>resolve({values})
+          })
+        })
+        assert.deepEqual(events.values,[],operation+': '+mode)
+        assert(events.error instanceof Error,operation+': '+mode)
+        if(mode==='failure') assert.match(events.error.message,/measurement incomplete/)
+      }
+    }
+    assert.deepEqual(await firstValueFrom(api.getSize$(join(root,'valid'))),{size:0})
+    assert.deepEqual(await firstValueFrom(api.getNewestFile$(join(root,'valid'))),
+      {path:join(root,'valid'),name:'valid',modificationTime:0})
   }
 
   // Injected logger remains the only source, with no duplicate emissions.

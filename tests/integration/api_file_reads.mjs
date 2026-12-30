@@ -1,15 +1,16 @@
 // Public read-only API parity against regular files, including zero allocations.
 import assert from 'node:assert/strict';
-import { lstatSync, mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 export async function verifyFileReads(api, once, parent) {
   const root = join(parent, 'direct reads');
   mkdirSync(root);
+  assert.equal(await once(api.getNewestFile$(root)), null); // a valid empty directory, not a failed read
   for (const [name, data] of [
     ['empty.txt', Buffer.alloc(0)],
     ['tiny.txt', Buffer.from('x')],
@@ -32,6 +33,40 @@ export async function verifyFileReads(api, once, parent) {
   for (const method of ['getSize$', 'getNewestFile$']) {
     await assert.rejects(async () => once(api[method](missing)),
       /ENOENT|NotFound|no such file|blood failure: std\.sys\.IoError/i, method);
+  }
+  // The public API uses Date precision and the first entry in depth-first
+  // directory order for a tie, not the spelling of the complete path. "a"
+  // sorts before "a-fallback"; a flat pathname sort would compare '/' to '-'.
+  const ties = join(root, 'ties');
+  const nested = join(ties, 'a', 'chosen.txt');
+  const later = join(ties, 'a-fallback.txt');
+  mkdirSync(join(ties, 'a'), { recursive: true });
+  writeFileSync(later, 'unchanged');
+  writeFileSync(nested, 'unchanged');
+  for (const file of [later, nested]) utimesSync(file, 1700000000.1238, 1700000000.1238);
+  const expected = lstatSync(nested).mtime.getTime();
+  assert.equal(expected, lstatSync(later).mtime.getTime());
+  assert.deepEqual(await once(api.getNewestFile$(ties)), {
+    name: 'chosen.txt', path: nested, modificationTime: expected,
+  });
+  for (const file of [later, nested]) assert.equal(readFileSync(file, 'utf8'), 'unchanged');
+  // Unreadable descendants do not invalidate accessible siblings; an
+  // unreadable explicitly requested root is still an error, never empty.
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    const denied = join(ties, 'denied');
+    mkdirSync(denied);
+    const privateFile = join(denied, 'newer.txt');
+    writeFileSync(privateFile, 'preserve');
+    chmodSync(denied, 0);
+    try {
+      assert.deepEqual(await once(api.getNewestFile$(ties)), {
+        name: 'chosen.txt', path: nested, modificationTime: expected,
+      });
+      await assert.rejects(async () => once(api.getNewestFile$(denied)));
+      chmodSync(denied, 0o400);
+      await assert.rejects(async () => once(api.getNewestFile$(denied)));
+    } finally { chmodSync(denied, 0o700); }
+    assert.equal(readFileSync(privateFile, 'utf8'), 'preserve');
   }
   await verifyLinkSizes(api, once, parent);
 }
@@ -107,9 +142,12 @@ async function compare(binary, reference) {
     }
     await verifyFileReads({
       getSize$: async path => ({ size: native('size', path) }),
-      getNewestFile$: async path => native('newest', path),
+      getNewestFile$: async path => {
+        const value = native('newest', path);
+        return value && { ...value, name: basename(value.path) };
+      },
     }, promise => promise, nativeRoot);
-    console.log('PASS direct-file and explicit-link size API parity and nonmutation');
+    console.log('PASS read-only API: file/link allocation, empty/newest, time ties, access errors and nonmutation');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
