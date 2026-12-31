@@ -16,4 +16,10 @@ For optional independent browser QA, use Python Playwright with Chromium install
 
     python tests/browser-smoke.py
 
-Set SLAY_CHROMIUM to the executable path if using a local Chromium installation. This check exercises 1440px, 390px and 320px screens, synchronized platform tabs and clipboard, output tabs, benchmark selector, local navigation, image loading and overflow. It does not run Slay or modify filesystem data.
+Optional browser QA settings:
+
+- `SLAY_SITE_URL`: local HTTP(S) loopback URL (default `http://127.0.0.1:8427`; localhost and IPv6 loopback are supported).
+- `SLAY_SCREENSHOTS`: existing writable output directory (default: the operating system's temporary directory).
+- `SLAY_CHROMIUM`: path to an existing local Chromium executable; omit to use Playwright's installed Chromium.
+
+Run without `-O` or `PYTHONOPTIMIZE` so the smoke-test assertions remain enabled. This check exercises 1440px, 390px and 320px screens, synchronized platform tabs and clipboard, output tabs, benchmark selector, local navigation, image loading and overflow. It does not run Slay or modify filesystem data.
