@@ -75,16 +75,20 @@ def session(binary,fixture,policy,preview,env):
         expect(b'',lambda s:b'2 matches' in s and b'Scanning...' not in s)
         assert termios.tcgetattr(slave)!=before,'interactive mode never entered'
         expect(b'/zeta\r',lambda s:b'1 matches' in s and b'zeta' in s)
-        review=b'Dry run: 1 requested' if preview else b'Delete permanently: 1 requested'
-        expect(b' ',lambda s:review in s and b'zeta' in s)
-        expect(b'n',lambda s:b'Cancelled' in s)
-        fixture.intact()
-        expect(b' ',lambda s:review in s and b'zeta' in s)
         if policy=='required':
+            review=b'Dry run: 1 requested' if preview else b'Delete permanently: 1 requested'
+            expect(b' ',lambda s:review in s and b'zeta' in s)
+            expect(b'n',lambda s:b'Cancelled' in s)
+            fixture.intact()
+            expect(b' ',lambda s:review in s and b'zeta' in s)
             outcome=b'Dry run: would delete 1 folder' if preview else b'Done: deleted 1 folder'
+            expect(b'y',lambda s:outcome in s)
         else:
-            outcome=b'1 failed'
-        expect(b'y',lambda s:outcome in s)
+            # The installed scan-only product must refuse the request before
+            # showing a review, both in live and preview modes. Never send
+            # a confirmation in the unsupported fixture.
+            refused=expect(b' ',lambda s:b'Could not remove: scan-only on this platform' in s and b'zeta' in s)
+            assert b'Removal review' not in refused and b'y confirm' not in refused, refused
         if policy=='required' and not preview:
             prefix=fixture.targets[1].relative_to(fixture.base).as_posix()
             expected={k:v for k,v in fixture.before.items() if k!=prefix and not k.startswith(prefix+'/')}
@@ -145,4 +149,7 @@ def verify(binary,parent,policy,env):
     for preview in (True,False):
         fixture=Fixture(parent,'pty-preview' if preview else 'pty-real')
         session(binary,fixture,policy,preview,env)
-    print('PASS installed POSIX PTY cancellation, explicit confirmation and terminal restoration')
+    if policy=='required':
+        print('PASS installed POSIX PTY cancellation, explicit confirmation and terminal restoration')
+    else:
+        print('PASS installed POSIX PTY scan-only refusal in preview/live, fixture preservation and terminal restoration')

@@ -104,6 +104,9 @@ def check(binary, toolchain, policy, evidence_file=None):
         def installed_cli(native_exe,native_env):
             print("Checking installed CLI interactions", flush=True)
             evidence=verify_installed_product(native_exe,root/"installed CLI fixtures",policy,native_env)
+            subprocess.run([sys.executable,ROOT/"tests/integration/exclude_trailing.py",native_exe],
+                            cwd=root,check=True,timeout=180,env=native_env)
+            evidence["T004.trailing_separators"]="passed hand-labeled aggregate and stream fixtures twice"
             if dist.target()=="windows-x86_64":
                 subprocess.run([sys.executable,ROOT/"tests/terminal/windows_console.py",native_exe,
                                 "--removal-policy",policy],check=True,timeout=480,env=native_env)

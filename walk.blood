@@ -12,8 +12,9 @@ fn ignored(name: str) -> bool {
 }
 
 fn trim_slash(path: str) -> str {
-    if path.len() > 1 && path.ends_with("/") { return path[0..path.len()-1].clone() }
-    path.clone()
+    let end = path.len()
+    while end > 1 && path[0..end].ends_with("/") { end = end - 1 }
+    path[0..end].clone()
 }
 
 fn excluded(raw: str, relative: str, full: str) -> bool {
@@ -109,6 +110,11 @@ test "whole directory exclusions" {
     assert !excluded("a/b", "x/a/b", "/root/x/a/b")
     assert !excluded("./b", "x/b", "/root/x/b")
     assert excluded("b/", "x/b", "/root/x/b")
+    assert excluded("b///", "x/b", "/root/x/b")
+    assert excluded("./b///", "b", "/root/b")
+    assert excluded("**/a/b///", "x/a/b", "/root/x/a/b")
+    assert excluded("/root/b///", "b", "/root/b")
+    assert !excluded("b///", "x/b2", "/root/x/b2")
     assert !excluded("b", "x/b2", "/root/x/b2")
 }
 

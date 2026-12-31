@@ -162,6 +162,15 @@ fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool
         }
         if ui.cursor > last { ui.cursor = last }
         terminal_select(mut ui, key, rows, hits)
+        // remove_checked is currently Linux-only. Do not present a
+        // confirmation (even for preview) on a scan-only host. Discard any
+        // trailing input as at other interaction boundaries; the native
+        // removal guard remains the authority for all actual operations.
+        if !std.os.linux() && !ui.selection.requested.is_empty() {
+            ui.selection.requested = []
+            ui.status = "Could not remove: scan-only on this platform"
+            break
+        }
         }
     true
 }
