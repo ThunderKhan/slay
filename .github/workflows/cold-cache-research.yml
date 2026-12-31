@@ -1,0 +1,81 @@
+name: Exact-current scoped cold filesystem research (Linux)
+on:
+  push:
+    branches: [edith/slay-cold-cache-current]
+permissions:
+  contents: read
+jobs:
+  mounted-volume-study:
+    if: >-
+      github.repository == 'ThunderKhan/slay' &&
+      github.ref == 'refs/heads/edith/slay-cold-cache-current'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Refuse self-hosted or container environment
+        if: runner.environment != 'github-hosted'
+        run: exit 1
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.22.3'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test protocol fail-closed decision logic
+        run: python tests/distribution/test_cold_cache.py
+      - name: Download verified Blood compiler and build exact runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/blood-0.0.26-linux-x86_64.tar.gz"
+          curl -fsSL --retry 3 'https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz' -o "$archive"
+          echo "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6  $archive" | sha256sum -c -
+          compiler="$RUNNER_TEMP/cold-study-compiler"
+          mkdir "$compiler"
+          tar xzf "$archive" -C "$compiler"
+          binary=$(find "$compiler" -name blood -type f -print -quit)
+          test -n "$binary"
+          export PATH="$(dirname "$binary"):$PATH"
+          echo "$(dirname "$binary")" >> "$GITHUB_PATH"
+          blood --version
+          blood pkg fetch
+          git diff --exit-code -- package.lock
+          blood build --frozen --release -o "$RUNNER_TEMP/slay-cold"
+      - uses: actions/checkout@v4
+        with:
+          repository: voidcosmos/npkill
+          ref: ca908483869c51ccf81dcde05a717c165b053785
+          path: cold-reference
+          persist-credentials: false
+      - name: Prepare pinned reference
+        shell: bash
+        run: |
+          mv cold-reference "$RUNNER_TEMP/cold-reference"
+          cd "$RUNNER_TEMP/cold-reference"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+      - name: Measure filesystem mount-cold and warm repeats
+        if: runner.environment == 'github-hosted'
+        shell: bash
+        run: |
+          python tests/distribution/cold_cache.py "$RUNNER_TEMP/slay-cold" "$RUNNER_TEMP/cold-reference" "$RUNNER_TEMP/cold-evidence"
+      - name: Record missing early-stage evidence
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/cold-evidence"
+          if [[ ! -e "$RUNNER_TEMP/cold-evidence/verdict.json" ]]; then
+            printf '%s\n' '{"verdict":"INVALID_OR_UNAVAILABLE","reason":"an earlier guarded build, capability, or measurement step failed; see the exact workflow log"}' > "$RUNNER_TEMP/cold-evidence/verdict.json"
+          fi
+      - name: Retain all completed observations or invalidity reason
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scoped-mount-cold-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/cold-evidence/
+          if-no-files-found: warn
+          retention-days: 30
