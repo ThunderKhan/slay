@@ -132,7 +132,7 @@ export function Copy({
     </button>
   );
 }
-function InstallerCommandPanel({ cmd, index, large }: { cmd: string; index: number; large: boolean }) {
+function InstallerCommandPanel({ cmd, index, large, tabsId }: { cmd: string; index: number; large: boolean; tabsId: string }) {
   const [copyFailure, setCopyFailure] = useState<string | null>(null);
   const [fullCommand, setFullCommand] = useState(false);
   const commandId = useId();
@@ -155,6 +155,8 @@ function InstallerCommandPanel({ cmd, index, large }: { cmd: string; index: numb
       </p>
       <div
         role="tabpanel"
+        id={`${tabsId}-panel`}
+        aria-labelledby={`${tabsId}-tab-${index}`}
         className={
           "flex justify-between gap-3 bg-site-graphite-2 py-2 pr-2 " +
           (fullCommand ? "items-start " : "items-center ") +
@@ -194,6 +196,7 @@ function InstallerCommandPanel({ cmd, index, large }: { cmd: string; index: numb
 export function Install({ large = false }) {
   const index = useSyncExternalStore(subscribe, system, server),
     os = useSyncExternalStore(subscribe, detected, server);
+  const tabsId = useId();
   const cmd = index === 2 ? WINDOWS_INSTALL : POSIX_INSTALL;
   const order = [os, ...[0, 1, 2].filter((i) => i !== os)];
   return (
@@ -219,6 +222,8 @@ export function Install({ large = false }) {
             <button
               key={i}
               role="tab"
+              id={`${tabsId}-tab-${i}`}
+              aria-controls={`${tabsId}-panel`}
               aria-selected={index === i}
               tabIndex={index === i ? 0 : -1}
               className={
@@ -252,7 +257,7 @@ export function Install({ large = false }) {
           );
         })}
       </div>
-      <InstallerCommandPanel key={systems[index]} cmd={cmd} index={index} large={large} />
+      <InstallerCommandPanel key={systems[index]} cmd={cmd} index={index} large={large} tabsId={tabsId} />
       <p className="px-3 py-2 text-[13px] text-site-grey">
         Source preview · {previewPlatforms[index]}. Requires Git, Python 3.12+, {index === 2 ? "curl.exe" : "curl"} and Clang 16+{index !== 2 ? ", plus unzip and sha256sum or shasum" : ""}. Downloads about {compilerMegabytes[index]} MB (Blood compiler). Builds and installs locally; enables <code className="font-site-mono">slay</code> in this shell unless the name is taken. {index === 1 ? "Linux: guarded cleanup." : systems[index] + ": discovery only; removal disabled."} No published binary yet. <a className="text-white underline" href={installGuide}>Install and removal guide</a>.
       </p>
