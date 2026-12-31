@@ -27,6 +27,7 @@ SHARE_READ = 1
 SHARE_DELETE = 4
 SHARING_VIOLATION = 0xc0000043
 NOT_FOUND = 0xc0000034
+NAME_COLLISION = 0xc0000035
 SACRIFICE = "sacrifice.bin"
 RETAINED = ("rollback.bin", "occupied-rollback.bin", SACRIFICE)
 MUTABLE = RETAINED + ("stale.bin", "linked.bin")
@@ -77,6 +78,9 @@ class API:
         self.ntopen.argtypes = [c.POINTER(w.HANDLE), w.DWORD, c.POINTER(ObjectAttributes),
                                 c.POINTER(IOStatus), w.ULONG, w.ULONG]
         self.ntopen.restype = w.LONG
+        self.ntset = self.nt.NtSetInformationFile
+        self.ntset.argtypes = [w.HANDLE, c.POINTER(IOStatus), c.c_void_p, w.ULONG, c.c_int]
+        self.ntset.restype = w.LONG
         self.set_info = native.bind(
             "SetFileInformationByHandle", [w.HANDLE, c.c_int, c.c_void_p, w.DWORD], w.BOOL)
         self.seek = native.bind("SetFilePointerEx", [w.HANDLE, c.c_longlong,
@@ -292,12 +296,16 @@ class Fixture:
         header.replace, header.root, header.length = False, self.parents[dest], len(text)
         c.memmove(c.addressof(buf) + RenameInfo.filename.offset, text, len(text))
         assert count >= c.sizeof(RenameInfo)
-        if not self.api.set_info(h, 3, c.byref(buf), count):
-            error = c.get_last_error()
+        # Use the documented native FileRenameInformation class with retained
+        # RootDirectory. The Win32 FileRenameInfo wrapper returned error 87
+        # on the initial equivalent fixture; no absolute-path fallback.
+        result = IOStatus()
+        status = self.api.ntset(h, c.byref(result), c.byref(buf), count, 10) & 0xffffffff
+        if status != 0:
             # Collision must be established explicitly. Unknown native failure
             # is a failed positive gate, not a successful safety certificate.
-            if error not in (80, 183):
-                raise c.WinError(error)
+            if status != NAME_COLLISION:
+                raise Refused(f"native relative no-replace rename: {status:08x}")
             assert self.confirm_attachment(source, source_name, h, before, payload) == before
             return False
         after = self.confirm_attachment(dest, dest_name, h, before, payload)

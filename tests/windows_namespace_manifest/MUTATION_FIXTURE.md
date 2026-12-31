@@ -36,8 +36,8 @@ mutation-capable open. Holding the intended mutation handle must also block
 a competing delete or data-write open without altering any data.
 
 Only ordinary disposable leaves in the source and stage directories can move.
-[SetFileInformationByHandle](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle)
-with [FILE_RENAME_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_rename_info)
+[NtSetInformationFile](https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetinformationfile)
+with [FILE_RENAME_INFORMATION](https://learn.microsoft.com/windows-hardware/drivers/ddi/content/ntifs/ns-ntifs-_file_rename_information)
 uses the retained destination directory handle and a single generated relative
 name. The replacement flag is always false. The occupied staging name must
 fail, with the exact original and destination markers left intact. A successful
@@ -75,4 +75,21 @@ Unexpected native errors stop the test, rather than replacing no-overwrite
 relative opens with path operations. The fixture is not linked into any product
 binary. Windows product cleanup remains disabled; T013 and T014 remain open.
 
-Native CI acceptance is pending at the initial source commit.
+## Initial native result and follow-up
+
+[Run 52957675336](https://github.com/ThunderKhan/slay/actions/runs/52957675336)
+at `3e7808baf58314b1359e2d58d572e7169bd6f60c` passed the prior read-only
+native observer; the new separate strict chain/file census, stale ID and external
+alias refusals and existing deny-delete reader tests passed. Held-handle
+competing DELETE and data-write requests refused before the first intended
+rename. The Windows `SetFileInformationByHandle(FileRenameInfo)` wrapper
+returned error 87 (invalid parameter) for the retained-directory relative and
+no-replace occupied-stage attempt. This is a failing mutation gate. Staging,
+rollback and disposition were not reached; the fixture code did not retry by
+pathname or remove anything.
+
+The follow-up switches only the rename API to the documented native
+`NtSetInformationFile(FileRenameInformation)` relative directory form.
+All other checks, sharing, exact handles, no-replace flags and failure boundaries
+remain unchanged. A native name collision must be observed; any other native
+failure still stops the test. Follow-up CI acceptance is pending.
