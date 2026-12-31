@@ -393,8 +393,8 @@ function Command({ value, light = false }: { value: string; light?: boolean }) {
       value={value}
       command
       className={
-        "inline-flex min-h-[34px] items-center gap-2 rounded-[7px] px-3 py-1.5 font-site-mono text-[14px]/5 tracking-normal [&_svg]:opacity-45 hover:[&_svg]:opacity-100 " +
-        (light ? "bg-site-pale" : "bg-site-graphite-3")
+        "inline-flex min-h-[34px] items-center gap-2 rounded-[7px] px-3 py-1.5 font-site-mono text-[14px]/5 tracking-normal " +
+        (light ? "bg-site-pale [&_svg]:text-site-ink-2 hover:[&_svg]:text-site-ink" : "bg-site-graphite-3 [&_svg]:opacity-45 hover:[&_svg]:opacity-100")
       }
     />
   );
