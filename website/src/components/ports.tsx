@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { Fragment, useId, useState } from "react";
 import { Mark } from "./marks";
 import Image from "next/image";
 const outputModes = [
@@ -38,7 +38,7 @@ function JsonStreamOutput() {
         <b className="font-semibold text-site-ok">Read-only example</b> NDJSON · version 1
       </p>
       <pre className="font-site-mono text-[13px] tracking-normal text-site-ink whitespace-pre-wrap break-all">{'{"version":1,"result":{"path":"/tmp/demo/project/node_modules","size":null,"projectModificationTime":null,"riskAnalysis":{"isSensitive":false}}}'}</pre>
-      <p className="mt-3">One record per line. This example skips size and age calculations.</p>
+      <p className="mt-3">One record per output line, wrapped here to fit. This example skips size and age calculations.</p>
     </div>
   );
 }
@@ -120,8 +120,15 @@ export function Ports() {
           </div>
         </div>
         <p className="flex h-[46px] items-center border-b border-site-rule px-2.5">
-          <span className="flex h-[30px] w-full items-center rounded-[7px] bg-[#f1f2f4] px-3 text-[13px] font-medium min-w-0 break-all leading-none">
-            {outputModes[index][3]}
+          <span className="flex h-[30px] w-full items-center rounded-[7px] bg-[#f1f2f4] px-3 text-[13px] font-medium min-w-0 leading-none">
+            <span className="min-w-0">
+              {outputModes[index][3].split(" ").map((argument, i) => (
+                <Fragment key={i}>
+                  {i > 0 && " "}
+                  <span className="inline-block whitespace-nowrap">{argument}</span>
+                </Fragment>
+              ))}
+            </span>
           </span>
         </p>
         <div
@@ -142,7 +149,7 @@ export function Ports() {
         <code className="inline-flex items-center gap-2 rounded-[7px] bg-site-graphite-3 px-3 py-[7px] font-site-mono tracking-normal text-white">
           <span className="text-site-dim">$</span>{outputModes[index][3]}
         </code>
-        <span className="font-site-mono text-[13px] tracking-normal wrap-anywhere text-white underline decoration-site-mark-dark underline-offset-4">
+        <span className="font-site-mono text-[13px] tracking-normal wrap-anywhere text-white">
           Local output only · no filesystem access from this website
         </span>
       </p>
