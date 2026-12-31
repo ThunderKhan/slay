@@ -1,0 +1,24 @@
+name: Darwin lease capability evidence
+on:
+  push:
+    branches: [edith/darwin-lease-evidence]
+    paths: ['research/darwin_lease/**', '.github/workflows/darwin-lease-evidence.yml']
+permissions:
+  contents: read
+jobs:
+  native-sdk-and-refusal:
+    runs-on: macos-15
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Native unprivileged SDK capability probe
+        working-directory: research/darwin_lease
+        run: |
+          set -euo pipefail
+          sw_vers
+          uname -m
+          xcrun --sdk macosx --show-sdk-version
+          xcrun clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror probe.c -o "$RUNNER_TEMP/slay-lease-probe"
+          python3 verify.py "$RUNNER_TEMP/slay-lease-probe"
