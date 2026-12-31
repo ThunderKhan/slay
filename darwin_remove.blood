@@ -36,6 +36,7 @@ fn darwin_live_platform() -> bool {
 }
 
 fn darwin_local(dir: std.os.DirFd) -> bool needs { DarwinMountRead } {
+    if !std.os.macos() { return false }
     if !darwin_live_platform() || std.mem.size_of<DarwinStatFs>() != 2168 { return false }
     let fs = DarwinStatFs {}
     // MNT_LOCAL: the kernel reports that the filesystem is stored
@@ -213,6 +214,7 @@ fn darwin_attached(path: str, chain: Vec<u64>) -> bool needs { DarwinMountRead, 
 // chain. Whole-home/volume rejection applies to the selected target,
 // not scanning ordinary descendants of a home or mounted workspace.
 fn darwin_verify_removal_root(path: str) -> bool needs { DarwinMountRead, std.sys.Fs, std.os.Libc } {
+    if !std.os.macos() { return false }
     if !darwin_live_platform() || darwin_parts(path).is_none() { return false }
     let .Some(id) = identity(path) else { return false }
     (id.platform is .Darwin) && darwin_attached(path, id.parents)

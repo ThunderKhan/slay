@@ -93,7 +93,14 @@ async function rawValidation(valid) {
   // A broken raw validator cannot start a real removal of these dangerous
   // strings: this instance points to an executable that does not exist.
   assert.equal(lexists(nonexistent), false);
-  const raw = ['', '\0', '   ', '.', '..', `a${sep}..${sep}file`, `.${sep}file`, parse(base).root];
+  // Retain the established whole-input diagnostic on every platform,
+  // including the Windows raw validator, without invoking a native process.
+  for (const path of ['', '\0', '   ', '\t', '\u00a0', 'ordinary\0file']) {
+    for (const opts of [{ dryRun: true }, {}]) {
+      await assert.rejects(once(noDispatch.delete$(path, opts)), { message: 'Invalid path' });
+    }
+  }
+  const raw = ['.', '..', `a${sep}..${sep}file`, `.${sep}file`, parse(base).root];
   if (windows) {
     const drive = parse(base).root.slice(0, 2);
     raw.push(`${drive}relative`, '\\relative', '/relative', '\\\\invalid-host\\share\\name',

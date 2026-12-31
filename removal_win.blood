@@ -372,6 +372,7 @@ fn win_fixed_drive(parsed: WinDrivePath) -> bool needs { WinIdentityRead } {
 // Mutation UI/CLI must check the raw root *before* resolving aliases.
 // This is observation only; target policy (including HOME) runs separately.
 fn win_verify_removal_root(path:str)->bool needs { WinPathRemoval, WinIdentityRead, std.os.Libc } {
+    if !std.os.windows() { return false }
     let .Some(parsed)=win_drive_path(path) else { return false }
     if parsed.parts.is_empty() || !win_fixed_drive(parsed) { return false }
     for name in parsed.parts { if recovery_name(name) { return false } }

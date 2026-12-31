@@ -171,7 +171,8 @@ function absolute(path:string) {
 // a potentially different target. The native guard validates the resolved
 // path again at the filesystem boundary.
 function validateWindowsDeletionSpelling(path:string) {
-  if(typeof path !== 'string' || /^[\\/]/.test(path)) throw Error('Invalid Windows deletion path')
+  if(typeof path !== 'string' || !path.trim() || path.includes('\0')) throw Error('Invalid path')
+  if(/^[\\/]/.test(path)) throw Error('Invalid Windows deletion path')
   const tail=/^[A-Za-z]:[\\/]/.test(path)?path.slice(3):path
   const reserved = /^(?:con|prn|aux|nul|clock\$|conin\$|conout\$|(?:com|lpt)[0-9¹²³])$/i
   for(const name of tail.split(/[\\/]/)) {
