@@ -4,7 +4,7 @@ export function DashboardDemo() {
     <div
       role="region"
       aria-label="Native dry-run capture"
-      className="relative flex flex-col overflow-clip rounded-[12px] border border-site-line-dark bg-site-graphite font-[family-name:var(--font-app),ui-sans-serif,system-ui,sans-serif] tracking-normal text-white"
+      className="site-squircle-frame relative flex flex-col overflow-clip rounded-[12px] border border-site-line-dark bg-site-graphite font-[family-name:var(--font-app),ui-sans-serif,system-ui,sans-serif] tracking-normal text-white"
     >
       <div className="grid min-h-[38px] flex-none grid-cols-[45px_minmax(0,1fr)] items-center gap-[12px] bg-site-graphite-2 px-[14px] py-[4px] min-[640px]:grid-cols-[45px_minmax(0,1fr)_45px]">
         <span className="flex flex-none gap-[6px]" aria-hidden="true">
@@ -20,7 +20,7 @@ export function DashboardDemo() {
       <div className="flex justify-end border-t border-site-line-dark bg-site-graphite-2 px-3 py-1">
         <a
           href="/assets/terminal.svg"
-          className="inline-flex min-h-11 min-w-0 items-center rounded-[6px] px-2 text-[0.8125rem]/[1.4] text-site-grey underline underline-offset-2 wrap-anywhere hover:text-white"
+          className="site-proof-link inline-flex min-h-11 min-w-0 items-center rounded-[6px] px-2 text-[0.8125rem]/[1.4] text-site-grey underline underline-offset-2 wrap-anywhere hover:text-white"
         >
           View full-size terminal capture
         </a>

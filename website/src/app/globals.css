@@ -235,6 +235,19 @@
     transition: none;
   }
 }
+/* Passive workflow illustrations: preserve circular fallback and match the
+ * original 45-degree inset when the browser supports continuous corners. */
+@supports (corner-shape: squircle) and
+          (border-radius: calc(1px * 1.840896415)) {
+  .site-miniature-frame {
+    corner-shape: squircle;
+    border-radius: 18.40896415px;
+  }
+  .site-miniature-inset {
+    corner-shape: squircle;
+    border-radius: 11.04537849px;
+  }
+}
 .setup-grid > div {
   display: flex;
   min-width: 0;
@@ -258,6 +271,14 @@
     align-items: center;
     gap: 0;
     padding-block: 0;
+  }
+}
+/* Optional corner continuity for full-sized, existing evidence frames. The
+ * imported 12px round radius remains the fallback. */
+@supports (corner-shape: squircle) and (border-radius: calc(1px * 1.840896415)) {
+  .site-squircle-frame {
+    corner-shape: squircle;
+    border-radius: calc(12px * 1.840896415);
   }
 }
 /* Large user text and spacing must keep the balanced display headings inside
@@ -287,4 +308,19 @@
     border-block-end: 3px solid ButtonText;
   }
 
+}
+
+/* The full-size capture is a real evidence link, not a passive card. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .site-proof-link {
+    transform-origin: center;
+    transition: transform 300ms cubic-bezier(0, 0, .5, 1);
+  }
+  .site-proof-link:not(:disabled):not([aria-disabled="true"]):not(:focus-visible):hover {
+    transform: scale(1.01);
+  }
+  .site-proof-link:focus-visible {
+    transition: none;
+    transform: none;
+  }
 }

@@ -185,7 +185,7 @@ export function Header({ path = "/" }) {
           </div>
         </div>
         {open && (
-          <div ref={menuPanel} className="absolute inset-x-0 top-full max-h-[calc(100dvh-100%)] overflow-auto scroll-py-[6px] border-y border-site-rule bg-white min-[960px]:hidden">
+          <div ref={menuPanel} className="absolute inset-x-0 top-full max-h-[calc(100dvh-100%)] overflow-auto scroll-py-[6px] border-y border-site-rule bg-white [box-shadow:2px_4px_12px_0_rgba(0,0,0,0.08)] min-[960px]:hidden">
             <nav
               aria-label="Mobile"
               className="site-wrap divide-y divide-site-rule py-[10px]"

@@ -242,7 +242,7 @@ export function Miniatures() {
       <ul className="mt-5 grid grid-cols-1 gap-x-6 gap-y-7 min-[560px]:grid-cols-2 min-[1100px]:grid-cols-4">
         {mini.map(([title, caption], i) => (
           <li className="flex flex-col gap-1" key={title}>
-            <div className="flex min-h-[156px] flex-col overflow-clip rounded-[10px] border border-[#dedede] bg-white font-app text-[12px]/[17px] tracking-normal text-[#1b1b1b]">
+            <div className="site-miniature-frame flex min-h-[156px] flex-col overflow-clip rounded-[10px] border border-[#dedede] bg-white font-app text-[12px]/[17px] tracking-normal text-[#1b1b1b]">
               <p className="flex h-7 shrink-0 items-center justify-between border-b border-[#e6e6e7] px-2.5 text-[#5c5c5e]">
                 <span>
                   slay › <b className="font-medium text-[#1b1b1b]">{title}</b>
@@ -306,7 +306,7 @@ export function Miniatures() {
                 </div>
               ) : i === 1 ? (
                 <div className="flex flex-1 bg-[#ececed] p-2.5">
-                  <div className="flex-1 overflow-clip rounded-[6px] border border-[#d3d3d3] bg-[#f4f4f5] text-[9px]/[11px] text-[#696972]">
+                  <div className="site-miniature-inset flex-1 overflow-clip rounded-[6px] border border-[#d3d3d3] bg-[#f4f4f5] text-[9px]/[11px] text-[#696972]">
                     <p className="flex h-[18px] items-center gap-1.5 bg-[#e4e4e7] px-1.5 text-site-line-dark">
                       ● ● ●
                       <span className="rounded-[3px] bg-white px-2 leading-3 font-medium">
@@ -511,7 +511,7 @@ export function Security() {
           </p>
         </div>
         <div className="min-w-0">
-          <div className="overflow-clip rounded-[12px] bg-site-graphite text-white">
+          <div className="site-squircle-frame overflow-clip rounded-[12px] bg-site-graphite text-white">
             <p className="relative bg-site-graphite-2 py-[10.5px] text-center text-[12px]/[17px] text-site-grey">
               <span className="absolute left-4 text-site-line-dark">
                 ●　●　●
