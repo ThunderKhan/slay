@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowRight, Menu, X } from "lucide-react";
 import Image from "next/image";
 
-export function Brand({ size = 28 }: { size?: number }) {
+export function Brand({ size = 32 }: { size?: number }) {
   return (
     <Link
       href="/"
@@ -104,8 +104,10 @@ export function Header({ path = "/" }) {
             <Link
               className="inline-flex h-[34px] items-center rounded-[8px] border border-site-pale-2 px-[13px] hover:bg-site-pale hover:border-site-pale-3"
               href="#install"
+              aria-label="Build from source"
             >
-              Build from source
+              <span className="max-[374px]:hidden">Build from source</span>
+              <span className="min-[375px]:hidden" aria-hidden="true">Build</span>
             </Link>
             <button
               className="grid size-[34px] place-items-center rounded-[8px] border border-site-pale-2 min-[960px]:hidden"
@@ -163,7 +165,7 @@ export function Footer() {
       <div className="site-wrap">
         <div className="grid gap-10 pt-11 pb-14 text-[14px]/[19px] min-[900px]:grid-cols-[1fr_auto]">
           <div className="flex flex-col gap-[14px]">
-            <Brand size={30} />
+            <Brand size={32} />
             <p className="text-site-ink-2">
               A native developer cleanup tool.
             </p>

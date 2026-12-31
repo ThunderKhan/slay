@@ -446,7 +446,7 @@ java
             <div>
               <h3 className="text-site-h4">Search by ecosystem</h3>
               <p className="mt-2 text-[16px]/[23px] text-site-ink-2">
-                Choose a profile from Slay’s built-in rules.
+                Choose a profile from SLAY’s built-in rules.
               </p>
             </div>
             <Command value="slay -p" light />
