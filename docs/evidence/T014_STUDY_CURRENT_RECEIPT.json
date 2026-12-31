@@ -1,0 +1,33 @@
+{
+  "archive": "slay-0.1.0-linux-x86_64.zip",
+  "archive_sha256": "3f0d18e470a9ca161c033fc1fd3fcde316ca51e53ee74b596184e3a705f4edae",
+  "binary_sha256": "b34b003ba02a75b6d27d8a14be12136f8a10e150f5fd3ee50ba3545b9f598858",
+  "checksum_and_architecture": "verified",
+  "installed_product": {
+    "T004.trailing_separators": "passed hand-labeled aggregate and stream fixtures twice",
+    "human_cancel": "passed",
+    "human_confirm": "passed",
+    "human_dry_run": "passed",
+    "json_modes": "passed",
+    "obstructions": [
+      {
+        "obstruction": "disposable FIFO",
+        "outcome": "refused-before-staging",
+        "recovery_observed": false
+      }
+    ],
+    "outcome": "guarded-removal-fixtures-passed",
+    "read_only_scan": "passed",
+    "removal_policy": "required"
+  },
+  "native_console": "verified",
+  "one_command_install": "verified",
+  "one_command_uninstall": "verified",
+  "os_native_installer": "verified",
+  "partial_uninstall_retry": "verified from first-member-missing fixture",
+  "platform": "linux-x86_64",
+  "removal_policy": "required",
+  "source_commit": "be614f99e800f6ea7d4681b41c8635c978947405",
+  "source_tree": "475846b555da7d5fb37ae2939c1cb9b814ddd7bb",
+  "unrelated_files": "preserved"
+}
