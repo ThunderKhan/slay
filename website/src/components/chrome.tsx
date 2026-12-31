@@ -104,10 +104,10 @@ export function Header({ path = "/" }) {
             <Link
               className="inline-flex h-[34px] items-center rounded-[8px] border border-site-pale-2 px-[13px] hover:bg-site-pale hover:border-site-pale-3"
               href="#install"
-              aria-label="Build from source"
+              aria-label="Install preview"
             >
-              <span className="max-[374px]:hidden">Build from source</span>
-              <span className="min-[375px]:hidden" aria-hidden="true">Build</span>
+              <span className="max-[374px]:hidden">Install preview</span>
+              <span className="min-[375px]:hidden" aria-hidden="true">Install</span>
             </Link>
             <button
               className="grid size-[34px] place-items-center rounded-[8px] border border-site-pale-2 min-[960px]:hidden"

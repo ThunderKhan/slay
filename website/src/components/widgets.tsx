@@ -3,14 +3,49 @@ import { useState, useEffect, useRef } from "react";
 import { Apple, Terminal, Grid2X2 } from "lucide-react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-const plans = [
-  ["Integrated", "AMD EPYC", "4 vCPU", "4.51", 4.51, 227.43],
-  ["Study 1", "Intel", "Linux", "2.81", 2.81, 237.02],
-  ["Study 2", "Intel", "Linux", "2.75", 2.75, 227.12],
+// Separate observed 64-project/full-stat/warm strata; never pool hosts or builds.
+const runs = [
+  {
+    label: "Current",
+    revision: "720ff8f",
+    shortHost: "Xeon",
+    host: "Intel Xeon 6975P-C · AWS",
+    slayMs: 2.557431,
+    npkillMs: 213.5399065,
+    report: "https://github.com/ThunderKhan/slay/blob/33c31b01deb503d9884087199810944cb2e53577/docs/evidence/T014_STUDY_CURRENT.md",
+  },
+  {
+    label: "Prior build",
+    revision: "f31fe51",
+    shortHost: "EPYC",
+    host: "AMD EPYC 9V45 · Azure",
+    slayMs: 4.5102205,
+    npkillMs: 227.4266575,
+    report: "https://github.com/ThunderKhan/slay/blob/1ac3ad12e51cd686d436b60c7e9c1498ebb7f07d/docs/evidence/T014_STUDY_INTEGRATED.md",
+  },
+  {
+    label: "Study 1",
+    revision: "828bc63",
+    shortHost: "Xeon",
+    host: "Intel Xeon 6973P-C · Azure",
+    slayMs: 2.8110275,
+    npkillMs: 237.017019,
+    report: "https://github.com/ThunderKhan/slay/blob/a491fd4b7fbc7973a43972bf1c0298813acc130d/docs/evidence/T014_STUDY_RESULTS.md#first-run-conditions-and-provenance",
+  },
+  {
+    label: "Study 2",
+    revision: "912551c",
+    shortHost: "Xeon",
+    host: "Intel Xeon 6975P-C · AWS",
+    slayMs: 2.7458265,
+    npkillMs: 227.1246955,
+    report: "https://github.com/ThunderKhan/slay/blob/a491fd4b7fbc7973a43972bf1c0298813acc130d/docs/evidence/T014_STUDY_RESULTS.md#replication-on-a-second-linux-runner",
+  },
 ] as const;
 export function Estimate() {
   const [index, pick] = useState(0);
-  const [size, cpu, ram, price, awake, asleep] = plans[index];
+  const run = runs[index];
+  const { slayMs, npkillMs } = run;
   return (
     <div className="grid grid-cols-1 border border-site-pale-2 bg-white text-site-ink lg:grid-cols-[460fr_700fr] lg:border-0">
       <div className="px-[26px] pt-5 pb-4 max-sm:px-4 max-sm:py-5 lg:outline lg:-outline-offset-1 lg:outline-site-pale-2">
@@ -18,7 +53,7 @@ export function Estimate() {
           Run<span>SLAY median</span>
         </p>
         <ul className="-mx-2.5 mt-3 divide-y divide-site-rule">
-          {plans.map(([label, c, r, amount], i) => (
+          {runs.map(({ label, revision, shortHost, slayMs: median }, i) => (
             <li key={label}>
               <button
                 aria-pressed={index === i}
@@ -32,10 +67,10 @@ export function Estimate() {
                     (index === i ? "text-site-pale-3" : "text-site-ink-2")
                   }
                 >
-                  {c} · {r}
+                  {revision} · {shortHost}
                 </span>
                 <strong className="text-[16px] font-semibold tabular-nums max-[360px]:col-start-2 max-[360px]:row-start-1 max-[360px]:row-span-2 max-[360px]:self-center">
-                  {amount} ms
+                  {median.toFixed(2)} ms
                 </strong>
               </button>
             </li>
@@ -46,15 +81,15 @@ export function Estimate() {
         <div aria-live="polite">
           <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             <b className="font-semibold">
-              {size}: 64 projects, full-stat warm scan
+              {run.label} ({run.revision}): 64 projects, full-stat warm scan
             </b>
             <span className="text-[14px] text-site-ink-2">
-              {cpu} · {ram}
+              {run.host} · 4 vCPU
             </span>
           </p>
           <p className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
             <b className="text-[length:clamp(3rem,2.4rem+1.78vw,4rem)] leading-none font-medium tracking-[-.04em]">
-              {price}
+              {slayMs.toFixed(2)}
             </b>
             <span className="text-xl text-site-ink-2 max-[360px]:text-base">ms SLAY median</span>
           </p>
@@ -65,7 +100,7 @@ export function Estimate() {
               key={String(line)}
               className="flex gap-1 text-[14px]/[19px] text-site-ink-2"
             >
-              {[awake, asleep].map((cost, i) => (
+              {[slayMs, npkillMs].map((cost, i) => (
                 <span
                   key={i}
                   className={
@@ -74,7 +109,7 @@ export function Estimate() {
                   }
                   style={{
                     flexBasis: 0,
-                    flexGrow: line ? (100 * cost) / (awake + asleep) : 1,
+                    flexGrow: line ? (100 * cost) / (slayMs + npkillMs) : 1,
                     backgroundSize: "3px 3px",
                     backgroundImage:
                       line && i
@@ -97,10 +132,10 @@ export function Estimate() {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
           <p className="max-w-[26rem] text-site-ink-2">
-            Linux paired full-stat warm scans of 64 disposable projects, including process startup. Not a universal or cold-device claim.
+            Paired Linux full-stat warm scans of 64 disposable projects, including process startup. Builds and runners are reported separately; linked reports include first-touch and deeper workloads. Not a universal or cold-device claim.
           </p>
           <Link
-            href={index === 0 ? "https://github.com/ThunderKhan/slay/blob/1ac3ad12e51cd686d436b60c7e9c1498ebb7f07d/docs/evidence/T014_STUDY_INTEGRATED.md" : "https://github.com/ThunderKhan/slay/blob/a491fd4b7fbc7973a43972bf1c0298813acc130d/docs/evidence/T014_STUDY_RESULTS.md"}
+            href={run.report}
             className="group inline-flex min-h-11 items-center gap-2.5 border border-transparent bg-site-cobalt pr-3.5 pl-[18px] font-medium text-white hover:bg-site-cobalt-press"
           >
             See measured results

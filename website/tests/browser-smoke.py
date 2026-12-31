@@ -1,5 +1,6 @@
 from playwright.sync_api import sync_playwright
 import os
+import hashlib
 from pathlib import Path
 # Test only a user-started local static web server. No Slay command is executed.
 url=os.environ.get('SLAY_SITE_URL','http://127.0.0.1:8427')
@@ -22,11 +23,21 @@ with sync_playwright() as pw:
    tab.first.get_by_role('tab',name=os).click()
    assert tab.last.get_by_role('tab',name=os).get_attribute('aria-selected')=='true'
    panel=page.get_by_role('tabpanel').first
-   expected=panel.locator('code').inner_text()
-   assert ("slay.exe" in expected)==(os=="Windows")
-   assert 'git checkout --detach f31fe510510005433c55981ce224745cbd90d8db' in expected
-   panel.get_by_role("button",name="Copy build commands").click()
+   expected=panel.locator('code').text_content()
+   assert expected and '\n' not in expected
+   verified_digest=('8f931e877ba73b299b6c8fcb9b6bc5e3845ccce8983a2230e4cb273bce687680' if os=="Windows" else
+                    'bee9d6795ca804e7a0d03995a6646ab27f5b43a09f5939d4fdef728e68f4c01a')
+   assert hashlib.sha256(expected.encode()).hexdigest()==verified_digest
+   panel.get_by_role("button",name="Copy install command").click()
    assert page.evaluate("navigator.clipboard.readText()")==expected
+   toggle=page.locator('#install').get_by_role('button',name='View full command')
+   toggle.click()
+   assert toggle.count()==0 and page.locator('#install').get_by_role('button',name='Collapse command').get_attribute('aria-expanded')=='true'
+   assert panel.locator('code').text_content()==expected
+   assert panel.locator('pre').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+   panel.get_by_role("button",name="Copy install command").click()
+   assert page.evaluate("navigator.clipboard.readText()")==expected
+   page.locator('#install').get_by_role('button',name='Collapse command').click()
   # Keyboard and both synchronized installers.
   tab.first.get_by_role('tab',name="Linux").press('ArrowRight')
   assert tab.last.locator('[aria-selected=true]').count()==1 and tab.first.locator('[aria-selected=true]').inner_text()==tab.last.locator('[aria-selected=true]').inner_text()
@@ -34,9 +45,14 @@ with sync_playwright() as pw:
   for mode in ('JSON','JSON stream','Terminal'):
    modes.get_by_role('tab',name=mode,exact=True).click()
    assert modes.get_by_role('tab',name=mode,exact=True).get_attribute('aria-selected')=='true'
-  assert '4.51' in page.locator('#benchmarks').inner_text()
-  page.locator('#benchmarks').get_by_role('button',name='Study 2',exact=False).click();assert '2.75' in page.locator('#benchmarks').inner_text()
-  page.locator('#benchmarks').get_by_role('button',name='Integrated',exact=False).click()
+  bench=page.locator('#benchmarks')
+  assert '2.56' in bench.inner_text() and '213.54' in bench.inner_text()
+  for label,slay,npkill in [('Prior build','4.51','227.43'),('Study 1','2.81','237.02'),('Study 2','2.75','227.12'),('Current','2.56','213.54')]:
+   btn=bench.get_by_role('button',name=label,exact=False)
+   btn.click()
+   assert btn.get_attribute('aria-pressed')=='true'
+   assert slay in bench.locator('[aria-live=polite]').inner_text() and npkill in bench.inner_text()
+  assert '720ff8f' in bench.locator('[aria-live=polite]').inner_text()
   if width<960:
    b=page.get_by_role('button',name='Menu',exact=True);b.click();page.get_by_role('navigation',name='Mobile').get_by_text('Preview',exact=True).click();assert b.is_visible()
   dead=page.evaluate("""Array.from(document.querySelectorAll('a[href^="#"]')).map(a=>a.getAttribute('href')).filter(h=>!document.querySelector(h))""")

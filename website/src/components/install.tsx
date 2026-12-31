@@ -1,14 +1,23 @@
 "use client";
-import { useState, useRef, useEffect, useSyncExternalStore } from "react";
+import { useState, useRef, useEffect, useSyncExternalStore, useId } from "react";
 import {
   Apple,
   Check,
   Copy as CopyIcon,
   Terminal,
   Grid2X2,
+  ChevronDown,
   X,
 } from "lucide-react";
 const systems = ["macOS", "Linux", "Windows"];
+const compilerMegabytes = [140, 144, 128];
+const previewPlatforms = ["macOS arm64", "Linux x86-64", "Windows x86-64 (PowerShell 5.1+)"];
+// Literal paste strings from the native CI command generator at wrapper
+// 89542cf5135508de3d549ef7f9f05c87b7416a5e. The wrapper builds pinned 720ff8f
+// locally; no Slay release binary exists. Keep these exact, including quoting.
+const POSIX_INSTALL = "slay_dir=$(p=$(mktemp) && trap 'rm -f \"$p\"' EXIT && curl --fail --silent --show-error --location --proto \"=https\" --proto-redir \"=https\" --max-time 60 --max-filesize 1048576 \"https://raw.githubusercontent.com/ThunderKhan/slay/89542cf5135508de3d549ef7f9f05c87b7416a5e/tools/preview_install.py\" -o \"$p\" && python3 -I -c 'import hashlib,sys;sys.exit(0 if hashlib.sha256(open(sys.argv[1],\"rb\").read()).hexdigest()==sys.argv[2] else \"Bootstrap checksum mismatch\")' \"$p\" \"4919378788398ebdca8067fd2e09434b05aad93ffe4dc1b0d7dd8013730be5f5\" && python3 -I \"$p\" install) && if command -v slay >/dev/null 2>&1; then printf \"Installed at %s; existing slay left unchanged.\\n\" \"$slay_dir\"; else old_path=${PATH-}; export PATH=\"${PATH:+$PATH:}$slay_dir\"; if [ \"$(command -v slay)\" = \"$slay_dir/slay\" ]; then slay --version; else export PATH=\"$old_path\"; printf \"Could not resolve installed slay; PATH unchanged.\\n\" >&2; false; fi; fi";
+const WINDOWS_INSTALL = "& { $p=Join-Path ([IO.Path]::GetTempPath()) ('slay-bootstrap-'+[Guid]::NewGuid()+'.py'); [IO.File]::Open($p,[IO.FileMode]::CreateNew).Dispose(); try { curl.exe --fail --silent --show-error --location --proto \"=https\" --proto-redir \"=https\" --max-time 60 --max-filesize 1048576 \"https://raw.githubusercontent.com/ThunderKhan/slay/89542cf5135508de3d549ef7f9f05c87b7416a5e/tools/preview_install.py\" -o $p; if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction Stop).Hash -ine '4919378788398ebdca8067fd2e09434b05aad93ffe4dc1b0d7dd8013730be5f5') {throw 'Bootstrap checksum/download mismatch'}; $encoded=& python -I $p install --base64; if ($LASTEXITCODE -ne 0 -or -not $encoded) {throw 'SLAY preview installation failed'}; $dir=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$encoded)); if (Get-Command slay -ErrorAction SilentlyContinue) { Write-Output ('Installed at '+$dir+'; existing slay left unchanged.') } else { $oldPath=$env:Path; $env:Path=if ($env:Path) {$env:Path+';'+$dir} else {$dir}; $resolved=Get-Command slay -CommandType Application -ErrorAction SilentlyContinue; if (-not $resolved -or $resolved.Source -ine (Join-Path $dir 'slay.exe')) { $env:Path=$oldPath; throw 'Could not resolve installed slay; PATH unchanged' }; slay --version; if ($LASTEXITCODE -ne 0) {throw 'Installed slay version check failed'} } } finally { Remove-Item -LiteralPath $p -ErrorAction Stop } }";
+const installGuide = "https://github.com/ThunderKhan/slay/blob/89542cf5135508de3d549ef7f9f05c87b7416a5e/docs/PREVIEW_INSTALL.md";
 function detected() {
   return /Windows/i.test(navigator.userAgent)
     ? 2
@@ -87,7 +96,7 @@ export function Copy({
   return (
     <button
       onClick={copy}
-      aria-label={full ? "Copy build commands" : "Copy " + value}
+      aria-label={full ? "Copy install command" : "Copy " + value}
       className={className}
       data-copied={copied || undefined}
       data-copy-failed={failed || undefined}
@@ -124,22 +133,47 @@ export function Copy({
 }
 function InstallerCommandPanel({ cmd, index, large }: { cmd: string; index: number; large: boolean }) {
   const [copyFailure, setCopyFailure] = useState<string | null>(null);
+  const [fullCommand, setFullCommand] = useState(false);
+  const commandId = useId();
   return (
     <>
+      <div className="flex items-center justify-end px-3">
+        <button
+          type="button"
+          aria-expanded={fullCommand}
+          aria-controls={commandId}
+          onClick={() => setFullCommand(!fullCommand)}
+          className="inline-flex min-h-10 items-center gap-1.5 text-[13px] font-medium text-site-grey hover:text-white max-sm:min-h-11"
+        >
+          {fullCommand ? "Collapse command" : "View full command"}
+          <ChevronDown size={14} className={fullCommand ? "rotate-180" : ""} aria-hidden />
+        </button>
+      </div>
+      <p role="status" className={copyFailure === cmd ? "px-3 pb-2 text-[13px] text-site-cream" : "sr-only"}>
+        {copyFailure === cmd ? "Couldn't copy. View the full command and select it to copy manually, or try Copy again." : ""}
+      </p>
       <div
         role="tabpanel"
         className={
-          "flex items-center justify-between gap-3 bg-site-graphite-2 py-2 pr-2 " +
+          "flex justify-between gap-3 bg-site-graphite-2 py-2 pr-2 " +
+          (fullCommand ? "items-start " : "items-center ") +
           (large
             ? "mx-2 mt-2 min-h-[60px] rounded-[26px] pl-[clamp(16px,3vw,22px)]"
             : "min-h-[62px] rounded-[13px] pl-[clamp(14px,3vw,20px)]")
         }
       >
-        <div className="flex min-w-0 items-baseline gap-[clamp(10px,2vw,14px)] font-site-mono text-[length:clamp(12.5px,0.6rem+0.9vw,17px)]/[1.55] tracking-normal">
-          <span className="text-site-grey select-none">{index === 2 ? ">" : "$"}</span>
-          <code className="[font:inherit] wrap-anywhere whitespace-pre-wrap">
-            {cmd}
-          </code>
+        <div className="flex min-w-0 flex-1 items-baseline gap-[clamp(10px,2vw,14px)] font-site-mono text-[length:clamp(12.5px,0.6rem+0.9vw,17px)]/[1.55] tracking-normal">
+          <span className="text-site-grey select-none" aria-hidden>{index === 2 ? ">" : "$"}</span>
+          <pre
+            id={commandId}
+            tabIndex={0}
+            role="region"
+            aria-label={fullCommand ? "Full install command" : "Install command, scroll to inspect"}
+            className={
+              "min-w-0 flex-1 overflow-x-auto [font:inherit] [scrollbar-width:thin] " +
+              (fullCommand ? "wrap-anywhere whitespace-pre-wrap" : "whitespace-pre")
+            }
+          ><code className="[font:inherit]">{cmd}</code></pre>
         </div>
         <Copy
           value={cmd}
@@ -153,25 +187,13 @@ function InstallerCommandPanel({ cmd, index, large }: { cmd: string; index: numb
           }
         />
       </div>
-      <p role="status" className={copyFailure === cmd ? "px-3 pt-2 text-[13px] text-site-cream" : "sr-only"}>
-        {copyFailure === cmd ? "Couldn't copy. Select the build commands and copy them manually, or try Copy again." : ""}
-      </p>
     </>
   );
 }
 export function Install({ large = false }) {
   const index = useSyncExternalStore(subscribe, system, server),
     os = useSyncExternalStore(subscribe, detected, server);
-  // Pin the observed, verified integration revision; no release archive yet.
-  const cmd = [
-    "git clone --branch edith/slay-integration https://github.com/ThunderKhan/slay.git",
-    "cd slay",
-    "git checkout --detach f31fe510510005433c55981ce224745cbd90d8db",
-    "blood pkg fetch",
-    "git diff --exit-code -- package.lock",
-    index === 2 ? "blood build --frozen --release -o slay.exe" : "blood build --frozen --release -o ./slay",
-    index === 2 ? ".\\slay.exe --version" : "./slay --version",
-  ].join("\n");
+  const cmd = index === 2 ? WINDOWS_INSTALL : POSIX_INSTALL;
   const order = [os, ...[0, 1, 2].filter((i) => i !== os)];
   return (
     <div
@@ -229,18 +251,18 @@ export function Install({ large = false }) {
           );
         })}
       </div>
-      <InstallerCommandPanel key={cmd} cmd={cmd} index={index} large={large} />
+      <InstallerCommandPanel key={systems[index]} cmd={cmd} index={index} large={large} />
       <p className="px-3 py-2 text-[13px] text-site-grey">
-        Source preview · Requires <a className="text-white underline" href="https://github.com/anomalyco/blood/releases/tag/v0.0.26">Blood 0.0.26</a> and Clang 16+. {index === 1 ? "Linux: guarded cleanup." : systems[index] + ": discovery only; removal disabled."} No published binary yet.
+        Source preview · {previewPlatforms[index]}. Requires Git, Python 3.12+, {index === 2 ? "curl.exe" : "curl"} and Clang 16+{index !== 2 ? ", plus unzip and sha256sum or shasum" : ""}. Downloads about {compilerMegabytes[index]} MB (Blood compiler). Builds and installs locally; enables <code className="font-site-mono">slay</code> in this shell unless the name is taken. {index === 1 ? "Linux: guarded cleanup." : systems[index] + ": discovery only; removal disabled."} No published binary yet. <a className="text-white underline" href={installGuide}>Install and removal guide</a>.
       </p>
       {large && (
         <div className="@container pt-4 pr-[30px] pb-11 pl-[31px]">
           <pre className="font-site-mono text-[length:min(15px,3.26cqw)] leading-[1.25] tracking-normal text-site-grey whitespace-pre-wrap">
-            <span className="text-white">{`# Once the verified executable is on PATH
-$ slay --version
+            <span className="text-white">{`# After install, if slay is on this shell's PATH
+${index === 2 ? ">" : "$"} slay --version
 v0.1.0
 
-$ slay --dry-run
+${index === 2 ? ">" : "$"} slay --dry-run
 `}</span>
             {`# Review candidates in the native terminal.
 # No removal is performed in a dry run.
@@ -259,8 +281,8 @@ export function Closing() {
         <h2 className="text-site-close text-balance">
           Ready to reclaim your disk?
         </h2>
-        <p className="mt-[22px] max-w-[780px] text-[length:var(--text-site-lede)]/[28px] text-balance text-site-pale-2">
-          Build SLAY from source and start with a dry run on a disposable project. The verified binary is standalone once compiled.
+        <p className="mt-[22px] max-w-[780px] text-[length:var(--text-site-lede)]/[max(28px,1.47em)] text-balance text-site-pale-2">
+          Install the source preview with one paste, then start with a dry run on a disposable project. The installed executable is standalone.
         </p>
         <div className="mt-[clamp(36px,2rem+2vw,56px)] w-[min(900px,100%)]">
           <Install large />
