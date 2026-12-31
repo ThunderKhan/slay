@@ -1,37 +1,96 @@
-# SLAY website design system
+# Design system: SLAY website
 
-## Source and intent
+- **Project identity:** SLAY, a native developer cleanup tool.
+- **Repository:** ThunderKhan/slay, one public-facing homepage in website/.
+- **Source:** The actual ThunderKhan/prized-clone landing implementation at 16b1208a4bfeea3652be8dced0ea29298fb3b90e; see the [file-level source migration audit](SOURCE_IMPORT.md).
+- **Audit checkpoint:** 53b5de6f (the imported homepage after the algorithmic-ridge correction), with source-verified installer refinement at 7f732c1 noted below. The measured values describe their stated checkpoint; later skill changes should update relevant entries.
 
-The sole homepage is an import of the user's actual ThunderKhan/prized-clone landing implementation at 16b1208a4bfeea3652be8dced0ea29298fb3b90e. Preserve its components, sequence, measured grid, motion and typography rather than redesigning from a screenshot. See the [file-level migration audit](SOURCE_IMPORT.md).
+## 1. Visual theme and atmosphere
 
-SLAY is a native, local developer cleanup tool. Product copy, branding and examples must correspond to verified CLI behavior. The approved katana terminal capture is real, not a simulated application. No hosted service, sign-in, cloud dashboard, pricing or release availability should be implied.
+A restrained, technical editorial site, not a dashboard: a spacious white opening, crisp near-black typography, carefully measured rails and a dark, terminal-led core. The crimson katana identity provides one distinctive visual accent. The transition from pale surfaces to dark bands mirrors the move from product introduction to actual terminal use. Layers derive from surface contrast and thin rules, not heavy shadows, glass effects or generic floating cards.
 
-## Palette
+Preserve the real imported page's compositions, typography, grid, hierarchy and sequence. Adapt the content to SLAY's purpose, not the layout to another reference. The existing SLAY wordmark, katana favicon and real native dry-run capture are the visual truth; no invented product dashboard or replacement artwork. Avoid decorative effects competing with the command panel or evidence.
 
-| Existing token | SLAY value | Use |
+## 2. Color palette and roles
+
+The authoritative variables live in [global styles](src/app/globals.css). Semantic names describe their current purpose; the historical site-cobalt name deliberately remains to preserve imported classes. It is crimson, not blue.
+
+| Descriptive role | Exact value and source token | Purpose |
 | --- | --- | --- |
-| site-graphite, site-ink | #171419 | Dark bands, terminal, primary text |
-| site-graphite-2 | #211B1E | Raised surfaces |
-| site-rule-dark, site-line-dark | #493139 | Dark separators |
-| site-cream | #F5E9DE | Blade / ivory accent |
-| white | #FFFFFF | Original light editorial canvas |
-| site-crimson | #F04A55 | Blade marks and crimson accents |
-| site-cobalt | #A51D35 | Existing primary action token, recolored crimson |
-| site-cobalt-press | #85182B | Hover/pressed action |
-| site-ink-2 | #685F60 | Secondary text |
-| site-rule | #E3DAD4 | Light separators |
-| site-ok | #2F8F5B | Explicit verified/read-only status |
+| Clear white paper | #FFFFFF (white) | Light hero, navigation, workflow bands, reporting surfaces |
+| Graphite-black ink | #171419 (site-ink, site-graphite) | Primary light-surface text and dark editorial bands |
+| Warm blackened charcoal | #211B1E (site-graphite-2) | Raised command and dark panels |
+| Deep burgundy graphite | #34292E (site-graphite-3) | Selected OS tabs and stronger dark surfaces |
+| Soft warm mineral ink | #685F60 (site-ink-2) | Secondary text on light surfaces |
+| Dusty shell grey | #C7B6B2 (site-grey, site-pale-3) | Secondary text and metadata on dark surfaces |
+| Muted mineral grey | #867A7D (site-dim) | De-emphasized decorative symbols; don't rely on it for small meaningful text without checking contrast |
+| Warm pale paper | #F0E8E2 (site-pale) | Neutral hover surfaces, tiles |
+| Soft ash-rose hairline | #E3DAD4 (site-rule, site-pale-2) | Light separators and outlined controls |
+| Dark rose-charcoal hairline | #493139 (site-rule-dark, site-line-dark) | Dark section rules and frame borders |
+| Muted rose rail marks | #BCABAA (site-mark); #755960 (site-mark-dark) | The imported square alignment marks and decorative structure |
+| Deep crimson action | #A51D35 (site-cobalt) | High-priority command copy, links, selected accents, closing section |
+| Pressed wine crimson | #85182B (site-cobalt-press) | Darkened hover or pressed primary action |
+| Blade crimson | #F04A55 (site-crimson) | Reserved brand/artwork token; physically present in approved mark and wordmark, suitable as limited bright dark-surface accent |
+| Warm blade ivory | #F5E9DE (site-cream) | Reserved brand/artwork token; physically present in approved mark and wordmark |
+| Restrained verification green | #2F8F5B (site-ok, checkpoint) | Currently only read-only JSON/NDJSON labels; not a blanket claim of safety |
 
-Keep the original classes, recolored at the token layer. Ivory and charcoal are the approved terminal's foundation; deep crimson is a controlled action accent. Keep neutral example UI chrome, clearly labelled as illustration. Never present a fictional dashboard as the product.
+Use one crimson action family instead of multiple unrelated accent colors. Keep the brand color, decorative symbols and semantic warnings distinct; prioritize readable scope labels over color-only meaning. The real terminal's colors are part of its capture, not a site CSS theme to change.
 
-## Imported layout and typography
+### Contrast and state requirements
 
-- Exact local Zalando Sans, Ubuntu Sans Mono, Inter and JetBrains Mono font files and their license notices are imported. Retain the source's 16px root, 70px desktop / 40px phone hero, 34–56px band headings, heading tracking, 15px body and responsive installer mono scale.
-- Original page order remains: announcement, sticky header, center hero, OS installer, ecosystem row, pixel ridge, output-mode band, five-card setup grid, dark terminal band with four miniatures, two-column workflow band, interactive benchmark band, safety band, closing installer, footer.
-- Retain 1160px maximum content width, 20/32/48/80px gutters, band spacing clamp, 1px grid rules, square rail marks and installer radii. Intentional exceptions cover multiline source-build instructions and real capture aspect ratio.
-- Keep shimmer, setup IntersectionObserver reveals, copy feedback, animated benchmark proportions and menu transitions. Reduced motion disables them.
-- Platform tabs remain synchronized with keyboard navigation and selection persisted only as a local OS preference. No analytics or external services.
+Measured flat-color pair ratios at the checkpoint (relative luminance, rounded): graphite ink on white **18.25:1**, secondary mineral ink on white **6.19:1**, white on deep crimson **7.43:1**, white on pressed wine **9.71:1**, pale grey on graphite **9.35:1**, pale grey on raised charcoal **8.68:1**, and pale closing-copy on crimson **5.39:1**.
 
-## Product and release boundaries
+Aim for at least 4.5:1 for normal text, 3:1 for large text and visible control-state boundaries. Do not claim the whole site passes simply because its primary palette does. Specific audit exceptions: small green text on white is 4.04:1; decorative dim grey on white is 4.12:1; deep-crimson focus outline on graphite is 2.46:1. Small meaningful labels need stronger foreground contrast; dark controls need a visibly contrasting focus indication. The existing bright crimson on graphite is 5.05:1, while white on bright crimson is only 3.61:1, so the bright accent is not a default small-text button background. Subsequent hue/styling reviews should resolve these local issues without changing SLAY's identity. Keep decorative contrast separate from essential text contrast.
 
-Source-build commands pin a verified integration revision and toolchain; they are not a released binary installer. The terminal screenshot is a native capture. Machine output examples use the version-1 shape and null unmeasured values. Discovery is supported on three native platforms; guarded cleanup is verified on Linux only. Benchmark selection reports paired Linux warm full-stat startup/completion of 64 generated projects, with separately linked exact-current and earlier evidence, not a universal performance promise.
+## 3. Typography rules
+
+Local, licensed fonts reproduce the source's actual lettering. No remote font calls or replacement system stack for general marketing.
+
+| Role | Family and character | Source size, weight and rhythm |
+| --- | --- | --- |
+| Display headline | Zalando Sans; clean, compact editorial sans | 40–70px, 500, line-height 1.015, tracking -0.04em |
+| Closing headline | Zalando Sans | 42–76px, 500, line-height 1.03, tracking -0.04em |
+| Section heading | Zalando Sans | 34–56px, 500, line-height 1.02, tracking -0.04em |
+| Smaller section heading | Zalando Sans | 32–48px, 500, line-height 1.02, tracking -0.04em |
+| Card heading | Zalando Sans | 22–28px or 20–24px, 500, line-height 1.15/1.17, tracking -0.03em |
+| Body and navigation | Zalando Sans; straightforward human-readable labels | Base 15px/21px, 400, tracking -0.01em; navigation typically 14px/19px |
+| Lede | Zalando Sans; open supporting copy | 17–19px, regular weight, general line-height 1.47; hero uses explicit 28px line-height |
+| Terminal commands | Ubuntu Sans Mono; literal, aligned, recognizable commands | 12.5–17px fluid scale, line-height 1.55, ligatures disabled; wrap without changing clipboard content |
+| Embedded explanatory UI | Inter (appFace); compact readable labels | Existing source miniatures and frame chrome, near 12–13px; do not substitute into editorial heading hierarchy |
+| Code fallback | JetBrains Mono, regular | Retain source local face and notices; prefer the actual site-mono role for installer commands |
+
+Use the original hierarchy's medium-weight headings and generous measured whitespace, not exaggerated boldness or novelty fonts. Supporting copy is readable and direct; labels tell the outcome of the control. Never compress substantive release prerequisites to fit an aesthetic target. Source-build commands may wrap across lines, but the copied string must be exact.
+
+## 4. Component styling and geometry
+
+- **Navigation:** A white sticky header underneath a dark announcement bar. Flat, compact horizontal text links and quiet outlined, rounded secondary actions; on small screens the original menu button reveals a simple bordered drop-down. Header content height is 48px on desktop and 56px below 768px. The existing desktop link breakpoint is 960px. Preserve keyboard dismissal and focus recovery rather than adding an unconditional cloud-app sidebar.
+- **Primary actions:** Compact solid deep-crimson button with white label; pressed/hover state darkens toward wine. A literal action label and clear focus feedback matter more than hover decoration. The hero copy control is 42px high with 10px radius on desktop; its closing counterpart is 40px high with 16px radius. At 7f732c1 both become 44×44px icon-only controls at widths ≤520px while retaining an accessible name. Secondary header buttons use an 8px radius and a light outline. Preserve or improve usable targets if compact inherited measurements prove too small; do not falsely certify all targets as 44px.
+- **Installer:** Rounded, terminal-like dark enclosure (18px hero, 26px closing), with 6px inner inset and a darker command field (13px hero radius; 26px closing). Compact OS tabs (34px hero, 36px closing) use subdued grey text, a burgundy selected surface and white selected labels. Selected state and copy success are conveyed in text and accessibility semantics, not color alone. Both OS selectors stay synchronized. Source at 7f732c1 explicitly uses the dark-rule, raised-charcoal surface and secondary-grey prompt tokens in place of stale neutral literals. Keep the literal multiline source-build command, prerequisite note and release caveat. No actual installation runs in the page.
+- **Cards and panels:** The setup grid is a flat, squared, 1px-rule grid, not an unrelated grid of floating rounded cards. Keep five principal cards and a final full-width capability row at desktop. Rounded terminal and output example frames (12px) contain actual product evidence or clearly identified examples. The benchmark card is a flat two-column light enclosure with hairline boundaries. Preserve their internal roles and measured proportions.
+- **Forms and controls:** No sign-in, pricing or data-entry form belongs on this landing. Native OS/output tabs, copy buttons, platform highlight selectors, benchmark selector and mobile navigation are its functional controls. Checkboxes or toggles describe what changes locally; keyboard, focus and state labels remain operative. Use modest rounded controls and restrained borders rather than adding custom form widgets.
+- **Depth and motion:** Flat surfaces, 1px rails and dividers, 7px square rail marks, no wide drop shadow stack. Source shimmer 28s, setup reveal 700ms / 16px translation, benchmark proportional change 300ms and announcement/link motion 200ms. The reduced-motion override suppresses animations and transitions, while controls still work. The 180-column deterministic skyline retains its original silhouette and now renders as one compound path; no seam-generating duplicate painting, canvas library or random variation.
+
+## 5. Layout principles and responsive rhythm
+
+Keep the original single scroll and section sequence: announcement, sticky navigation, centered hero, OS installer, ecosystem row, stepped pixel ridge, output-mode band, setup grid, native terminal band and four workflow miniatures, two-column workflow band, benchmark band, safety band, closing installer, footer.
+
+The content column maxes at 1160px. Side gutters step from 20px below 640px, to 32px from 640px, 48px from 768px and 80px from 1280px; rails step from hidden to 24px and 40px offsets at the corresponding desktop widths. Source band padding uses a fluid 64–112px base clamp (section-specific multipliers retained). Hero copy is centered with a 44rem lede limit, 740px installer width and 900px closing installer width. Editorial bands use left-aligned headings and bounded supporting text; the native capture gets the full available width. Do not add filler content or a separate hero graphic merely to fill whitespace.
+
+Actual checkpoint Chromium measurements verify mobile behavior, not just CSS intent:
+
+| Viewport | Content width | H1 / line height | Band H2 / line height | Sticky header | Hero installer |
+| --- | --- | --- | --- | --- | --- |
+| 1440px | 1160px | 70 / 71.05px | 55.99 / 57.11px | 48px | 740px |
+| 390px | 350px | 40.01 / 40.61px | 34 / 34.68px | 56px | 350px |
+| 320px | 280px | 40 / 40.6px | 34 / 34.68px | 56px | 280px |
+
+The setup grid uses one track below 760px, two tracks from 760px, and six tracks from 1100px (with source-specific spans). At narrow widths the source grids stack, the menu replaces desktop links, code wraps, and the full-size terminal screenshot scales proportionally. Prior and subsequent reviews should use actual desktop and 390/320px browser widths, keyboard navigation and reduced-motion settings. Prefer the complete original feature set and hierarchy over a new layout system.
+
+## 6. Product and release boundaries
+
+- Source-build commands pin a real verified integration revision and toolchain; they are not a released binary installer. The website does not scan devices.
+- The terminal screenshot is a real native dry-run capture, not a fabricated app. Output examples use version-1 shapes and null unmeasured values.
+- Discovery is supported on three native platforms; guarded removal is verified on Linux only. Do not confuse preview with permission or claim native removal on an unverified platform.
+- Benchmark selection reports paired Linux warm full-stat startup/completion of 64 generated projects with separately linked exact-current and earlier evidence, not universal speed or controlled cold-device results.
+- Keep only this landing route and native-product documentation links. No cloud console, account, tracking, pricing, remote data or fake integrations.
+- Change only what a specific audit demonstrates. Record the source checkpoint, before/after evidence, and any remaining accessibility limitations in the [design audit ledger](design-audit/).
