@@ -1,0 +1,20 @@
+# Security-only maintenance: do not generate routine version-update PRs.
+# Dependabot security updates must be enabled in the repository's GitHub
+# security settings. They are reviewed like any other dependency change.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /adapter
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0

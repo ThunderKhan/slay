@@ -1,0 +1,149 @@
+name: Repository validation
+on:
+  pull_request:
+  push:
+    branches: [main]
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  # Superseded PRs can be cancelled; retain independent main/manual evidence.
+  group: slay-verify-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('run-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  scope:
+    name: Classify CI scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      core: ${{ steps.scope.outputs.core }}
+      website: ${{ steps.scope.outputs.website }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Verify path classification
+        run: python .github/scripts/ci_scope.py --self-test
+      - name: Determine affected areas
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.event.merge_group.base_sha || '' }}
+        run: python .github/scripts/ci_scope.py >> "$GITHUB_OUTPUT"
+
+  core:
+    name: Core verification
+    needs: scope
+    if: ${{ needs.scope.outputs.core == 'true' }}
+    uses: ./.github/workflows/ci.yml
+
+  website:
+    name: Website build and browser smoke
+    needs: scope
+    if: ${{ needs.scope.outputs.website == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    defaults:
+      run:
+        shell: bash
+        working-directory: website
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          # Match the Git-linked Vercel project's production major.
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: website/package-lock.json
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Check static export
+        run: |
+          node --version
+          npm --version
+          npm ci --no-audit --no-fund
+          npm run check
+          test -s out/index.html
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install --disable-pip-version-check --no-input playwright==1.62.0
+          python -m playwright install --with-deps chromium
+      - name: Browser smoke against local export
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/slay-site-qa"
+          python -m http.server 8427 --bind 127.0.0.1 --directory out > "$RUNNER_TEMP/slay-site-qa/server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true; wait "$server" 2>/dev/null || true' EXIT
+          ready=false
+          for attempt in {1..30}; do
+            if ! kill -0 "$server" 2>/dev/null; then
+              cat "$RUNNER_TEMP/slay-site-qa/server.log"
+              exit 1
+            fi
+            if curl --noproxy '*' -fsS --max-time 2 http://127.0.0.1:8427/ > /dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 1
+          done
+          if [[ "$ready" != true ]]; then
+            cat "$RUNNER_TEMP/slay-site-qa/server.log"
+            exit 1
+          fi
+          SLAY_SITE_URL=http://127.0.0.1:8427 SLAY_SCREENSHOTS="$RUNNER_TEMP/slay-site-qa" env -u PYTHONOPTIMIZE python tests/browser-smoke.py
+      - name: Retain browser evidence on failure
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: website-qa-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/slay-site-qa/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  gate:
+    name: SLAY merge gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    needs: [scope, core, website]
+    if: ${{ always() }}
+    env:
+      SCOPE_RESULT: ${{ needs.scope.result }}
+      CORE_SCOPE: ${{ needs.scope.outputs.core }}
+      CORE_RESULT: ${{ needs.core.result }}
+      WEBSITE_SCOPE: ${{ needs.scope.outputs.website }}
+      WEBSITE_RESULT: ${{ needs.website.result }}
+    steps:
+      - name: Require every selected check
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$SCOPE_RESULT" != success ]]; then
+            echo "CI scope determination did not succeed: $SCOPE_RESULT" >&2
+            exit 1
+          fi
+          if [[ "$CORE_SCOPE" != true && "$WEBSITE_SCOPE" != true ]]; then
+            echo "No CI area was selected; refusing an empty gate." >&2
+            exit 1
+          fi
+          verify() {
+            case "$2:$3" in
+              true:success|false:skipped)
+                printf '%s: expected %s; result %s\n' "$1" "$2" "$3" ;;
+              *)
+                printf '%s: unexpected scope/result %s/%s\n' "$1" "$2" "$3" >&2
+                return 1 ;;
+            esac
+          }
+          verify Core "$CORE_SCOPE" "$CORE_RESULT"
+          verify Website "$WEBSITE_SCOPE" "$WEBSITE_RESULT"

@@ -1,0 +1,32 @@
+name: Usage help
+description: Ask a question about installing or using SLAY.
+title: "[Help] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the [README](https://github.com/ThunderKhan/slay#readme) and [existing issues](https://github.com/ThunderKhan/slay/issues) first.
+
+        Do not retry unexpected removal or share credentials, personal paths or private file listings. If you found a bug, use the bug report; if you suspect a security vulnerability, follow [SECURITY.md](https://github.com/ThunderKhan/slay/blob/main/SECURITY.md).
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to do?
+      description: Explain the task and where you need help.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Version and environment
+      description: Include SLAY version or source revision, OS and architecture; add terminal/shell, Node or browser if relevant.
+      placeholder: "Source revision, macOS arm64, zsh"
+    validations:
+      required: true
+  - type: textarea
+    id: attempted
+    attributes:
+      label: What have you tried?
+      description: Include relevant sanitized commands and results, or say if you have not tried them yet. Prefer read-only checks or a dry run in a disposable directory.
+    validations:
+      required: true
