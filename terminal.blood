@@ -14,6 +14,7 @@ struct Browser {
     query: str = ""
     filter: Search = Search {}
     editing: bool = false
+    stale_control: InputDiscard = .Clear
     details: bool = false
     deleted: Set<str> = Set.new<str>()
     simulated: Set<str> = Set.new<str>()
@@ -42,7 +43,7 @@ fn draw(preview: bool, rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64,
     results_view(preview, rows, hits, ui, height, width, lines, unit, scanning)
 }
 
-fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool needs { WinConsole, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool needs { WinConsole, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
 
         let base = ui.panels.base.clone()
         let preview = ui.panels.request.has("--dry-run")
@@ -56,14 +57,25 @@ fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool
         if scanning {
             if (std.os.bytes_readable(fd) ?? 0) == 0 { return true }
         }
-        let input = std.bytes.Bytes.new()
-        if std.sys.Stdio.read_in_max(mut input, 64)? == 0 { return false }
+        let keys = if std.os.windows() {
+            // Keep the existing native console input path. Console event
+            // counts are not a safe timed-read predicate on Windows.
+            let input = std.bytes.Bytes.new()
+            if std.sys.Stdio.read_in_max(mut input, 64)? == 0 { return false }
+            keys_in(input.to_str() ?? "")
+        } else {
+            let packet = read_posix_keys(fd, mut ui.stale_control)?
+            let .Some(received) = packet else { return false }
+            received
+        }
         // The tty can resize while the blocking read waits. Apply the key
         // against the current viewport, not the last rendered dimensions.
         let next_dims = terminal_dims(fd)?
         height = page_height(next_dims.rows.to_u64(), next_dims.cols.to_u64(), ui)
+        // A continuation read completes the same input packet; it cannot
+        // authorize a review that the packet itself creates.
         let awaiting = !ui.selection.requested.is_empty()
-        for key in keys_in(input.to_str() ?? "") {
+        for key in keys {
         hits = visible(rows, ui.filter)
         last = if hits.is_empty() { 0 } else { hits.len()-1 }
         if ui.cursor > last { ui.cursor = last }
@@ -198,7 +210,7 @@ fn snapshot(a: Invocation) -> Invocation {
     Invocation { flags: a.flags.clone(), profiles: a.profiles.clone(), exclusions: a.exclusions.clone(), defaults: a.defaults.clone() }
 }
 
-fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) needs { std.sys.Env, WinConsole, WinAllocation, WinIdentityRead, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) needs { std.sys.Env, WinConsole, WinAllocation, WinIdentityRead, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(if std.os.windows() { "CONIN$" } else { "/dev/tty" }, .Read)?
     let native: Option<NativeConsole> = if std.os.windows() { win_console_begin() } else { .None }
     if std.os.windows() && native.is_none() {
@@ -285,14 +297,7 @@ fn keys_in(chunk: str) -> Vec<str> {
             pending.push(c)
         } else {
             pending.push(c)
-            let key = match pending {
-                "\x1bOH" | "\x1b[1~" | "\x1b[7~" => "\x1b[H",
-                "\x1bOF" | "\x1b[4~" | "\x1b[8~" => "\x1b[F",
-                "\x1bOA" => "\x1b[A", "\x1bOB" => "\x1b[B",
-                "\x1bOC" => "\x1b[C", "\x1bOD" => "\x1b[D",
-                _ => pending.clone(),
-            }
-            keys.push(key)
+            keys.push(normalize_terminal_key(pending))
             pending = ""
         }
     }

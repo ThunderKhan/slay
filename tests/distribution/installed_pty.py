@@ -7,6 +7,8 @@ import select
 import signal
 import struct
 import subprocess
+import sys
+from pathlib import Path
 import termios
 import time
 
@@ -153,3 +155,9 @@ def verify(binary,parent,policy,env):
         print('PASS installed POSIX PTY cancellation, explicit confirmation and terminal restoration')
     else:
         print('PASS installed POSIX PTY scan-only refusal in preview/live, fixture preservation and terminal restoration')
+    if sys.platform == "darwin":
+        # Linux exercises this suite in tests/terminal/check.py; also test the
+        # installed native binary on Darwin without claiming Windows parity.
+        script = Path(__file__).resolve().parents[1] / "terminal" / "input_fragments.py"
+        subprocess.run([sys.executable, script, str(binary)], env=env,
+                       check=True, timeout=30)

@@ -203,5 +203,5 @@ with tempfile.TemporaryDirectory() as tmp:
 # These programs take the same built binary, create fresh private trees and
 # check terminal restoration; do not let a passing legacy suite skip new UI.
 import subprocess
-for suite in ("interactions.py", "layout.py"):
+for suite in ("interactions.py", "layout.py", "input_fragments.py"):
     subprocess.run([sys.executable, str(Path(__file__).with_name(suite)), binary], check=True)

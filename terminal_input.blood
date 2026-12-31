@@ -1,0 +1,185 @@
+namespace slay
+
+// POSIX read_in_max may split a VT sequence or one UTF-8 scalar at any
+// byte. Keep complete keys in one bounded packet, including continuation
+// reads, so review/confirmation and modal input boundaries remain intact.
+// The Windows console read path retains its independently tested behavior.
+
+enum InputDiscard { Clear, Escape, Control }
+
+struct PosixKeyPacket {
+    keys: Vec<str> = []
+    more: bool = false
+    discard: InputDiscard = .Clear
+}
+
+fn normalize_terminal_key(key: str) -> str {
+    match key {
+        "\x1bOH" | "\x1b[1~" | "\x1b[7~" => "\x1b[H",
+        "\x1bOF" | "\x1b[4~" | "\x1b[8~" => "\x1b[F",
+        "\x1bOA" => "\x1b[A", "\x1bOB" => "\x1b[B",
+        "\x1bOC" => "\x1b[C", "\x1bOD" => "\x1b[D",
+        _ => key.clone(),
+    }
+}
+
+fn decode_posix_packet(input: std.bytes.Bytes, expired: bool) -> PosixKeyPacket {
+    // Interrupt is never held behind, or interpreted as part of, a
+    // malformed control sequence. Do not dispatch other queued input.
+    let saw_escape = false
+    for value in input.view_of() {
+        if value == 3u8 { return PosixKeyPacket { keys: ["\x03"] } }
+        if value == 27u8 { saw_escape = true }
+    }
+    let valid_prefix = std.bytes.utf8_safe_prefix_len(input.view_of(), input.len())
+    let text = input.to_str_range(0, valid_prefix) catch {
+        _ => { return PosixKeyPacket { discard: if saw_escape { .Control } else { .Clear } } }
+    }
+    let pending = ""
+    let keys = Vec.new<str>()
+    for scalar in text.chars() {
+        let c = std.text.from_scalar(scalar)
+        if pending.is_empty() {
+            if c == "\x1b" { pending = c }
+            else { keys.push(c) }
+        } else if pending == "\x1b" {
+            if c == "[" || c == "O" { pending.push(c) }
+            // Other (Alt/unsupported/malformed) sequences cannot make
+            // their trailing characters actionable in this packet.
+            else { return PosixKeyPacket {} }
+        } else {
+            // CSI parameters/intermediates, followed by one final byte.
+            // SS3 keys use the same final-byte range without parameters.
+            // Refuse overlong or malformed sequences without replaying
+            // their suffix as a standalone command.
+            if pending.len() >= 32 {
+                return PosixKeyPacket { discard: .Control }
+            }
+            if pending.starts_with("\x1b[") && c.len() == 1 && c >= " " && c <= "?" {
+                pending.push(c)
+            } else if c.len() == 1 && c >= "@" && c <= "~" {
+                pending.push(c)
+                keys.push(normalize_terminal_key(pending))
+                pending = ""
+            } else {
+                return PosixKeyPacket { discard: .Control }
+            }
+        }
+    }
+    if valid_prefix != input.len() || !pending.is_empty() {
+        if !expired {
+            let discard = if pending == "\x1b" { InputDiscard.Escape } else if !pending.is_empty() { InputDiscard.Control } else { InputDiscard.Clear }
+            return PosixKeyPacket { more: true, discard }
+        }
+        // A standalone Escape must remain useful without a follow-up key.
+        // Other incomplete packets expire as a unit (no queued action).
+        if pending == "\x1b" && valid_prefix == input.len() {
+            keys.push(pending)
+        } else {
+            return PosixKeyPacket { discard: if pending == "\x1b" { .Escape } else if !pending.is_empty() { .Control } else { .Clear } }
+        }
+    }
+    PosixKeyPacket { keys }
+}
+
+fn discard_posix_suffix(input: std.bytes.Bytes, mut stale: InputDiscard) -> Vec<str> {
+    // After an expired/incomplete CSI or SS3, drain through its eventual
+    // final byte, discarding that whole physical read. A late 'y' must not
+    // become confirmation. If another ESC starts in the discarded read,
+    // retain its state too: '[' after ESC is an introducer, not a final.
+    for value in input.view_of() {
+        if value == 3u8 { stale = .Clear; return ["\x03"] }
+        if value == 27u8 { stale = .Escape }
+        else if stale is .Escape {
+            stale = if value == 91u8 || value == 79u8 { .Control } else { .Clear }
+        } else if stale is .Control && value >= 64u8 && value <= 126u8 {
+            stale = .Clear
+        }
+    }
+    []
+}
+
+fn read_posix_keys(fd: std.os.Fd, mut stale: InputDiscard) -> Option<Vec<str>> needs { std.os.Libc, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError } {
+    let input = std.bytes.Bytes.new()
+    if std.sys.Stdio.read_in_max(mut input, 64)? == 0 { return .None }
+    if !(stale is .Clear) { return .Some(discard_posix_suffix(input, mut stale)) }
+    // Timer is monotonic; do not restart it for each arriving byte.
+    let timer = std.time.Timer.start()
+    loop {
+        let decoded = decode_posix_packet(input, timer.elapsed_ms() >= 160)
+        if !decoded.more {
+            stale = decoded.discard
+            return .Some(decoded.keys)
+        }
+        if input.len() >= 256 {
+            stale = decoded.discard
+            return .Some([])
+        }
+        if (std.os.bytes_readable(fd) ?? 0) > 0 {
+            let remaining = 256 - input.len()
+            let want = if remaining < 64 { remaining } else { 64 }
+            // Never dispatch keys from a partial packet when input ends.
+            if std.sys.Stdio.read_in_max(mut input, want)? == 0 { return .None }
+        } else {
+            std.time.sleep(std.time.millis(5))
+        }
+    }
+}
+
+fn input_test_bytes(text: str) -> std.bytes.Bytes {
+    let bytes = std.bytes.Bytes.new()
+    bytes.push_str(text)
+    bytes
+}
+
+test "POSIX packet waits for split UTF8 and CSI without replaying suffixes" {
+    let bytes = input_test_bytes("\x1b[")
+    assert decode_posix_packet(bytes, false).more
+    bytes.push_str("B")
+    let arrow = decode_posix_packet(bytes, false)
+    assert !arrow.more && arrow.keys == ["\x1b[B"]
+
+    let scalar = std.bytes.Bytes.new()
+    scalar.push_byte(195u8)
+    assert decode_posix_packet(scalar, false).more
+    scalar.push_byte(188u8)
+    let word = decode_posix_packet(scalar, false)
+    assert !word.more && word.keys == ["ü"]
+
+    let ss3 = input_test_bytes("\x1bO")
+    assert decode_posix_packet(ss3, false).more
+    ss3.push_str("F")
+    assert decode_posix_packet(ss3, false).keys == ["\x1b[F"]
+}
+
+test "POSIX packet timeout and malformed input cannot authorize commands" {
+    let escape = input_test_bytes("\x1b")
+    assert decode_posix_packet(escape, false).more
+    assert decode_posix_packet(escape, true).keys == ["\x1b"]
+    let opening = input_test_bytes(" \x1b[")
+    assert decode_posix_packet(opening, false).more
+    let opening_expired = decode_posix_packet(opening, true)
+    assert opening_expired.keys.is_empty() && opening_expired.discard is .Control
+    let incomplete = input_test_bytes("y\x1b[")
+    let timed = decode_posix_packet(incomplete, true)
+    assert timed.keys.is_empty() && timed.discard is .Control
+    let stale = timed.discard
+    assert discard_posix_suffix(input_test_bytes("1;"), mut stale).is_empty() && stale is .Control
+    assert discard_posix_suffix(input_test_bytes("yy"), mut stale).is_empty() && stale is .Clear
+    stale = .Control
+    assert discard_posix_suffix(input_test_bytes("\x1b"), mut stale).is_empty() && stale is .Escape
+    assert discard_posix_suffix(input_test_bytes("["), mut stale).is_empty() && stale is .Control
+    assert discard_posix_suffix(input_test_bytes("y"), mut stale).is_empty() && stale is .Clear
+
+    let malformed = input_test_bytes("\x1b[")
+    for i in 0..64 { malformed.push_byte(49u8) }
+    malformed.push_str("y")
+    let refused = decode_posix_packet(malformed, false)
+    assert refused.keys.is_empty() && refused.discard is .Control
+    assert decode_posix_packet(input_test_bytes("\x1b[y"), false).keys == ["\x1b[y"]
+    assert decode_posix_packet(input_test_bytes("\x1b[\x03y"), false).keys == ["\x03"]
+    let invalid = std.bytes.Bytes.new()
+    invalid.push_byte(195u8)
+    invalid.push_str("y")
+    assert decode_posix_packet(invalid, false).keys.is_empty()
+}
