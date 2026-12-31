@@ -32,7 +32,7 @@ class RecordTests(unittest.TestCase):
                 struct.pack_into("<I", buf, offset, value)
                 with self.assertRaises(Incomplete):
                     list(entries(buf))
-        for bad in [b"", bytes(89), record("bad\0name"), record("x", ident=0)]:
+        for bad in [b"", bytes(89), record("bad\0name"), record("a:b"), record("x", ident=0)]:
             with self.assertRaises(Incomplete):
                 list(entries(bad))
 

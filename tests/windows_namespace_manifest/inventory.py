@@ -38,7 +38,7 @@ def entries(page):
         # No case-folding, normalization, UTF-8 round trip, even-byte trimming,
         # or NUL-terminated reads. Only the two actual dot entries are skipped.
         if name not in DOT:
-            if ident == bytes(16) or any(code[0] in (0, 47, 92) for code in struct.iter_unpack("<H", name)):
+            if ident == bytes(16) or any(code[0] in (0, 47, 58, 92) for code in struct.iter_unpack("<H", name)):
                 raise Incomplete("unusable entry")
             if attrs & 0x400 or tag:
                 raise Incomplete("reparse entry outside this proof")

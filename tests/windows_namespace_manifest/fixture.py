@@ -50,12 +50,12 @@ def private_root(temp):
             raise RuntimeError("security descriptor release failed")
 
 
-def run_reader(exe, handle):
+def run_reader(exe, handle, args=()):
     # Child gets one explicitly inherited borrowed handle, never a pathname.
     os.set_handle_inheritable(handle, True)
     try:
         info = subprocess.STARTUPINFO(lpAttributeList={"handle_list": [handle]})
-        process = subprocess.run([str(exe), str(handle)], startupinfo=info, close_fds=True,
+        process = subprocess.run([str(exe), str(handle), *args], startupinfo=info, close_fds=True,
                                  check=True, capture_output=True, text=True, timeout=20)
         return process.stdout.splitlines()
     finally:
@@ -74,6 +74,85 @@ def check_reader(exe, handle, parent, observed, page_count):
         assert key not in actual
         actual[key] = (parent[:8] + bytes(json.loads(id_json)), int(attrs))
     assert actual == observed, "Blood and independent Win32 observations differ"
+    return lines[:-1]
+
+
+def snapshot(exe, n, path, expected=None):
+    # Separate processes close their own read-only handles before fixture setup
+    # changes. No concurrent actor, path substitution attack, or destructive
+    # workflow is used. Only ordinary, self-created members of base are moved.
+    h = n.handle(path, access=0x81, share=1)
+    try:
+        if expected is not None:
+            assert run_reader(exe, h, ["--bind", *expected]) == ["refused"]
+        old = run_reader(exe, h)
+        assert old[0].startswith("parent:") and old[-1].startswith("complete:")
+        before = old[:-1]
+        assert run_reader(exe, h, ["--bind", *before]) == [f"bound:{len(before)-1}"]
+        return before
+    finally:
+        assert n.close(h)
+
+
+def attachment_cases(exe, n, base):
+    root = base / "changes"
+    root.mkdir()
+    current = root / "original.bin"
+    preserved = root / "renamed.bin"
+    saved = base / "saved-original.bin"
+    marker = root / "marker.bin"
+    current.write_bytes(b"ordinary fixture old")
+    marker.write_bytes(b"unchanged sibling")
+    marker_id = n.identity(marker)
+    old_id = n.identity(current)
+    initial = snapshot(exe, n, root)
+    # Controlled serial rename in a wholly private test tree. Old name absent,
+    # same old identity under new name: stale expected namespace must refuse.
+    current.rename(preserved)
+    assert n.identity(preserved) == old_id and not current.exists()
+    after_rename = snapshot(exe, n, root, initial)
+    assert initial[0] == after_rename[0]
+    print("PASS: changed name rejected; fresh attachment accepted")
+    # Preserve the old object; create a separate ordinary fixture with the
+    # same name and contents. New identity, otherwise matching names/payload.
+    preserved.rename(saved)
+    with preserved.open("xb") as f:
+        f.write(b"ordinary fixture old")
+    assert n.identity(saved) == old_id and n.identity(preserved) != old_id
+    after_identity = snapshot(exe, n, root, after_rename)
+    assert after_identity[0] == after_rename[0]
+    print("PASS: changed identity rejected; fresh attachment accepted")
+    assert n.identity(marker) == marker_id and marker.read_bytes() == b"unchanged sibling"
+    assert preserved.read_bytes() == saved.read_bytes() == b"ordinary fixture old"
+
+    target = base / "link-target"
+    target.mkdir()
+    target_marker = target / "outside-link.bin"
+    target_marker.write_bytes(b"preserve linked target")
+    target_id = n.identity(target_marker)
+    host = base / "links"
+    host.mkdir()
+    companion = host / "ordinary.bin"
+    companion.write_bytes(b"ordinary")
+    junction = host / "junction"
+    env = dict(os.environ, SLAY_LINK=str(junction), SLAY_TARGET=str(target))
+    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                    "$ErrorActionPreference='Stop'; New-Item -ItemType Junction -Path "
+                    "$env:SLAY_LINK -Target $env:SLAY_TARGET | Out-Null"],
+                   env=env, check=True, timeout=20)
+    assert junction.lstat().st_file_attributes & 0x400
+    # The no-follow parent handle itself is a reparse object in the second
+    # case. The native probe must return a single refusal, never partial rows.
+    for path in (host, junction):
+        h = n.handle(path, access=0x81, share=1)
+        try:
+            assert run_reader(exe, h) == ["refused"]
+            assert run_reader(exe, h, ["--bind", *initial]) == ["refused"]
+        finally:
+            assert n.close(h)
+    assert target_marker.read_bytes() == b"preserve linked target" and n.identity(target_marker) == target_id
+    assert companion.read_bytes() == b"ordinary" and junction.lstat().st_file_attributes & 0x400
+    print("PASS: reparse entry and borrowed reparse root refused; link, target and marker intact")
 
 
 def run():
@@ -108,7 +187,12 @@ def run():
             assert identity == n.identity(root)
             assert pages >= 2, "fixture must actually exercise continuation"
             assert inventory == expected, (set(expected) - set(inventory), set(inventory) - set(expected))
-        check_reader(exe, h, identity, inventory, pages)
+        baseline = check_reader(exe, h, identity, inventory, pages)
+        assert run_reader(exe, h, ["--bind", *baseline]) == [f"bound:{len(listed)}"]
+        # Repeating one valid line instead of the last one cannot produce completion.
+        duplicate = baseline[:-1]+[baseline[1]]
+        assert run_reader(exe, h, ["--bind", *duplicate]) == ["refused"]
+        print(f"PASS: all {len(listed)} enumerated names bound twice to identical native objects with retained handles")
         print(f"PASS: native Blood independently matched all {len(listed)} exact names, IDs, attributes and {pages} pages")
         print(f"PASS: two full restart/continue enumerations, {len(listed)} exact names, {pages} pages")
     finally:
@@ -130,6 +214,7 @@ def run():
     assert len(set(v[0] for v in expected.values())) == len(expected) - 1
     assert all((root / name).read_bytes() == bytes([i]) for i, name in enumerate(names))
     assert (root / alias_name).read_bytes() == b"\0" and (root / alias_name).stat().st_nlink == 2
+    attachment_cases(exe, n, base)
     assert sentinel.read_bytes() == b"not enumerated or changed"
     assert (root / "subdir" / "never-enumerated").read_bytes() == b"child"
     print("PASS: exact identity, alias, Unicode, type, and marker controls; no fixture cleanup")
