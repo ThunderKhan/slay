@@ -1,0 +1,32 @@
+{
+  "archive": "slay-0.1.0-linux-x86_64.zip",
+  "archive_sha256": "1754f2a80001fd95926d854f2c596e2251fed005f290e6afc9123fb1b1b842bb",
+  "binary_sha256": "c7e0aad2d0e3eb8bcc798943fc799875c596a86ea7df3dd8623087dfe100f345",
+  "checksum_and_architecture": "verified",
+  "installed_product": {
+    "human_cancel": "passed",
+    "human_confirm": "passed",
+    "human_dry_run": "passed",
+    "json_modes": "passed",
+    "obstructions": [
+      {
+        "obstruction": "disposable FIFO",
+        "outcome": "refused-before-staging",
+        "recovery_observed": false
+      }
+    ],
+    "outcome": "guarded-removal-fixtures-passed",
+    "read_only_scan": "passed",
+    "removal_policy": "required"
+  },
+  "native_console": "verified",
+  "one_command_install": "verified",
+  "one_command_uninstall": "verified",
+  "os_native_installer": "verified",
+  "partial_uninstall_retry": "verified from first-member-missing fixture",
+  "platform": "linux-x86_64",
+  "removal_policy": "required",
+  "source_commit": "24341ad9f00db7f7a537a3a0560481b0bf6f60c2",
+  "source_tree": "cff6abf560781bddbc16ea4a0487b07bae1639fd",
+  "unrelated_files": "preserved"
+}
