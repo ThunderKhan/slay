@@ -118,8 +118,13 @@ unmodified integration 720ff8f, the regression-only reference job
 [52957652558](https://github.com/ThunderKhan/slay/actions/runs/52957652558)
 reproduced 84 of 131 matches and 5 of 5 refusals. It verifies exact visible
 rows, marker bytes and terminal restoration without sending cleanup keys.
-The follow-up candidate still needs its complete hosted native and reference
-checks before acceptance.
+The reference job [52958081216](https://github.com/ThunderKhan/slay/actions/runs/52958081216)
+for implementation 25088e5 reported all 131 expressions equal (12,969
+pattern/path decisions) and all 5 unsupported refusals. Its three native
+unit jobs exposed a pure fixture typo (two x characters instead of the
+required three); the correction does not change runtime code. All three
+installed-executable distribution jobs passed on that implementation. The
+corrected exact revision must still pass the full hosted matrix.
 
 ## Reproducible dependency
 

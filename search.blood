@@ -355,7 +355,7 @@ test "legacy escape literals, counted bounds and octal stay in the linear matche
         Row {path: "xSy", reason: ""},
         Row {path: "xey", reason: ""},
         Row {path: "xp{L}y", reason: ""},
-        Row {path: "xxy", reason: ""},
+        Row {path: "xxxy", reason: ""},
         Row {path: "x\x01y", reason: ""},
         Row {path: zero_path.clone(), reason: ""},
         Row {path: "x 0y", reason: ""},
