@@ -23,18 +23,18 @@ export function Estimate() {
               <button
                 aria-pressed={index === i}
                 onClick={() => pick(i)}
-                className="grid h-10 w-full grid-cols-[112px_1fr_auto] content-center items-baseline px-2.5 text-left hover:bg-site-pale aria-pressed:bg-site-graphite aria-pressed:text-white"
+                className="grid h-10 w-full grid-cols-[112px_minmax(0,1fr)_auto] content-center items-baseline px-2.5 text-left hover:bg-site-pale aria-pressed:bg-site-graphite aria-pressed:text-white max-[767px]:h-auto max-[767px]:min-h-11 max-[767px]:py-1.5 max-[360px]:grid-cols-[minmax(0,1fr)_auto] max-[360px]:gap-x-2 max-[360px]:gap-y-0.5"
               >
-                <b className="font-medium">{label}</b>
+                <b className="font-medium max-[360px]:col-start-1 max-[360px]:row-start-1">{label}</b>
                 <span
                   className={
-                    "text-[13px]/[18px] " +
+                    "text-[13px]/[18px] max-[360px]:col-start-1 max-[360px]:row-start-2 " +
                     (index === i ? "text-site-pale-3" : "text-site-ink-2")
                   }
                 >
                   {c} · {r}
                 </span>
-                <strong className="text-[16px] font-semibold tabular-nums">
+                <strong className="text-[16px] font-semibold tabular-nums max-[360px]:col-start-2 max-[360px]:row-start-1 max-[360px]:row-span-2 max-[360px]:self-center">
                   {amount} ms
                 </strong>
               </button>
@@ -56,7 +56,7 @@ export function Estimate() {
             <b className="text-[length:clamp(3rem,2.4rem+1.78vw,4rem)] leading-none font-medium tracking-[-.04em]">
               {price}
             </b>
-            <span className="text-xl text-site-ink-2">ms SLAY median</span>
+            <span className="text-xl text-site-ink-2 max-[360px]:text-base">ms SLAY median</span>
           </p>
         </div>
         <div className="flex flex-col gap-2.5">

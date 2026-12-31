@@ -84,12 +84,16 @@
     cursor: pointer;
   }
   :focus-visible {
-    outline: 2px solid var(--color-site-cobalt);
+    outline: 2px solid var(--site-focus-ring, var(--color-site-cobalt));
     outline-offset: 2px;
   }
 }
 @layer components {
   .site-page {
+    /* Focus follows the surrounding surface, not a control's own fill. */
+    --site-focus-on-light: var(--color-site-cobalt);
+    --site-focus-on-dark: var(--color-site-cream);
+    --site-focus-ring: var(--site-focus-on-dark);
     --s-side: 20px;
     --s-rail: 0px;
     --s-content: min(1160px, 100% - 2 * var(--s-side));
@@ -102,6 +106,12 @@
     color: var(--color-site-ink);
     min-height: 100dvh;
     overflow-x: clip;
+  }
+  .site-page :where(section, div, header, footer, nav, article, ul, li):is(.bg-site-graphite, .bg-site-graphite-2, .bg-site-graphite-3, .bg-site-cobalt) {
+    --site-focus-ring: var(--site-focus-on-dark);
+  }
+  .site-page :where(section, div, header, footer, nav, article, ul, li).bg-white {
+    --site-focus-ring: var(--site-focus-on-light);
   }
   .site-page [id] {
     scroll-margin-top: 80px;
