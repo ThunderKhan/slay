@@ -1,7 +1,7 @@
 # SLAY website
 
 The landing page is imported from the user's actual Prized frontend study at 16b1208a4bfeea3652be8dced0ea29298fb3b90e, rather than a recreated layout.
-[Source audit](SOURCE_IMPORT.md) · [Design system](design.md)
+[Source audit](SOURCE_IMPORT.md) · [Design system](design.md) · [Skill audit and progress](skill-audit/README.md)
 
 All original landing sections, typesetting, breakpoints, layout components and relevant animations remain. Cloud console, auth, secondary routes, provider artwork, pricing and remote integrations do not ship. The website shows Slay's real terminal capture, example local output, measured evidence and a compact, pinned one-paste source-preview launcher.
 
