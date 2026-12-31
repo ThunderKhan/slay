@@ -250,3 +250,11 @@
     transition: none !important;
   }
 }
+
+/* Forced-colors flattens the active and inactive fills to the same surface.
+ * Retain a geometric selection cue without replacing the system focus ring. */
+@media (forced-colors: active) {
+  .site-page :is(button[role="tab"][aria-selected="true"], button[aria-pressed="true"]) {
+    border-block-end: 3px solid ButtonText;
+  }
+}
