@@ -1,6 +1,6 @@
 // Public read-only API parity against regular files, including zero allocations.
 import assert from 'node:assert/strict';
-import { chmodSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
@@ -68,7 +68,102 @@ export async function verifyFileReads(api, once, parent) {
     } finally { chmodSync(denied, 0o700); }
     assert.equal(readFileSync(privateFile, 'utf8'), 'preserve');
   }
+  // The reference walks the order returned by fs.readdir, not JS's UTF-16
+  // Array.sort order. Supplementary characters and BMP private-use names
+  // exercise that distinction, including a tie between nested branches.
+  const unicode = [
+    ['\ue000-file.txt', '\u{10000}-file.txt'],
+    ['\ufffd-file.txt', '\u{1f600}-file.txt'],
+    ['\ue000', '\u{10000}'],
+  ];
+  for (let i = 0; i < unicode.length; i++) {
+    const pair = unicode[i];
+    const folder = join(root, `unicode-tie-${i}`);
+    mkdirSync(folder);
+    const nested = i === 2;
+    const files = new Map();
+    for (const name of [...pair].reverse()) {
+      const entry = join(folder, name);
+      if (nested) mkdirSync(entry);
+      const file = nested ? join(entry, 'nested.txt') : entry;
+      files.set(name, file);
+      writeFileSync(file, 'unicode sentinel', { flag: 'wx' });
+      utimesSync(file, 1700000000.1238, 1700000000.1238);
+    }
+    const entries = readdirSync(folder);
+    assert.deepEqual(new Set(entries), new Set(pair));
+    const chosen = files.get(entries[0]);
+    const modificationTime = lstatSync(chosen).mtime.getTime();
+    assert([...files.values()].every(file => lstatSync(file).mtime.getTime() === modificationTime));
+    const expected = { name: basename(chosen), path: chosen, modificationTime };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.deepEqual(await once(api.getNewestFile$(folder)), expected, `Unicode tie ${i}`);
+    }
+    for (const file of files.values()) assert.equal(readFileSync(file, 'utf8'), 'unicode sentinel');
+  }
   await verifyLinkSizes(api, once, parent);
+}
+
+// A whitespace-only relative name can be a real filesystem object. Empty
+// input and NUL must still be rejected by the adapter, and deletion keeps
+// its stricter policy. All paths are freshly generated beneath this parent.
+export async function verifyRelativeReadPaths(api, once, toArray, parent, adapter = false) {
+  const root = join(parent, 'relative reads');
+  mkdirSync(root);
+  const files = join(root, 'ordinary files');
+  mkdirSync(files);
+  // Win32 rejects or normalizes trailing ASCII spaces / tab; NBSP is a valid
+  // filename there as well as on POSIX and exercises String.trim() in JS.
+  const names = process.platform === 'win32' ? ['\u00a0'] : ['   ', '\t', '\u00a0'];
+  const cwd = process.cwd();
+  try {
+    process.chdir(root);
+    for (const name of names) {
+      const dir = join(process.cwd(), name);
+      const target = join(dir, 'project', 'node_modules');
+      const marker = join(target, 'sentinel.txt');
+      const newest = join(dir, 'newest.txt');
+      mkdirSync(target, { recursive: true });
+      writeFileSync(marker, 'preserve', { flag: 'wx' });
+      writeFileSync(newest, 'newest source', { flag: 'wx' });
+      utimesSync(marker, 1600000000, 1600000000);
+      utimesSync(newest, 1700000000, 1700000000);
+      const stat = lstatSync(newest);
+      assert.deepEqual(api.validateRoot(name), { isValid: true }, JSON.stringify(name));
+      assert.deepEqual(await once(api.startScan$(name, {
+        targets: ['node_modules'], performRiskAnalysis: false,
+      }).pipe(toArray())), [{ path: target }]);
+      assert.deepEqual(await once(api.getSize$(name)), await once(api.getSize$(dir)));
+      assert.deepEqual(await once(api.getNewestFile$(name)), {
+        name: 'newest.txt', path: newest, modificationTime: stat.mtime.getTime(),
+      });
+      if (adapter) await assert.rejects(once(api.delete$(name, { dryRun: true })), /Invalid path/);
+      assert.equal(readFileSync(marker, 'utf8'), 'preserve');
+      assert.equal(readFileSync(newest, 'utf8'), 'newest source');
+      assert.equal(lstatSync(newest).mtimeMs, stat.mtimeMs);
+      assert.equal(lstatSync(newest).ino, stat.ino);
+    }
+    process.chdir(files);
+    for (const name of names) {
+      const file = join(process.cwd(), name);
+      writeFileSync(file, 'unchanged file', { flag: 'wx' });
+      const stat = lstatSync(file);
+      assert.deepEqual(await once(api.getSize$(name)), await once(api.getSize$(file)));
+      assert.equal(api.validateRoot(name).isValid, false);
+      assert.equal(readFileSync(file, 'utf8'), 'unchanged file');
+      assert.equal(lstatSync(file).ino, stat.ino);
+      assert.equal(lstatSync(file).mtimeMs, stat.mtimeMs);
+    }
+    if (adapter) {
+      for (const name of ['', '\0', ' \0']) {
+        assert.equal(api.validateRoot(name).isValid, false);
+        await assert.rejects(once(api.startScan$(name, { targets: ['node_modules'] })), /Invalid path/);
+        await assert.rejects(once(api.getSize$(name)), /Invalid path/);
+        await assert.rejects(once(api.getNewestFile$(name)), /Invalid path/);
+        await assert.rejects(once(api.delete$(name, { dryRun: true })), /Invalid path/);
+      }
+    }
+  } finally { process.chdir(cwd); }
 }
 
 // The requested link is the object being measured, never its referent.
@@ -147,7 +242,7 @@ async function compare(binary, reference) {
         return value && { ...value, name: basename(value.path) };
       },
     }, promise => promise, nativeRoot);
-    console.log('PASS read-only API: file/link allocation, empty/newest, time ties, access errors and nonmutation');
+    console.log('PASS read-only API: file/link allocation, empty/newest, ASCII/Unicode time ties, access errors and nonmutation');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

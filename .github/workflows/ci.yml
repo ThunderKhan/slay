@@ -99,7 +99,6 @@ jobs:
           npm ci --ignore-scripts
           npm run build
           node ../tests/integration/native_consumer.mjs ../slay.exe
-          node ../tests/integration/api_root.mjs ../slay.exe
       - name: Verify explicitly unsupported Windows removal boundary
         if: runner.os == 'Windows'
         shell: pwsh
@@ -111,7 +110,7 @@ jobs:
           ref: ca908483869c51ccf81dcde05a717c165b053785
           path: reference-profiles
           persist-credentials: false
-      - name: Compare native profile results against the pinned CLI
+      - name: Compare native profiles and public reads against pinned npkill
         shell: bash
         working-directory: reference-profiles
         run: |
@@ -119,6 +118,8 @@ jobs:
           npm run build
           python ../tests/integration/profile_matrix.py ../slay.exe .
           python ../tests/integration/exclude_trailing.py ../slay.exe .
+          node ../tests/integration/api_file_reads.mjs ../slay.exe .
+          node ../tests/integration/api_root.mjs ../slay.exe .
   reference:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

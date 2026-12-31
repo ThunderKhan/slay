@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
+import { verifyRelativeReadPaths } from './api_file_reads.mjs';
 
 const binary = resolve(process.argv[2]);
 const adapter = fileURLToPath(new URL('../../adapter/package.json', import.meta.url));
@@ -28,6 +29,16 @@ const call = args => {
   return res;
 };
 try {
+  const relativeRoot = join(root, 'relative-native');
+  mkdirSync(relativeRoot);
+  const once = stream => lastValueFrom(stream.pipe(timeout(15000)));
+  await verifyRelativeReadPaths(api, once, toArray, relativeRoot, true);
+  if (oracle) {
+    const oracleRoot = join(root, 'relative-reference');
+    mkdirSync(oracleRoot);
+    await verifyRelativeReadPaths(oracle, once, toArray, oracleRoot);
+  }
+  console.log('PASS whitespace-only relative reads on real fixture names; no deletion authorization change');
   const physical = join(root, 'real root');
   const alias = join(root, 'linked root');
   const other = join(root, 'unrelated');

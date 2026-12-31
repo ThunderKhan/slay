@@ -152,6 +152,14 @@ interface Services {
   }
 }
 
+// A nonempty whitespace-only relative name can identify a real filesystem
+// object. Do not trim the read name; keep empty/NUL input invalid, and
+// leave the stricter mutation-path validation separate.
+function absoluteReadPath(path:string) {
+  if(typeof path !== 'string' || path === '' || path.includes('\0')) throw Error('Invalid path')
+  return resolve(path)
+}
+
 function absolute(path:string) {
   if(typeof path !== 'string' || !path.trim() || path.includes('\0')) throw Error('Invalid path')
   return resolve(path)
@@ -240,7 +248,7 @@ export class Npkill implements NpkillInterface {
     // Explicit read-only API roots may be aliases; ordinary CLI and removal
     // guards do not inherit this allowance.
     try {
-      root=absolute(path)
+      root=absoluteReadPath(path)
       if(!statSync(root).isDirectory()) return {isValid:false,invalidReason:'The path must point to a directory.'}
     } catch { return {isValid:false,invalidReason:'The path does not exist.'} }
     try { accessSync(root,fsConstants.R_OK|fsConstants.X_OK) }
@@ -308,7 +316,7 @@ export class Npkill implements NpkillInterface {
     return defer(()=>{
       if(this.activeScan) throw Error('A scan is already running on this instance')
       const options=scanOptions(o)
-      const root=absolute(path)
+      const root=absoluteReadPath(path)
       const validation=this.validateRoot(root)
       if(!validation.isValid) throw Error(`Cannot scan ${root}. ${validation.invalidReason??'Invalid root'}`)
       const run={stop:new ReplaySubject<void>(1),stopped:false}
@@ -364,7 +372,7 @@ export class Npkill implements NpkillInterface {
   }
   getSize$(path:string) {
     return defer(()=>{
-      const p=absolute(path)
+      const p=absoluteReadPath(path)
       this.log("Calculating size for "+p)
       const worker=this.services.fileWorkerService
       const custom=this.services.fileService?this.services.fileService.getSize(p):worker?this.workerSize(worker,p):undefined
@@ -377,7 +385,7 @@ export class Npkill implements NpkillInterface {
   }
   getNewestFile$(path:string) {
     return defer(()=>{
-      const p=absolute(path)
+      const p=absoluteReadPath(path)
       this.log("Calculating last mod. of "+p)
       const result=this.services.fileService
         ?from(this.services.fileService.getRecentModificationInDir(p))
