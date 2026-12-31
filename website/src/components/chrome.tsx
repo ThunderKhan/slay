@@ -44,11 +44,19 @@ export function Header({ path = "/" }) {
     function closeOnDesktop() {
       if (desktop.matches) toggle(false);
     }
+    function closeOnNavigation() {
+      // Browser Back/Forward and direct fragment navigation are exits too.
+      toggle(false);
+    }
     desktop.addEventListener("change", closeOnDesktop);
+    window.addEventListener("popstate", closeOnNavigation);
+    window.addEventListener("hashchange", closeOnNavigation);
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", esc);
     return () => {
       desktop.removeEventListener("change", closeOnDesktop);
+      window.removeEventListener("popstate", closeOnNavigation);
+      window.removeEventListener("hashchange", closeOnNavigation);
       document.removeEventListener("pointerdown", close);
       document.removeEventListener("keydown", esc);
     };
