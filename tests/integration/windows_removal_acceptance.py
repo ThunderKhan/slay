@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -564,6 +565,74 @@ class Suite:
         self.preserved(outside, out)
         print("PASS practical confirmed absent path no-op, non-directory ancestor refusal")
 
+    def practical_partial(self):
+        """Test-only final-root error after real child unlink; not kernel fault coverage."""
+        case, root, target, marker, inside, outside, out = self.fixture("partial-injection")
+        companion = target.parent / "companion.bin"
+        companion_id = self.marker(companion, b"unselected companion")
+        target_id = self.native.identity(target)
+        parent_id = self.native.identity(target.parent)
+        nested_id = self.native.identity(marker.parent)
+        assert names(target) == {"nested"} and names(marker.parent) == {marker.name}
+        # Compile an isolated copy of the exact checkout. One test-only seam
+        # replaces the final name operation for this exact generated target;
+        # all real production entries and the product binary remain untouched.
+        source = Path(__file__).resolve().parents[2]
+        copied = case / "test-source"
+        copied.mkdir()
+        for item in sorted(source.glob("*.blood")):
+            shutil.copyfile(item, copied / item.name)
+        shutil.copyfile(source / "package.lock", copied / "package.lock")
+        module = copied / "removal_win.blood"
+        original = module.read_text(encoding="utf-8")
+        old = ('        let ok = if stamp.directory { WinPathRemoval.remove_directory(wide.view_of()) }\n'
+               '            else { WinPathRemoval.delete_file(wide.view_of()) }\n'
+               '        if ok == 0 {\n'
+               '            let error = WinPathRemoval.error()\n')
+        literal = str(target)
+        assert target.is_absolute() and target.is_relative_to(self.base)
+        assert '"#' not in literal and not any(ord(ch) < 32 for ch in literal)
+        new = (f'        let injected = index == 0 && count == 3 && stamp.directory && stamp.tag == 0 && item.path == r#"{literal}"#\n'
+               '        let ok = if injected { 0 } else if stamp.directory { WinPathRemoval.remove_directory(wide.view_of()) }\n'
+               '            else { WinPathRemoval.delete_file(wide.view_of()) }\n'
+               '        if ok == 0 {\n'
+               '            let error = if injected { 5 } else { WinPathRemoval.error() }\n')
+        assert original.count(old) == 1, "exact Windows operation seam changed"
+        module.write_text(original.replace(old, new), encoding="utf-8", newline="\n")
+        probe = case / "partial-test-only.exe"
+        assert not exists(probe) and probe != self.exe
+        subprocess.run(["blood", "build", "--frozen", "-o", str(probe)],
+                       cwd=copied, check=True, timeout=180)
+        assert probe.is_file()
+        argv = [str(probe), "-d", str(root), "-t", "node_modules", "--no-stats",
+                "--json", "-D", "-y"]
+        preview = self.run(case, [*argv, "--dry-run"])
+        assert preview.returncode == 0, preview
+        rows = json.loads(preview.stdout)["results"]
+        assert len(rows) == 1 and Path(rows[0]["path"]) == target
+        assert rows[0]["deletion"]["success"] is True
+        assert self.native.identity(target) == target_id
+        assert self.native.identity(marker.parent) == nested_id
+        self.preserved(marker, inside)
+        self.preserved(outside, out)
+        self.preserved(companion, companion_id)
+        result = self.run(case, argv)
+        assert result.returncode == 1, result
+        rows = json.loads(result.stdout)["results"]
+        assert len(rows) == 1 and Path(rows[0]["path"]) == target
+        assert rows[0]["deletion"]["success"] is False and rows[0]["deletion"]["error"], rows
+        assert result.stderr.count(b"Windows removal stopped; it may be partial.") == 1, result
+        assert b"native name removal failed (Windows error 5)" in result.stderr, result
+        assert self.native.identity(target) == target_id and names(target) == set()
+        assert not exists(marker) and not exists(marker.parent)
+        assert self.native.identity(target.parent) == parent_id
+        assert names(target.parent) == {target.name, companion.name}
+        self.preserved(companion, companion_id)
+        self.preserved(outside, out)
+        assert_no_stage(target.parent)
+        assert (source / "removal_win.blood").read_text(encoding="utf-8") == original
+        print("PASS practical injected final-root failure after real child cleanup; false machine result, partial warning, root and outside/companion preserved; no stage or retry (test-only error injection, not native kernel interruption)")
+
     def practical_protected_env(self):
         """Unknown protected namespaces must refuse even a generated ordinary target."""
         case, root, target, marker, inside, outside, out = self.fixture("unknown-protected-env")
@@ -762,6 +831,7 @@ def main():
         if args.profile == "practical":
             assert args.recovery_probe is None, "practical policy has no private-quarantine recovery claim"
             suite.practical_policy()
+            suite.practical_partial()
             suite.practical_protected_env()
             suite.practical_short_home()
             suite.practical_subst()
