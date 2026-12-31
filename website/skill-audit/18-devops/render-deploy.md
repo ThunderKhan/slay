@@ -1,0 +1,14 @@
+# render-deploy
+
+- Catalog: complete Dua Studio `.agents/skills/18-devops/render-deploy/SKILL.md` at `c2fc3c756c7ecfb97a51db1412050cfadb475b69` (blob `a0f78c13b07df3def82c16bccf4a1c17c4d8e30d`). Read the full safe relevant `references/codebase-analysis.md` (`a258295baffefba29565c5ba5f128813274a1a7d`), `references/service-types.md` (`5eff82b71273373623d736cb2df0c6df70463411`) and `references/post-deploy-checks.md` (`a14e8e4180f46378401b163971ef644e23778402`); provider-deployment recipes not executed.
+- Reviewed actual SLAY website at `0b7edc986db8454af5e38bab3bcddc5bec1fdf28`.
+
+## Applicability
+
+The user chose Vercel, with the existing website root `website/`, production branch `main`, and preview-only noindex until release approval. The Render skill is an alternate-provider resource provisioning/deployment workflow, not an optimization needed by this website. The repository already contains the coherent selected-host configuration.
+
+Actual codebase analysis matches the skill's static-site classification: `website/package.json` (blob `dc02178b4dcca66cc0736af71371e8fd8b9e31ef`) uses Node 24+, npm lockfile, Next 16.5.3 and React, with `npm run build` and `npm run check`. `website/next.config.ts` (`0e58c8a0bb7d171ec14b56a844fce1658acb5f90`) explicitly exports static files; the preceding exact SEO build generated the root, not-found and icon routes. The actual install-page code copies pinned local source-preview commands for users to execute intentionally in their own shell; the website does not run SLAY or need an application backend or a worker. The README (`7fbc9c14607dd2308f0e7105985ca3173f10b5ea`) documents static `out/` local serving instead of `next start`. Existing `website/vercel.json` (`6ca6c562f754277d523e0ba24bb66e81a7e55716`) configures noindex and other deployment security headers. Exact GitHub reads confirm neither root nor website `render.yaml` exists; this is not a missing requirement.
+
+The reusable principles are deterministic locked build, serving the built files, preserving security/index gates, and verifying the actual deployed root/status/assets after an authorized deployment. These are already part of the site's build/acceptance workflow. A server process, health API, port binding, persistent worker, database, cron, image service, secret group or extra host account is unwarranted for the static frontend. Do not introduce a catchall SPA rewrite or substitute a new provider merely because the skill includes those patterns. No current-host deployment claims derived from local builds.
+
+**Result: provider-specific deployment not applicable; no defect or source change.** No Render workspace/service discovery, authentication, API key, helper installation, Blueprint, provisioning, dashboard deeplink, transfer of repository content, push/ref, deployment or native/core edit. The final authorized Vercel acceptance remains with the planned shared-branch integration, not this audit.
