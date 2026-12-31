@@ -1,7 +1,7 @@
 # Windows PowerShell 5.1+ / PowerShell 7. Trusted pinned installer; no elevation.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory=$true,Position=0)][ValidateSet('install','uninstall')][string]$Action,
+    [Parameter(Mandatory=$true,Position=0)][ValidateSet('install','bin-dir','uninstall')][string]$Action,
     [string]$Archive,
     [string]$Sha256,
     [string]$Destination
@@ -138,7 +138,7 @@ function Install-Slay {
         $OutputStream = [IO.File]::Open((Join-Path $Installed $RecordName),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
         try { $OutputStream.Write($Data,0,$Data.Length) } finally { $OutputStream.Dispose() }
         Write-Output "Installed: $(Join-Path $Installed 'slay.exe')"
-        Write-Output 'No PATH or system settings changed.'
+        Write-Output 'No PATH or system settings changed. To use the bare slay command, see docs/INSTALL_AGENT.md#run-slay-from-any-directory.'
     } finally {
         # Remove only our own known temporary files, never recursively delete.
         foreach ($Name in @($FileName)+$Members) {
@@ -148,8 +148,8 @@ function Install-Slay {
         [IO.Directory]::Delete($Temp,$false)
     }
 }
-function Uninstall-Slay {
-    if ($Archive -or $Sha256) { throw 'uninstall does not accept an archive or digest' }
+function Get-CheckedInstall([bool]$Complete) {
+    if ($Archive -or $Sha256) { throw "$Action does not accept an archive or digest" }
     $Installed = Resolve-InstallDirectory $Destination $false
     Get-OrdinaryItem $Installed $true | Out-Null
     $Manifest = Join-Path $Installed $RecordName
@@ -163,15 +163,29 @@ function Uninstall-Slay {
     # Listing the directory, rather than Test-Path alone, also sees dangling
     # reparse points. Refuse such a named member before changing anything.
     $Present = @{}
-    foreach ($Item in Get-ChildItem -LiteralPath $Installed -Force) { if ($Members -contains $Item.Name) { $Present[$Item.Name] = $Item } }
+    $Entries = @(Get-ChildItem -LiteralPath $Installed -Force)
+    foreach ($Item in $Entries) { if ($Members -contains $Item.Name) { $Present[$Item.Name] = $Item } }
+    if ($Complete -and $Entries.Count -ne ($Members.Count + 1)) { throw 'Incomplete installation or unrecorded entries: use the absolute executable path instead' }
     foreach ($Name in $Members) {
         $Path = Join-Path $Installed $Name
         $Expected = Get-Digest ($Record.members.PSObject.Properties[$Name].Value)
         if ($Present.ContainsKey($Name)) {
             if ($Present[$Name].Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Reparse point in install record: $Name" }
             if ((Get-OrdinaryItem $Path $false).Length -gt $MaxMember -or (Hash-File $Path) -cne $Expected) { throw "Changed installed member: $Name" }
-        }
+        } elseif ($Complete) { throw "Missing installed member: $Name" }
     }
+    return [pscustomobject]@{ Directory = $Installed; Manifest = $Manifest; Present = $Present }
+}
+function Write-BinDirectory {
+    $Checked = Get-CheckedInstall $true
+    if ($Checked.Directory.IndexOf([IO.Path]::PathSeparator) -ge 0) { throw 'Directory contains the PATH separator' }
+    Write-Output $Checked.Directory
+}
+function Uninstall-Slay {
+    $Checked = Get-CheckedInstall $false
+    $Installed = $Checked.Directory
+    $Manifest = $Checked.Manifest
+    $Present = $Checked.Present
     # Known binary first; never recurse or remove unknown files.
     foreach ($Name in $Members) {
         $Path = Join-Path $Installed $Name
@@ -184,5 +198,9 @@ function Uninstall-Slay {
 }
 try {
     Assert-Platform
-    if ($Action -eq 'install') { Install-Slay } else { Uninstall-Slay }
+    switch ($Action) {
+        'install'   { Install-Slay }
+        'bin-dir'   { Write-BinDirectory }
+        'uninstall' { Uninstall-Slay }
+    }
 } catch { Write-Error "slay install: $($_.Exception.Message)"; exit 1 }
