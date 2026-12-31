@@ -1,0 +1,14 @@
+# Design spacing and rhythm — review
+
+Source: Dua Studio `.agents/skills/03-typography-color/design-spacing-rhythm/SKILL.md` at `c2fc3c756c7ecfb97a51db1412050cfadb475b69` (full skill and responsive-accessibility, layout-and-type, optical-alignment, component-recipes, and implementation references read). Reviewed SLAY `d68f7fe0ba4a9ebdc91fbc27a6e6a4b6874f03c6`; exact built website runtime matches `9482ee7988815eada5c7272b714fca473f1ba357` (compare has only the skill-inventory README).
+
+**Space Read:** install-first editorial landing page · airy macro, balanced footer · STEP 4px inherited Tailwind/source fine spacing · DENSITY 3 macro / 5 resources, denser within command illustrations · RIGOR 6 · preserve the common content edge, distinct group spacing and readable hit areas. Do not introduce a new 8px lattice alongside the user-approved Prized-derived source; its documented interpolated bands and per-breakpoint gutters take precedence over generic defaults.
+
+## Findings
+
+- All eight section wrappers and the footer share the exact same measured left content edge: 20px at 320/390, 48px at 768, 140px at 1440 (1,160px desktop max-width). The existing 64–112px fluid base-band rhythm and source-specific section multipliers are documented. No independent fixed-column drift to correct.
+- Footer Docs and Project groups have a shared heading baseline, a 40px intergroup gutter and equivalent link rhythm. At mobile/tablet widths tested, resource links use 44px minimum hit areas and a measured 13.5px heading-to-first-text gap. At desktop the 17px text targets are 31px apart vertically (24px AA spacing-exception geometry, not a claim of 44px desktop targets). Heading-to-first text gap measures 13px, while the larger surrounding group separation is clear. The dense legal row is independently grouped and wraps instead of forcing a narrow footer width; the wide wordmark remains intact.
+- Rendered at 320, 390, 768, 1440 then back to 320 with reduced motion and local-only assets. The same footer measurements return after the resize round trip. Applied all four text-spacing overrides (1.5 line-height, paragraph spacing 2em, 0.12em letter spacing, 0.16em word spacing); no clipped footer text or horizontal document overflow, mobile resource hit areas retained, multiword links and legal row wrapped. Screenshots confirmed readable grouping.
+- On this scope, no concrete spacing defect warrants changing the approved design. Other independently assigned component corrections are not overridden. The skill author's standing journaling instruction applies only to that maintainer; no unrelated repository or external service was touched.
+
+**Disposition:** reviewed / no runtime change. Real browser measurements support the existing rhythm; not an assertion that generic defaults all match this imported system or that every website accessibility criterion has been certified.
