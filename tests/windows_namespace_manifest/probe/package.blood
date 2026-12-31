@@ -1,0 +1,8 @@
+Package {
+    name: "windows_manifest_observer"
+    entry: "namespace_probe.main"
+    toolchain: "0.0.26"
+    ffi: Ffi { symbols: ["GetFileInformationByHandleEx", "GetLastError", "NtOpenFile", "LocalAlloc", "LocalFree", "CloseHandle","GetCurrentProcess","GetCurrentThread","OpenThreadToken","OpenProcessToken","GetTokenInformation","IsValidSid","GetLengthSid","EqualSid","GetSecurityInfo","GetSecurityDescriptorControl","IsValidAcl","GetAclInformation","GetAce","GetVolumeInformationByHandleW","LookupPrivilegeValueW"]
+        windows: Link { libs: ["ntdll","advapi32"] }
+    }
+}

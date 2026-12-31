@@ -1,0 +1,150 @@
+namespace namespace_probe
+
+// A private-fixture, bounded recursive read-only observation. No authority
+// derives from a return value. Handles remain alive until all checked
+// attachment and census observations finish; callers own the root handle.
+@repr(C)
+struct FsName { chars:[u16;16]=[0;16] }
+
+extern service TreeVolumeRead {
+    fn volume(h:u64, name:u64, len:u32, mut serial:u32,mut max_name:u32,mut flags:u32,mut fs:FsName,fs_len:u32)->i32 = "GetVolumeInformationByHandleW"
+}
+
+struct TreeDirectory { handle:u64, manifest:Manifest }
+struct TreeAttachment { handle:u64, parent:u64, parent_id:Identity, row:ObservedName, links:u32, live_change:u64 }
+
+fn ntfs(h:u64)->bool needs { TreeVolumeRead } {
+    let serial:u32=0
+    let max_name:u32=0
+    let flags:u32=0
+    let fs=FsName {}
+    TreeVolumeRead.volume(h,0,0,mut serial,mut max_name,mut flags,mut fs,16)!=0 &&
+        fs.chars[0]==78 && fs.chars[1]==84 && fs.chars[2]==70 && fs.chars[3]==83 && fs.chars[4]==0
+}
+
+fn link_count(h:u64)->u32 needs { Census } {
+    let st=std.sys.WinFileStandardInfo {alloc_size:0,eof_size:0,num_links:0,delete_pending:0,dir:0,_pad:0}
+    if Census.standard(h,1,mut st,24)==0 || st.delete_pending!=0 { return 0 }
+    st.num_links
+}
+
+fn copy_row(row:ObservedName)->ObservedName {
+    ObservedName {units:row.units.clone(),id_low:row.id_low,id_high:row.id_high,attrs:row.attrs,changed:row.changed,line:row.line.clone()}
+}
+
+fn copy_manifest(m:Manifest)->Manifest {
+    let rows=Vec.new<ObservedName>()
+    for row in m.rows { rows.push(copy_row(row)) }
+    Manifest { parent:m.parent,rows,pages:m.pages }
+}
+
+fn tree_visit(h:u64,depth:u64,volume:u64,strict_files:bool,mut dirs:Vec<TreeDirectory>,mut entries:Vec<TreeAttachment>,mut handles:Vec<u64>,mut reasons:Vec<str>)->bool needs { Census, AttachmentRead,StageRead,std.Unsafe } {
+    if depth>12 || dirs.len()>=64 { reasons.push("depth or directory cap"); return false }
+    if !private_stage_directory(h) {reasons.push("directory descriptor"); return false}
+    let .Some(m)=census(h) else { reasons.push("directory census"); return false }
+    if m.parent.volume!=volume {reasons.push("directory volume"); return false}
+    for dir in dirs {if dir.manifest.parent==m.parent {reasons.push("repeat directory identity");return false}}
+    dirs.push(TreeDirectory {handle:h,manifest:copy_manifest(m)})
+    for row in m.rows {
+        if handles.len()>=128 {reasons.push("entry cap"); return false }
+        let .Some(child)=relative_open(h,row) else {reasons.push("relative open"); return false }
+        handles.push(child)
+        // Directory-entry cached ChangeTime differs on this hosted NTFS
+        // fixture (notably aliases). Compare IDs/kind/attributes to the
+        // enumeration; take a separate strict live-handle timestamp baseline.
+        let .Some(live_change)=read_attachment(child,row,m.parent) else {reasons.push("attachment metadata");return false}
+        let links=link_count(child)
+        if links==0 {reasons.push("unknown link count");return false}
+        if strict_files && (row.attrs & 16)==0 && !private_stage_file(child) {reasons.push("file descriptor");return false}
+        // These are exact entry attachments; directory-ID duplication
+        // refuses above, and file aliases remain distinct name slots.
+        entries.push(TreeAttachment {handle:child,parent:h,parent_id:m.parent,row:copy_row(row),links,live_change})
+        if (row.attrs & 16)!=0 && !tree_visit(child,depth+1,volume,strict_files,mut dirs,mut entries,mut handles,mut reasons) {return false}
+    }
+    true
+}
+
+fn recheck_tree(dirs:Vec<TreeDirectory>,entries:Vec<TreeAttachment>,strict_files:bool,mut reasons:Vec<str>)->bool needs { Census,AttachmentRead,StageRead,std.Unsafe } {
+    for e in entries {
+        if strict_files && (e.row.attrs & 16)==0 && !private_stage_file(e.handle) {reasons.push("file descriptor recheck");return false}
+        let .Some(live)=read_attachment(e.handle,e.row,e.parent_id) else {reasons.push("held attachment recheck");return false}
+        if live!=e.live_change || link_count(e.handle)!=e.links {reasons.push("held attachment change");return false}
+        let .Some(now)=relative_open(e.parent,e.row) else {reasons.push("relative reopen");return false}
+        let same=if read_attachment(now,e.row,e.parent_id) is .Some(ticks) {ticks==e.live_change && link_count(now)==e.links} else { false }
+        let closed=AttachmentRead.close(now)!=0
+        if !same || !closed {reasons.push("relative reopen metadata");return false}
+    }
+    for dir in dirs {
+        if !private_stage_directory(dir.handle) {reasons.push("directory descriptor recheck");return false}
+        let .Some(now)=census(dir.handle) else {reasons.push("directory census recheck"); return false }
+        if now.parent!=dir.manifest.parent || now.rows.len()!=dir.manifest.rows.len() {reasons.push("directory recheck volume or count");return false}
+        for row in dir.manifest.rows {
+            let seen:u64=0
+            for other in now.rows {if row.line==other.line {seen=seen+1}}
+            if seen!=1 {reasons.push("directory recheck entry");return false}
+        }
+    }
+    true
+}
+
+fn owned_links(entries:Vec<TreeAttachment>)->Option<u64> {
+    let ids=Vec.new<Identity>()
+    for item in entries {
+        if (item.row.attrs & 16)==0 {
+            let id=Identity {volume:item.parent_id.volume,low:item.row.id_low,high:item.row.id_high}
+            let count:u64=0
+            for e in entries {
+                if e.row.id_low==id.low && e.row.id_high==id.high && e.parent_id.volume==id.volume {
+                    // No directory may masquerade as a file alias. Every
+                    // occurrence must have an agreed independent link count,
+                    // file kind, attribute mask and raw change timestamp.
+                    if (e.row.attrs & 16)!=0 || e.links!=item.links || e.row.attrs!=item.row.attrs || e.live_change!=item.live_change {return .None}
+                    count=count+1
+                }
+            }
+            // Count only observed names inside this retained root, never
+            // search for missing aliases elsewhere on the volume.
+            if count!=item.links.to_u64() {return .None}
+            let known=false
+            for old in ids {if old==id {known=true}}
+            if !known {ids.push(id)}
+        }
+    }
+    .Some(ids.len())
+}
+
+fn tree_observation(root:u64,strict_files:bool,mut handles:Vec<u64>,mut reasons:Vec<str>)->Option<str> needs { Census,AttachmentRead,StageRead,TreeVolumeRead,std.Unsafe } {
+    if !ntfs(root) {reasons.push("root filesystem");return .None}
+    let root_id=Identity {}
+    if Census.identity(root,18,mut root_id,24)==0 || (root_id.low==0 && root_id.high==0) {reasons.push("root identity");return .None}
+    let dirs=Vec.new<TreeDirectory>()
+    let entries=Vec.new<TreeAttachment>()
+    if !tree_visit(root,0,root_id.volume,strict_files,mut dirs,mut entries,mut handles,mut reasons) {return .None}
+    if !recheck_tree(dirs,entries,strict_files,mut reasons) {return .None}
+    let .Some(unique)=owned_links(entries) else {reasons.push("file alias accounting");return .None}
+    let header=parent_line(root_id)
+    let out="$header\n"
+    let cache_differences:u64=0
+    for item in entries {
+        if item.row.changed!=item.live_change {cache_differences=cache_differences+1}
+        out.push("entry:${item.parent_id.low}:${item.parent_id.high}|${item.row.line}|${item.links}|${item.live_change}\n")
+    }
+    let dirs_count=dirs.len()
+    let files=entries.len()+1-dirs_count
+    out.push("cache-differences:$cache_differences\n")
+    out.push("tree:$dirs_count:$files:$unique\n")
+    .Some(out)
+}
+
+fn whole_tree(root:u64,strict_files:bool,mut reasons:Vec<str>)->Option<str> needs { Census,AttachmentRead,StageRead,TreeVolumeRead,std.Unsafe } {
+    let handles=Vec.new<u64>()
+    let result=tree_observation(root,strict_files,mut handles,mut reasons)
+    let closed=true
+    // Children before ancestors; no operation depends on a freed handle.
+    let n=handles.len()
+    while n>0 {
+        n=n-1
+        if AttachmentRead.close(handles[n])==0 {closed=false}
+    }
+    if closed {result} else {reasons.push("handle close");.None}
+}

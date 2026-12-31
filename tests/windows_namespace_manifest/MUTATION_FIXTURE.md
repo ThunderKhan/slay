@@ -1,0 +1,78 @@
+# Windows disposable mutation-handle observations (T013 research only)
+
+This branch carries the unchanged native read-only namespace/owner policy observer
+from `df5d0a9d4993bef55da2f78c5edee60ca546e29f` on top of the accepted
+integrated core `720ff8f9668ac4c7c8050a9ef7b3e59a90721311`. It does not
+change the product, authorize a caller path, or enable Windows cleanup. The
+research workflow is limited to this draft branch on a disposable hosted Windows
+2022 x64 runner, with read-only repository credentials.
+
+## Scope and expected evidence
+
+The test rejects arguments, optimized Python, non-Windows/x64, non-hosted
+runners, unknown/reparse temp ancestry, network/nonlocal volumes and non-NTFS.
+It creates a new random private root and known directories/files with explicit
+current-user protected owner-only DACL descriptors, and first runs the unchanged
+native Blood strict selected-directory chain and file census for those fixtures.
+The prior native file/ancestry/token results remain separate and do not certify
+general authority.
+
+The **fixture-only Python oracle** retains the known root and all three private
+directory handles. It opens only existing exact single component fixture names
+relative to the appropriate held parent, through
+[NtOpenFile](https://learn.microsoft.com/windows/win32/api/winternl/nf-winternl-ntopenfile),
+using synchronous no-follow opens. It independently compares the held native file
+ID, attributes, live ChangeTime, size, pending state, link count, protected
+descriptor, owner and known bytes against its pre-mutation fixture observations.
+The name is reattached relative to the retained parent and compared again.
+A normal mutation handle requests DELETE plus read/data/security metadata;
+its share mode permits read only. Unknown conditions refuse before mutation.
+
+The controlled old-name replacement retains the prior file under a different
+name before creating a new distinct identity with identical bytes. The expected
+stale ID must refuse, as must an ordinary file linked into the separate outside
+fixture directory. A live reader that denies delete sharing must block the
+mutation-capable open. Holding the intended mutation handle must also block
+a competing delete or data-write open without altering any data.
+
+Only ordinary disposable leaves in the source and stage directories can move.
+[SetFileInformationByHandle](https://learn.microsoft.com/windows/win32/api/fileapi/nf-fileapi-setfileinformationbyhandle)
+with [FILE_RENAME_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_rename_info)
+uses the retained destination directory handle and a single generated relative
+name. The replacement flag is always false. The occupied staging name must
+fail, with the exact original and destination markers left intact. A successful
+stage and a successful vacant-name rollback must retain object identity, bytes
+and exactly one name link. After a separate successful stage, a newly created
+marker occupying the original name must make rollback refuse; the marker and
+staged original both remain.
+
+Only after all those checks, one explicitly generated sacrificial ordinary leaf
+can be staged, reattached, checked to be single-link and the expected ID and
+bytes, and marked with basic
+[FILE_DISPOSITION_INFO](https://learn.microsoft.com/windows/win32/api/winbase/ns-winbase-file_disposition_info)
+on that same mutation handle. The handle is immediately closed. Both its old
+and staged names must then be absent. No disposition Ex, POSIX replacement,
+ignore-readonly, privilege change, recursive deletion, or retry by pathname.
+All other file names, bytes, identities, link counts, directory identities, and
+preserved outside markers are independently examined after releasing handles.
+The hosted runner owns cleanup; the harness leaves the entire remaining
+synthetic fixture in place.
+
+## Limits
+
+These tests do not establish a stable namespace or exclusive mutation authority
+for a same-user or privileged competitor, arbitrary drive-to-leaf ACL/ancestor
+authority, active handles and section mappings, general hardlink or reparse
+semantics, directory or recursive tree mutation, or persistent crash recovery.
+In particular Microsoft's
+[FILE_RENAME_INFORMATION documentation](https://learn.microsoft.com/windows-hardware/drivers/ddi/content/ntifs/ns-ntifs-_file_rename_information)
+describes restrictions on renaming directories with open descendants. No result
+from one disposable ordinary file is evidence that retaining a whole-tree
+manifest and atomically staging its root is possible.
+
+A failed native positive test is a limitation, not a reason to loosen the policy.
+Unexpected native errors stop the test, rather than replacing no-overwrite
+relative opens with path operations. The fixture is not linked into any product
+binary. Windows product cleanup remains disabled; T013 and T014 remain open.
+
+Native CI acceptance is pending at the initial source commit.
