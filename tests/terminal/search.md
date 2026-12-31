@@ -28,8 +28,7 @@ filesystem are never rewritten.
 The matcher remains linear; a pattern whose expanded representation exceeds
 the native parser's 4,096-byte input budget is refused. This is not a general
 ECMAScript parser. In particular, lookarounds/backreferences, legacy case
-folding and word boundaries, dot on Unicode line separators, and arbitrary
-ranges that span surrogate and non-surrogate characters are not covered.
+folding, ASCII word classes/boundaries, and arbitrary ranges that span surrogate and non-surrogate characters are not covered.
 
 `python3 tests/integration/search_classes.py /absolute/path/to/slay /path/to/pinned-npkill`
 replays the real TUI in a private POSIX terminal and compares which rows appear
@@ -40,6 +39,24 @@ supplementary private-use filenames and invalid input. In the Linux rehearsal,
 the baseline matched 7 of 24 expressions; the revised filter matched 24 of 24
 on 25 paths (600 pattern/path decisions). This is not an all-platform or
 full-grammar parity claim.
+
+## Literal classes and dot
+
+A regular expression typed in the terminal uses the pinned reference's
+legacy bracket grammar rather than the Blood parser's newer set operators.
+`[a&&b]` is a choice of characters, `[]` never matches a character, `[^]`
+matches any code unit, and `[` inside a class is literal. Repeated dash
+ranges are parsed as ranges or literal hyphens, not set subtraction. Dot
+excludes carriage return, newline and both Unicode line separators unless
+inside a scoped dot-all modifier. The translation preserves literal escaped
+punctuation and stays within the same native parser budget; it never enables
+backtracking or invokes an outside regex program.
+
+The expanded differential fixture tests 45 expressions across 38 paths,
+including control-character filenames and punctuation. It also retains all
+24 previous cases. On the combined baseline `f31fe510`, 32 of 45 matched;
+after this follow-up, all 45 matched (1,710 pattern/path decisions). It measures exact visible result identities, not only
+counts, and checks the terminal mode and every marker on exit.
 
 ## Reproducible dependency
 

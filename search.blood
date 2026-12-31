@@ -54,6 +54,11 @@ fn search_surrogate(text: str, at: u64) -> Option<u32> {
 fn search_pattern(text: str) -> Option<str> {
     let out = "(?iR)"
     let escaped = false
+    let in_class = false
+    let class_first = false
+    let dash = false
+    let dotall = false
+    let dot_modes = Vec.new<bool>()
     let white = r#"\x09-\x0D\x20\xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}"#
     let i: u64 = 0
     while i < text.len() {
@@ -73,8 +78,63 @@ fn search_pattern(text: str) -> Option<str> {
                 _ => { out.push("\\"); append_search_unit(mut out, cp) }
             }
             escaped = false
+            if in_class { class_first = false; dash = false }
         } else if cp == 92 { escaped = true }
-        else { append_search_unit(mut out, cp) }
+        else if in_class {
+            match cp {
+                93 => { out.push("]"); in_class = false },
+                91 => { out.push(r#"\x5B"#) },
+                38 => { out.push(r#"\x26"#) },
+                126 => { out.push(r#"\x7E"#) },
+                // A leading hyphen is an atom, not a Rust-style literal run.
+                // Any immediately repeated dash is the next range atom.
+                45 => {
+                    if class_first || dash { out.push(r#"\x2D"#); dash = false }
+                    else { out.push("-"); dash = true }
+                },
+                _ => { append_search_unit(mut out, cp) }
+            }
+            if cp != 45 { dash = false }
+            class_first = false
+        } else if cp == 91 {
+            // JS sees the first "]" as the class end. The pinned matcher
+            // normally treats it as the first literal instead, so spell the
+            // empty and universal sets explicitly.
+            if i < text.len() && text.byte(i) == 93 {
+                out.push("[a&&b]"); i += 1
+            } else if i + 1 < text.len() && text.byte(i) == 94 && text.byte(i+1) == 93 {
+                out.push(r#"[\s\S]"#); i += 2
+            } else {
+                out.push("[")
+                if i < text.len() && text.byte(i) == 94 { out.push("^"); i += 1 }
+                in_class = true; class_first = true; dash = false
+            }
+        } else if cp == 93 { out.push(r#"\x5D"#) }
+        else if cp == 46 && !dotall {
+            // JS dot excludes all four LineTerminator scalars, not only CR/LF.
+            out.push(r#"[^\x0A\x0D\x{2028}\x{2029}]"#)
+        } else if cp == 40 {
+            // Scoped JS (?ims-ims:...) modifiers preserve the outer dot mode
+            // after the closing parenthesis; let the native parser validate.
+            dot_modes.push(dotall)
+            if i < text.len() && text.byte(i) == 63 {
+                let j = i + 1
+                let enabled = true
+                let modified = dotall
+                while j < text.len() {
+                    let b = text.byte(j)
+                    if b == 45 { enabled = false }
+                    else if b == 115 { modified = enabled }
+                    else if b != 105 && b != 109 { break }
+                    j += 1
+                }
+                if j < text.len() && text.byte(j) == 58 { dotall = modified }
+            }
+            out.push("(")
+        } else if cp == 41 {
+            dotall = dot_modes.pop() ?? false
+            out.push(")")
+        } else { append_search_unit(mut out, cp) }
         // Match the pinned const-bounded parser's input ceiling. Avoid building
         // a much larger temporary string from repeated whitespace class escapes.
         if out.len() > 4096 { return .None }
@@ -129,4 +189,28 @@ test "UTF16 digit, space and supplementary path filter units" {
     assert emoji.len() == 1 && emoji[0] == 4
     update_search(mut s, "x..y")
     assert visible(rows, s).len() == 1
+}
+
+
+test "literal brackets, empty class and native line terminator filter" {
+    let paths = ["xay", "x&y", "x[y", "x]y", "x\ny", "x-y", "xay"]
+    let rows = Vec.new<Row>()
+    for name in paths { rows.push(Row { path: name.clone(), reason: "" }) }
+    let search = Search {}
+    update_search(mut search, r#"x[a&&]y"#)
+    let literal = visible(rows, search)
+    assert literal.len() == 3 && literal[0] == 0 && literal[1] == 1 && literal[2] == 6
+    update_search(mut search, r#"x[[]y"#)
+    let bracket = visible(rows, search)
+    assert bracket.len() == 1 && bracket[0] == 2
+    update_search(mut search, r#"x[^]y"#)
+    assert visible(rows, search).len() == paths.len()
+    update_search(mut search, r#"x[]y"#)
+    assert visible(rows, search).is_empty()
+    update_search(mut search, r#"x.y"#)
+    assert visible(rows, search).len() == paths.len() - 1
+    update_search(mut search, r#"x(?s:.)y"#)
+    assert visible(rows, search).len() == paths.len()
+    update_search(mut search, r#"x[a--b]y"#)
+    assert visible(rows, search).is_empty()
 }
