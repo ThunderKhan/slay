@@ -146,21 +146,29 @@ $ slay --dry-run
             Filter by last project activity.
           </h3>
           <div className="flex flex-col gap-2.5">
-            <div className="grid grid-cols-[repeat(24,minmax(0,10px))] gap-[3px]">
-              {Array.from({ length: 24 }, (_, i) => (
-                <i
-                  key={i}
-                  className={
-                    "h-[22px] border-[1.5px] " + (i < 8 ? "bg-white" : "")
-                  }
-                />
-              ))}
+            <div className="flex w-full max-w-[309px] flex-col gap-2.5" aria-hidden="true">
+              <div className="grid grid-cols-[repeat(24,minmax(0,10px))] gap-[3px]">
+                {Array.from({ length: 24 }, (_, i) => (
+                  <i
+                    key={i}
+                    className={
+                      "h-[22px] border-[1.5px] " + (i >= 12 ? "bg-white" : "")
+                    }
+                  />
+                ))}
+              </div>
+              <p className="relative h-[18px] font-site-mono text-[13px]/[18px] tracking-normal">
+                {["0", "30", "60", "90", "120", "150", "180"].map((t, i) => (
+                  <span
+                    key={t}
+                    className={"absolute " + (i === 0 ? "" : i === 6 ? "-translate-x-full" : "-translate-x-1/2")}
+                    style={{ left: `${(i / 6) * 100}%` }}
+                  >
+                    {t}
+                  </span>
+                ))}
+              </p>
             </div>
-            <p className="grid grid-cols-6 font-site-mono text-[13px]/[18px] tracking-normal">
-              {["0", "30", "60", "90", "120", "180"].map((t) => (
-                <span key={t}>{t}</span>
-              ))}
-            </p>
             <p className="mt-1 font-site-mono text-[14px]/[21px] tracking-normal">
               $ slay --dry-run --older-than 90
               <br />
