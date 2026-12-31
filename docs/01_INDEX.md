@@ -6,6 +6,7 @@ Start with [current state](../STATE.md).
 - [First demonstration](03_MVP.md)
 - [Compatibility contract v1](contract.md)
 - [Technical requirements](04_TRD.md)
+- [Run the CLI and enable shell completion](CLI_QUICK_REFERENCE.md)
 - [Terminal interaction](05_UI_UX.md)
 - [Verification and release](06_VERIFICATION.md)
 - [Release installation-agent instructions](INSTALL_AGENT.md)
