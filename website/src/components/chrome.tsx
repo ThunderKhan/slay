@@ -6,6 +6,8 @@ import Image from "next/image";
 import { installGuide } from "./install";
 
 export function Brand({ size = 32, onClick }: { size?: number; onClick?: () => void }) {
+  const [wordmarkUnavailable, setWordmarkUnavailable] = useState(false);
+  const width = Math.round(size * 3.8);
   return (
     <Link
       href="/"
@@ -14,7 +16,11 @@ export function Brand({ size = 32, onClick }: { size?: number; onClick?: () => v
       className="inline-flex w-fit items-center"
       style={{ gap: size * 0.26 }}
     >
-      <Image src="/assets/wordmark.svg" alt="SLAY" width={Math.round(size * 3.8)} height={size} unoptimized priority />
+      {wordmarkUnavailable ? (
+        <span aria-hidden="true" className="inline-flex flex-none items-center font-semibold tracking-[-0.04em] leading-none text-site-ink" style={{ width, height: size, fontSize: size * 0.75 }}>SLAY</span>
+      ) : (
+        <Image src="/assets/wordmark.svg" alt="SLAY" width={width} height={size} unoptimized priority onError={() => setWordmarkUnavailable(true)} />
+      )}
 
     </Link>
   );
@@ -215,6 +221,7 @@ const columns = {
   },
 };
 export function Footer() {
+  const [wordmarkUnavailable, setWordmarkUnavailable] = useState(false);
   return (
     <footer className="bg-white pt-6 pb-10 text-site-ink">
       <div className="site-wrap">
@@ -255,7 +262,11 @@ export function Footer() {
             ))}
           </nav>
         </div>
-        <Image src="/assets/wordmark.svg" width={380} height={100} alt="SLAY" unoptimized className="mb-[clamp(32px,4vw,56px)] block h-auto w-[min(100%,1152px)]" />
+        {wordmarkUnavailable ? (
+          <span role="img" aria-label="SLAY" className="mb-[clamp(32px,4vw,56px)] flex aspect-[19/5] w-[min(100%,1152px)] items-center text-[clamp(2.5rem,10vw,9rem)] font-semibold tracking-[-0.04em] leading-none text-site-ink">SLAY</span>
+        ) : (
+          <Image src="/assets/wordmark.svg" width={380} height={100} alt="SLAY" unoptimized className="mb-[clamp(32px,4vw,56px)] block h-auto w-[min(100%,1152px)]" onError={() => setWordmarkUnavailable(true)} />
+        )}
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-site-rule pt-5 text-[13px]/[18px] text-site-ink-2">
           <nav
             aria-label="Legal"
