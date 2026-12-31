@@ -12,10 +12,10 @@ FILES = ROOT / "completions"
 
 
 def inventory():
-    public = set(re.findall(r'=> "(--[\w-]+)"', (ROOT / "options.blood").read_text()))
+    public = set(re.findall(r'=> "(--[\w-]+)"', (ROOT / "options.blood").read_text(encoding="utf-8")))
     expected = public - {"--delete-all"}
     for p in FILES.iterdir():
-        source = p.read_text()
+        source = p.read_text(encoding="utf-8")
         flags = set(re.findall(r'(?<!-)(--[a-z][a-z-]+)', source))
         if p.suffix == ".fish":
             flags |= {"--" + v for v in re.findall(r' -l ([\w-]+)', source)}
