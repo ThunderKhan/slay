@@ -130,7 +130,7 @@ export function Estimate() {
             <ArrowRight
               size={30}
               strokeWidth={1.35}
-              className="motion-safe:transition-transform duration-200 group-hover:translate-x-[3px]"
+              className="motion-safe:transition-transform duration-200 motion-safe:group-hover:translate-x-[3px]"
             />
           </Link>
         </div>
@@ -176,20 +176,31 @@ export function Reveal({
   useEffect(() => {
     const container = grid.current;
     if (!container || typeof IntersectionObserver !== "function") return;
+    function show(card: Element) {
+      card.setAttribute("data-shown", "");
+      observer.unobserve(card);
+    }
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((e) => {
-        if (e.isIntersecting) {
-          e.target.setAttribute("data-shown", "");
-          observer.unobserve(e.target);
-        }
+        if (e.isIntersecting) show(e.target);
       });
     });
+    function showFocused() {
+      if (!container) return;
+      for (const child of container.children) {
+        if (child.contains(document.activeElement)) show(child);
+      }
+    }
     for (const child of container.children) observer.observe(child);
+    // Focused destinations bypass the decorative reveal and stay shown after blur.
+    container.addEventListener("focusin", showFocused);
+    showFocused();
     // Start from readable static content. Hide off-screen cards only after
     // hydration has successfully attached the reveal observer.
     container.setAttribute("data-reveal-ready", "");
     return () => {
       observer.disconnect();
+      container.removeEventListener("focusin", showFocused);
       container.removeAttribute("data-reveal-ready");
     };
   }, []);

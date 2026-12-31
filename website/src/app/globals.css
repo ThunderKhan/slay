@@ -228,6 +228,12 @@
       opacity 0.7s ease-out,
       translate 0.7s ease-out;
   }
+  /* A fragment or keyboard focus must be visible at its destination immediately. */
+  .setup-grid[data-reveal-ready] > div:is(:focus-within, :has(:target)) > * {
+    opacity: 1;
+    translate: none;
+    transition: none;
+  }
 }
 .setup-grid > div {
   display: flex;
