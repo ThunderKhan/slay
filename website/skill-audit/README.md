@@ -2,7 +2,7 @@
 
 Scope: existing Prized-source SLAY website in `website/`, not a new design or core engine rewrite. Source catalogue: [ThunderKhan/dua-studio @ c2fc3c7](https://github.com/ThunderKhan/dua-studio/tree/c2fc3c756c7ecfb97a51db1412050cfadb475b69/.agents/skills). Six parallel reviewers, one skill each; categories processed sequentially; shared branch only. Each record identifies applicable guidance, actual finding, targeted verified fix/evidence or reason no change. No external services or unreviewed executable instructions; no forced changes for unrelated technologies.
 
-Current checkpoint: **96 / 256** skills individually reviewed and six categories verified. Design 21 exact `12a8437`, anti-slop 11 exact `9482ee7`, typography/color 8 exact `0455379`, motion 18 exact `10862f6`, UI/UX 21 exact `4ebd3fae`, frontend 17 exact `77f74db32bb8bc473246779f2c97c728c94ef98b`. Independent final frontend checks verified all 139 website blobs, lint/typecheck/static export, 12/12 focused browser groups, 10 OS preference/cookie cases, 200% reflow and forced/reduced controls, static asset closure and compact installer command copies. Native launcher CI passed Linux, macOS and Windows separately; installer execution is not part of website browser testing. Original Prized composition, SLAY identity and factual claims retained. Backend next; unrelated framework and runtime skills are recorded as inapplicable without introducing unnecessary services.
+Current checkpoint: **112 / 256** skills individually reviewed and seven categories verified. Design 21 exact `12a8437`, anti-slop 11 exact `9482ee7`, typography/color 8 exact `0455379`, motion 18 exact `10862f6`, UI/UX 21 exact `4ebd3fae`, frontend 17 exact `77f74db32bb8bc473246779f2c97c728c94ef98b`, backend 16 exact `a9ba48199d6d15d232d63070a7de13d323cdef39`. Frontend accepted via 139 verified website blobs, production build and 12/12 integrated browser groups. Backend accepted via 16 individual ledgers, unchanged production paths, 13/13 independent QA groups, lint/typecheck/static build and normal browser smoke at 1440/390/320. Hardened local QA to refuse disabled assertions and invalid configuration, detect corrupt/aborted fonts and network failures, and close browser resources on failure. No backend services or core runtime changes. Native compact launcher CI passed Linux, macOS and Windows separately; no installer was executed by website tests. Original Prized composition, SLAY identity and factual claims retained. Architecture next.
 
 | Category | Skill count | Review status |
 | --- | ---: | --- |
@@ -12,8 +12,8 @@ Current checkpoint: **96 / 256** skills individually reviewed and six categories
 | 04-motion | 18 | 18 — verified; [individual records](04-motion/) |
 | 05-ui-ux | 21 | 21 — verified; [individual records](05-ui-ux/) |
 | 06-frontend | 17 | 17 — verified; [individual records](06-frontend/) |
-| 07-backend | 16 | 0 — in progress |
-| 08-architecture | 6 | 0 — queued |
+| 07-backend | 16 | 16 — verified; [individual records](07-backend/) |
+| 08-architecture | 6 | 0 — in progress |
 | 09-engineering | 15 | 0 — queued |
 | 10-testing | 13 | 0 — queued |
 | 11-debugging | 7 | 0 — queued |
