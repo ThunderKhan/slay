@@ -3,7 +3,9 @@ import argparse
 import asyncio
 from contextlib import contextmanager
 from collections import defaultdict
+import ctypes
 import hashlib
+import mmap
 import json
 import os
 from pathlib import Path
@@ -11,6 +13,7 @@ import platform
 import random
 import re
 import shutil
+import stat as file_stat
 import subprocess
 import tempfile
 import time
@@ -68,7 +71,7 @@ def guard():
     temp = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
     if not temp.is_dir() or temp in (Path("/"),Path.home(),ROOT) or temp.stat().st_uid != os.getuid():
         raise RuntimeError("expected isolated runner-owned temporary directory")
-    for tool in ("losetup","mount","umount","findmnt","mke2fs","fincore","sudo","node"):
+    for tool in ("losetup","mount","umount","findmnt","mke2fs","sudo","node"):
         if not shutil.which(tool):
             raise RuntimeError("unavailable runner capability: "+tool)
     return temp
@@ -124,6 +127,38 @@ def settled(loop):
             return new
         old=new
     raise RuntimeError("loop I/O did not quiesce")
+
+
+def resident_bytes(path):
+    # Owner-only, read-only mmap and mincore. Do not dereference the mapping;
+    # querying page residency must not fault the witness's payload into cache.
+    fd=os.open(path,os.O_RDONLY|os.O_NOFOLLOW)
+    try:
+        st=os.fstat(fd)
+        if st.st_uid!=os.getuid() or not file_stat.S_ISREG(st.st_mode) or st.st_size<=0:
+            raise RuntimeError("mincore witness must be a nonempty regular file owned by runner")
+        lib=ctypes.CDLL(None,use_errno=True)
+        lib.mmap.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_long]
+        lib.mmap.restype=ctypes.c_void_p
+        lib.mincore.argtypes=[ctypes.c_void_p,ctypes.c_size_t,ctypes.POINTER(ctypes.c_ubyte)]
+        lib.mincore.restype=ctypes.c_int
+        lib.munmap.argtypes=[ctypes.c_void_p,ctypes.c_size_t]
+        lib.munmap.restype=ctypes.c_int
+        size=st.st_size
+        page=os.sysconf("SC_PAGE_SIZE")
+        vec=(ctypes.c_ubyte*((size+page-1)//page))()
+        addr=lib.mmap(None,size,mmap.PROT_READ,mmap.MAP_PRIVATE,fd,0)
+        if addr==ctypes.c_void_p(-1).value or addr is None:
+            raise OSError(ctypes.get_errno(),"mmap witness failed")
+        try:
+            if lib.mincore(addr,size,vec):
+                raise OSError(ctypes.get_errno(),"mincore witness failed")
+            return sum(min(page,size-i*page) for i,v in enumerate(vec) if v&1)
+        finally:
+            if lib.munmap(addr,size):
+                raise OSError(ctypes.get_errno(),"munmap witness failed")
+    finally:
+        os.close(fd)
 
 
 class Volume:
@@ -209,9 +244,7 @@ class Volume:
     def calibration(self):
         witness=self.mount/"witness.data"
         def resident():
-            if witness.stat().st_uid!=os.getuid():
-                raise RuntimeError("mincore witness must belong to runner")
-            return int(run("fincore","--bytes","--noheadings","--output","RES",str(witness)))
+            return resident_bytes(witness)
         with self.attach():
             before=resident()
             a=settled(self.loop); data=witness.read_bytes(); b=settled(self.loop)

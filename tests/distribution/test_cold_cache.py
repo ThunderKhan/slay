@@ -1,4 +1,6 @@
 from pathlib import Path
+import platform
+import tempfile
 import unittest
 from unittest.mock import patch
 from collections import Counter
@@ -44,6 +46,17 @@ class Protocol(unittest.TestCase):
             with self.assertRaises(ValueError): c.assert_delta(a,wrong)
         with self.assertRaises(ValueError): c.assert_delta(b,a)
         with self.assertRaises(ValueError): c.assert_delta(a,a,reading_witness=True)
+
+    @unittest.skipUnless(platform.system()=="Linux","Linux mincore")
+    def test_residency_warm_and_nofollow(self):
+        with tempfile.TemporaryDirectory() as root:
+            f=Path(root)/"witness"
+            f.write_bytes(b"x"*c.WITNESS_SIZE)
+            self.assertEqual(len(f.read_bytes()),c.WITNESS_SIZE)
+            self.assertEqual(c.resident_bytes(f),c.WITNESS_SIZE)
+            link=Path(root)/"symlink"
+            link.symlink_to(f)
+            with self.assertRaises(OSError): c.resident_bytes(link)
 
     def test_no_detach_without_matching_identity(self):
         v=c.Volume.__new__(c.Volume)

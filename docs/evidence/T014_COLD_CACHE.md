@@ -47,8 +47,8 @@ before the cold invocation.
 ## Calibration and predeclared acceptance
 
 1. Separately calibrate an untimed mount of each image. A dedicated
-   256 KiB data witness is outside `scan/`. Using `fincore` as the witness
-   owner, require zero resident bytes initially, all 262144 bytes resident
+   256 KiB data witness is outside `scan/`. Using [Linux mincore(2)](https://man7.org/linux/man-pages/man2/mincore.2.html)
+   on a non-faulting read-only mapping as witness owner, require zero resident bytes initially, all 262144 bytes resident
    after a real read, and zero again on a fresh attachment after full
    unmount/detach. Verify the witness content and nonzero loop sectors read.
    Check allocated bytes and fixed times of the generated candidates on
@@ -130,3 +130,16 @@ virtualization or permissions refuse the fixture attachment or direct-I/O,
 maintain the cold-cache blocker; consider an isolated full guest and the
 same witness protocol instead. This is not a release approval and cannot
 prove device-cold storage performance.
+
+### First execution: capability-only failure
+
+[Run 52910407045](https://github.com/ThunderKhan/slay/actions/runs/52910407045)
+at commit `062d65c9eb6ac5030eff8d5d606c38486e810ebb` stopped before
+any mount, calibration, privileged operation or timing because the runner
+did not include the `fincore` command. The original protocol is pinned at
+[9ecc456](https://github.com/ThunderKhan/slay/blob/9ecc456f1ed7e405286648fee6726a2b4c98b670/docs/evidence/T014_COLD_CACHE.md).
+The follow-up uses libc's Linux mincore(2) directly, via a read-only mapping
+of the owned witness; it neither faults data into cache nor uses root.
+The schedule, exact binary/reference identities, acceptance thresholds,
+volume constraints, hypotheses and scope remain identical. This is a
+capability fix before any timed observations, not a failed-trial exclusion.
