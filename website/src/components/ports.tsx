@@ -6,7 +6,7 @@ const outputModes = [
   {
     id: "terminal",
     name: "Terminal",
-    description: "Review candidates locally",
+    description: "Review matching folders in your terminal",
     Icon: Terminal,
     command: "slay --dry-run",
     Output: TerminalOutput,
@@ -24,7 +24,7 @@ const outputModes = [
   {
     id: "json-stream",
     name: "JSON stream",
-    description: "Read matches one at a time",
+    description: "Read results line by line",
     Icon: List,
     command: "slay --dry-run --no-stats --json-stream",
     Output: JsonStreamOutput,

@@ -1,0 +1,22 @@
+# improved-copywriting
+
+- Read complete [pinned Dua Studio skill](https://github.com/ThunderKhan/dua-studio/blob/c2fc3c756c7ecfb97a51db1412050cfadb475b69/.agents/skills/21-product/improved-copywriting/SKILL.md), blob `5fcadb9ca130d59f92a3b072e95f5604b4dba2cc`. No separate supporting references are required.
+- Runtime checkpoint `3ee59b8f5db9b3b341bfa518fea7e414808e1ccd`, with subsequent documentation acceptance `c2bb2ef3b69408f6411105922617602832ae9c6d` leaving runtime unchanged. Inspected all eight landing sections, actual initial static HTML, component alternatives and [design/release guidance](../../design.md).
+- Disposition: **Situation B, existing real viewpoint; preserve and sharpen only evidenced deficiencies.** This review independently identified two miniature-caption corrections already assigned to Humanizer/Copy-editing; defer their exact edits and verification to those coordinated records rather than duplicate or overwrite them.
+
+## One intended action and actual supporting proof
+
+The primary visitor action is to inspect/copy the correct one-paste SLAY source-preview installer, then deliberately run it locally if appropriate. The [installer](../../src/components/install.tsx) supplies that exact command, platform scope, supported prerequisites, no published binary, checksum/trust details and honest Linux guarded-removal/macOS and Windows read-only distinction. “Install preview” navigates to the command; Copy, expansion and fallback clearly label their actual outcomes. The GitHub/documentation/report links support inspection and evaluation, not competing signup, purchase or unrelated lead capture. Do not convert an install preview into a commercial CTA or pretend a release exists.
+
+The existing hero names neglected dependencies, caches and build outputs and the workflow of reviewing sizes and project modification age before deciding what to keep. The real terminal capture and labeled dry-run outputs let the reader visualize that process. Exact CLI examples, profile rules, safe workflow and [benchmark widget](../../src/components/widgets.tsx) are falsifiable: they name real commands, separate measured historical conditions and link pinned reports instead of claiming a universal speed advantage. No testimonial, customer name, new statistic or emotional significance claim added. The initial rendered main prose scan found no banned stock vocabulary from the skill; two em-dash separators in the actual terminal capture/safety examples are formatting rather than an unsupported sales claim.
+
+## Independent concise findings
+
+| Location | Before | Why improve | Coordinated disposition |
+| --- | --- | --- | --- |
+| [Workflow miniatures](../../src/components/bands.tsx) | “Preview the action before committing.” | “Committing” is ambiguous in a developer tool and omits the demonstrable no-removal fact. | Humanizer/Copy-editing owns this line. Prefer a concrete dry-run/no-deletion outcome, verify the actual caption and layout in combined acceptance. |
+| Same miniature group | “Age and allocation help you review the candidate.” | Uses internal storage terminology rather than the actual measurable size and project modification age shown directly above. | Humanizer/Copy-editing owns this line. Prefer concrete measured size and modification-age wording; preserve the fixture units and source. |
+
+Existing “Find what takes up space. Keep what matters.”, section rhythm, restrained closing and imported heading layout express the established product viewpoint. Some inherited heading/caption fragments could be phrased differently, but the immediate specific accompanying copy resolves the generic angle. No evidence justifies broad rewrites that change approved visual balance or impose a new marketing argument; leave them alone. The local workflow illustration and real capture are not evidence of adoption. The [owner-feedback synthesis](customer-research.md) distinguishes design direction from independent market research.
+
+No new code/blob replacement in this skill. The overlapping caption fixes have separate assigned evidence, and final combined verification must confirm their exact text/no overflow. Previous website tests and the label/readability/preview constraints remain applicable to unchanged runtime; no claim of final copy-patch verification, live deployment, conversion performance, buyer research, native/core or ref changes here.

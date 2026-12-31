@@ -224,7 +224,11 @@ function InstallerCommandPanel({ cmd, index, large }: { cmd: string; index: numb
       </div>
       {/* A delayed clipboard failure must not move the command or its retry target. */}
       <p role="status" className={copyFailure === cmd ? "px-3 pb-2 text-[13px] text-site-cream" : "sr-only"}>
-        {copyFailure === cmd ? "Couldn't copy. View the full command and select it to copy manually, or try Copy again." : ""}
+        {copyFailure === cmd
+          ? fullCommand
+            ? "Couldn't copy. Select and copy the command above, or try Copy again."
+            : "Couldn't copy. Choose View full command and copy the text, or try Copy again."
+          : ""}
       </p>
     </>
   );
@@ -327,7 +331,7 @@ export function Closing() {
       <Wings closing />
       <div className="site-wrap flex flex-col items-center text-center">
         <h2 className="text-site-close text-balance">
-          Ready to reclaim your disk?
+          Install the SLAY preview.
         </h2>
         <p className="mt-[22px] max-w-[780px] text-[length:var(--text-site-lede)]/[max(28px,1.47em)] text-balance text-site-pale-2">
           Install the source preview with one paste, then start with a dry run on a disposable project. The installed executable is standalone.

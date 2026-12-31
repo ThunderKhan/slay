@@ -250,7 +250,7 @@ with sync_playwright() as pw:
     assert footer_guide.get_attribute('href')==preview_guide, (name,'footer pinned preview guide',footer_guide.get_attribute('href'))
     tab=page.get_by_role('tablist',name='Operating system')
     assert tab.count()==2, (name,'expected two installers')
-    closing=page.locator('main > section').filter(has=page.get_by_role('heading',name='Ready to reclaim your disk?'))
+    closing=page.locator('main > section').filter(has=page.get_by_role('heading',name='Install the SLAY preview.',exact=True))
     for os in ("Windows","macOS","Linux"):
      tab.first.get_by_role('tab',name=os).click()
      assert tab.last.get_by_role('tab',name=os).get_attribute('aria-selected')=='true'
@@ -390,6 +390,7 @@ with sync_playwright() as pw:
       installer_copy.click()
       installer_status=installer.get_by_role('status').filter(has_text="Couldn't copy")
       installer_status.wait_for(state='visible')
+      assert installer_status.text_content()=="Couldn't copy. Choose View full command and copy the text, or try Copy again."
       copy_after=installer_copy.bounding_box()
       assert copy_after is not None and max(abs(copy_after[k]-copy_before[k]) for k in copy_before)<=1, ('delayed denial moved retry target',copy_before,copy_after)
       command_rect=installer_copy.locator('xpath=..').bounding_box()
@@ -397,6 +398,8 @@ with sync_playwright() as pw:
       assert command_rect is not None and status_rect is not None and status_rect['y']>=command_rect['y']+command_rect['height']-1, 'delayed denial guidance must remain below the command'
       page.screenshot(path=output/'slay-prized-narrow-copy-denied.png')
       installer.get_by_role('button',name='View full command').click()
+      installer_status.filter(has_text="Select and copy the command above").wait_for(state='visible')
+      assert installer_status.text_content()=="Couldn't copy. Select and copy the command above, or try Copy again."
       code=installer.locator('pre[role="region"] code')
       assert code.text_content()==installer_expected
       code.scroll_into_view_if_needed()

@@ -186,9 +186,9 @@ $ slay --dry-run
             Skip directories you want to keep.
           </h3>
           <div className="font-site-mono text-[13.5px]/5 tracking-normal">
-            <p translate="no" className="whitespace-pre">
-              $ slay --dry-run
-              <br /> --exclude &quot;./keep&quot;
+            <p className="flex items-baseline gap-[1ch]">
+              <span aria-hidden="true" className="select-none">$</span>
+              <code translate="no" className="min-w-0 max-w-[22ch] whitespace-pre-wrap wrap-anywhere [font:inherit]">slay --dry-run --exclude &quot;./keep&quot;</code>
             </p>
             <ul className="mt-3">
               {["./keep (excluded)", "./demo/node_modules", "./demo/.venv", "./demo/target"].map((d, i) => (
@@ -229,8 +229,8 @@ $ slay --dry-run
 }
 const mini = [
   ["Keyboard", "Navigate without leaving the terminal."],
-  ["Safety", "Preview the action before committing."],
-  ["Age & size", "Age and allocation help you review the candidate."],
+  ["Safety", "Review what would be removed before approving."],
+  ["Age & size", "Review disk usage and project modification age."],
   ["Results", "See exact candidate folder paths."],
 ];
 export function Miniatures() {
@@ -385,7 +385,7 @@ const services = [
   [".NET", "dotnet", "Recognized NuGet-backed obj folders.", 5],
   ["Dart", "dart", "Dart tools and project build outputs.", 6],
   ["Android", "android", "Gradle build outputs and native intermediates.", 7],
-  ["Godot", "godot", "Engine-generated caches; review before cleaning.", 8],
+  ["Godot", "godot", "Godot editor/cache folders can contain local state or export credentials.", 8],
 ] as const;
 function Command({ value, light = false }: { value: string; light?: boolean }) {
   return (
