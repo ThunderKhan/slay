@@ -2,7 +2,7 @@
 
 Scope: existing Prized-source SLAY website in `website/`, not a new design or core engine rewrite. Source catalogue: [ThunderKhan/dua-studio @ c2fc3c7](https://github.com/ThunderKhan/dua-studio/tree/c2fc3c756c7ecfb97a51db1412050cfadb475b69/.agents/skills). Six parallel reviewers, one skill each; categories processed sequentially; shared branch only. Each record identifies applicable guidance, actual finding, targeted verified fix/evidence or reason no change. No external services or unreviewed executable instructions; no forced changes for unrelated technologies.
 
-Current checkpoint: **112 / 256** skills individually reviewed and seven categories verified. Design 21 exact `12a8437`, anti-slop 11 exact `9482ee7`, typography/color 8 exact `0455379`, motion 18 exact `10862f6`, UI/UX 21 exact `4ebd3fae`, frontend 17 exact `77f74db32bb8bc473246779f2c97c728c94ef98b`, backend 16 exact `a9ba48199d6d15d232d63070a7de13d323cdef39`. Frontend accepted via 139 verified website blobs, production build and 12/12 integrated browser groups. Backend accepted via 16 individual ledgers, unchanged production paths, 13/13 independent QA groups, lint/typecheck/static build and normal browser smoke at 1440/390/320. Hardened local QA to refuse disabled assertions and invalid configuration, detect corrupt/aborted fonts and network failures, and close browser resources on failure. No backend services or core runtime changes. Native compact launcher CI passed Linux, macOS and Windows separately; no installer was executed by website tests. Original Prized composition, SLAY identity and factual claims retained. Architecture next.
+Current checkpoint: **118 / 256** skills individually reviewed and eight categories verified. Design 21 exact `12a8437`, anti-slop 11 exact `9482ee7`, typography/color 8 exact `0455379`, motion 18 exact `10862f6`, UI/UX 21 exact `4ebd3fae`, frontend 17 exact `77f74db3`, backend 16 exact `a9ba481`, architecture 6 exact `3f2eb28b2a5383c2a981248ec2cdcf514d8a7357`. Architecture accepted by two independent browser reviews, 161 website Git blobs, production build, eight viewport/text-size cases, and 48 exact launcher copies. Clarified measured project modification age and aligned all installation guide links to immutable preview documentation. Dependency advisory recorded for security-category review; no unsupported architecture, core change or dependency migration. Original Prized composition, SLAY identity and factual scope retained. Engineering next.
 
 | Category | Skill count | Review status |
 | --- | ---: | --- |
@@ -13,8 +13,8 @@ Current checkpoint: **112 / 256** skills individually reviewed and seven categor
 | 05-ui-ux | 21 | 21 — verified; [individual records](05-ui-ux/) |
 | 06-frontend | 17 | 17 — verified; [individual records](06-frontend/) |
 | 07-backend | 16 | 16 — verified; [individual records](07-backend/) |
-| 08-architecture | 6 | 0 — in progress |
-| 09-engineering | 15 | 0 — queued |
+| 08-architecture | 6 | 6 — verified; [individual records](08-architecture/) |
+| 09-engineering | 15 | 0 — in progress |
 | 10-testing | 13 | 0 — queued |
 | 11-debugging | 7 | 0 — queued |
 | 12-code-review | 11 | 0 — queued |
