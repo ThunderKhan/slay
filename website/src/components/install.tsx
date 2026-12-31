@@ -6,6 +6,7 @@ import {
   Copy as CopyIcon,
   Terminal,
   Grid2X2,
+  X,
 } from "lucide-react";
 const systems = ["macOS", "Linux", "Windows"];
 function detected() {
@@ -41,27 +42,45 @@ export function Copy({
   className = "",
   full = false,
   command = false,
+  onFailureChange,
 }: {
   value: string;
   className?: string;
   full?: boolean;
   command?: boolean;
+  onFailureChange?: (command: string | null) => void;
 }) {
-  const [copied, set] = useState(false),
-    timer = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const [feedback, setFeedback] = useState<{ value: string; failed: boolean } | null>(null);
+  const timer = useRef(0), attempt = useRef(0);
+  const current = feedback?.value === value ? feedback : null;
+  const copied = current?.failed === false, failed = current?.failed === true;
+  useEffect(() => () => {
+    attempt.current++;
+    clearTimeout(timer.current);
+  }, []);
   async function copy() {
+    const request = ++attempt.current;
+    clearTimeout(timer.current);
+    setFeedback(null);
+    onFailureChange?.(null);
     try {
       await navigator.clipboard.writeText(value);
     } catch {
+      if (request !== attempt.current) return;
+      setFeedback({ value, failed: true });
+      onFailureChange?.(value);
       return;
     }
-    clearTimeout(timer.current);
-    set(true);
-    timer.current = window.setTimeout(() => set(false), 1800);
+    if (request !== attempt.current) return;
+    setFeedback({ value, failed: false });
+    timer.current = window.setTimeout(() => {
+      if (request === attempt.current) setFeedback(null);
+    }, 1800);
   }
   const icon = copied ? (
     <Check size={full ? 16 : 14} />
+  ) : failed ? (
+    <X size={full ? 16 : 14} />
   ) : (
     <CopyIcon size={full ? 16 : 14} strokeWidth={2.2} />
   );
@@ -71,13 +90,15 @@ export function Copy({
       aria-label={full ? "Copy build commands" : "Copy " + value}
       className={className}
       data-copied={copied || undefined}
+      data-copy-failed={failed || undefined}
+      title={failed ? "Couldn't copy. Try again or copy the text manually." : undefined}
     >
       {full ? (
         <>
           {icon}
           <span className="grid max-[520px]:sr-only">
-            <span className="[grid-area:1/1]" aria-live="polite">
-              {copied ? "Copied" : "Copy"}
+            <span className="[grid-area:1/1]">
+              {copied ? "Copied" : failed ? "Failed" : "Copy"}
             </span>
             <span className="invisible [grid-area:1/1]">Copied</span>
           </span>
@@ -90,10 +111,52 @@ export function Copy({
         </>
       ) : copied ? (
         "Copied"
+      ) : failed ? (
+        "Copy failed"
       ) : (
         value
       )}
+      <span className="sr-only" aria-live="polite">
+        {copied ? "Copied" : failed && !full ? "Couldn't copy. Try again or copy the text manually." : ""}
+      </span>
     </button>
+  );
+}
+function InstallerCommandPanel({ cmd, index, large }: { cmd: string; index: number; large: boolean }) {
+  const [copyFailure, setCopyFailure] = useState<string | null>(null);
+  return (
+    <>
+      <div
+        role="tabpanel"
+        className={
+          "flex items-center justify-between gap-3 bg-site-graphite-2 py-2 pr-2 " +
+          (large
+            ? "mx-2 mt-2 min-h-[60px] rounded-[26px] pl-[clamp(16px,3vw,22px)]"
+            : "min-h-[62px] rounded-[13px] pl-[clamp(14px,3vw,20px)]")
+        }
+      >
+        <div className="flex min-w-0 items-baseline gap-[clamp(10px,2vw,14px)] font-site-mono text-[length:clamp(12.5px,0.6rem+0.9vw,17px)]/[1.55] tracking-normal">
+          <span className="text-site-grey select-none">{index === 2 ? ">" : "$"}</span>
+          <code className="[font:inherit] wrap-anywhere whitespace-pre-wrap">
+            {cmd}
+          </code>
+        </div>
+        <Copy
+          value={cmd}
+          onFailureChange={setCopyFailure}
+          full
+          className={
+            "inline-flex flex-none items-center gap-2 bg-site-cobalt text-white hover:bg-site-cobalt-press max-[520px]:justify-center max-[520px]:p-0 max-[520px]:h-11 motion-safe:data-copied:animate-[copied_300ms_ease-out] " +
+            (large
+              ? "h-10 rounded-[16px] pr-4 pl-3.5 text-[14px]/none font-medium max-[520px]:w-11"
+              : "h-[42px] rounded-[10px] pr-[18px] pl-[15px] text-[15px]/none font-semibold max-[520px]:w-11")
+          }
+        />
+      </div>
+      <p role="status" className={copyFailure === cmd ? "px-3 pt-2 text-[13px] text-site-cream" : "sr-only"}>
+        {copyFailure === cmd ? "Couldn't copy. Select the build commands and copy them manually, or try Copy again." : ""}
+      </p>
+    </>
   );
 }
 export function Install({ large = false }) {
@@ -166,32 +229,7 @@ export function Install({ large = false }) {
           );
         })}
       </div>
-      <div
-        role="tabpanel"
-        className={
-          "flex items-center justify-between gap-3 bg-site-graphite-2 py-2 pr-2 " +
-          (large
-            ? "mx-2 mt-2 min-h-[60px] rounded-[26px] pl-[clamp(16px,3vw,22px)]"
-            : "min-h-[62px] rounded-[13px] pl-[clamp(14px,3vw,20px)]")
-        }
-      >
-        <div className="flex min-w-0 items-baseline gap-[clamp(10px,2vw,14px)] font-site-mono text-[length:clamp(12.5px,0.6rem+0.9vw,17px)]/[1.55] tracking-normal">
-          <span className="text-site-grey select-none">{index === 2 ? ">" : "$"}</span>
-          <code className="[font:inherit] wrap-anywhere whitespace-pre-wrap">
-            {cmd}
-          </code>
-        </div>
-        <Copy
-          value={cmd}
-          full
-          className={
-            "inline-flex flex-none items-center gap-2 bg-site-cobalt text-white hover:bg-site-cobalt-press max-[520px]:justify-center max-[520px]:p-0 max-[520px]:h-11 motion-safe:data-copied:animate-[copied_300ms_ease-out] " +
-            (large
-              ? "h-10 rounded-[16px] pr-4 pl-3.5 text-[14px]/none font-medium max-[520px]:w-11"
-              : "h-[42px] rounded-[10px] pr-[18px] pl-[15px] text-[15px]/none font-semibold max-[520px]:w-11")
-          }
-        />
-      </div>
+      <InstallerCommandPanel key={cmd} cmd={cmd} index={index} large={large} />
       <p className="px-3 py-2 text-[13px] text-site-grey">
         Source preview · Requires <a className="text-white underline" href="https://github.com/anomalyco/blood/releases/tag/v0.0.26">Blood 0.0.26</a> and Clang 16+. {index === 1 ? "Linux: guarded cleanup." : systems[index] + ": discovery only; removal disabled."} No published binary yet.
       </p>
