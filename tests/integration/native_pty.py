@@ -1,4 +1,4 @@
-"""Read-only PTY contract. Never sends removal, opener, or confirmation keys."""
+"""macOS PTY contract: a scan-only request never opens the confirmation. No confirmations or opener keys."""
 import fcntl
 import os
 from pathlib import Path
@@ -44,8 +44,13 @@ def verify(binary, root):
                         break
                     buf = (buf + chunk)[-65536:]
             assert needle in buf, (needle, buf[-2500:])
+            return buf
 
         expect(None, b"1 matches")
+        # Request only. Never confirm an operation: if a regression shows a
+        # removal review instead, the fixture must fail without authorizing it.
+        refused = expect(b" ", b"Could not remove: scan-only on this platform")
+        assert b"Removal review" not in refused and b"y confirm" not in refused, refused
         expect(b"l", b"Modified")
         expect(b"q", b"1 matches")  # back from details; q at results quits
         expect(b"q", b"\x1b[?1049l")

@@ -264,16 +264,18 @@ def run_instance(binary, root, out_vt, interrupt, log, policy, real=False):
                 time.sleep(.1)
                 key("t", "multi", "Selected: 0")
                 key(" ", "select one", "Selected: 1")
-                key("\r", "review selected", "Dry run: 1 requested")
-                key("n", "cancel", "Cancelled")
-                key(" ", "select preview", "Selected: 1")
-                key("\r", "review preview", "Dry run: 1 requested")
-                # The caller declares the expected native support. Refusal is
-                # not proof of a working guarded removal implementation.
+                # The caller declares the expected native support. On a
+                # scan-only host, selecting rows is fine but submitting a
+                # removal request must not present a confirmation.
                 if policy == "required":
+                    key("\r", "review selected", "Dry run: 1 requested")
+                    key("n", "cancel", "Cancelled")
+                    key(" ", "select preview", "Selected: 1")
+                    key("\r", "review preview", "Dry run: 1 requested")
                     key("y","confirmed nonmutating preview","Dry run: would delete 1 folder")
                 else:
-                    key("y","explicit platform refusal","1 failed")
+                    refused = key("\r","refuse before confirmation","Could not remove: scan-only on this platform")
+                    assert "Removal review" not in refused and "y confirm" not in refused, refused
                 assert (root / "beta/node_modules/marker").read_text() == "untouched"
                 send(ih, "q")
             assert proc.wait(timeout=7) == 0
