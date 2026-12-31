@@ -95,41 +95,64 @@ export function Copy({
     <CopyIcon size={full ? 16 : 14} strokeWidth={2.2} />
   );
   return (
-    <button
-      onClick={copy}
-      aria-label={full ? "Copy install command" : "Copy " + value}
-      className={className}
-      data-copied={copied || undefined}
-      data-copy-failed={failed || undefined}
-      title={failed ? "Couldn't copy. Try again or copy the text manually." : undefined}
-    >
-      {full ? (
-        <>
-          {icon}
-          <span className="grid max-[520px]:sr-only">
-            <span className="[grid-area:1/1]">
-              {copied ? "Copied" : failed ? "Failed" : "Copy"}
+    <>
+      <button
+        onClick={copy}
+        aria-label={full ? "Copy install command" : "Copy " + value}
+        className={className}
+        data-copied={copied || undefined}
+        data-copy-failed={failed || undefined}
+        title={failed && !command ? "Couldn't copy. Try again or copy the text manually." : undefined}
+      >
+        {full ? (
+          <>
+            {icon}
+            <span className="grid max-[520px]:sr-only">
+              <span className="[grid-area:1/1]">
+                {copied ? "Copied" : failed ? "Failed" : "Copy"}
+              </span>
+              <span className="invisible [grid-area:1/1]">Copied</span>
             </span>
-            <span className="invisible [grid-area:1/1]">Copied</span>
+          </>
+        ) : command ? (
+          <>
+            <span className="text-site-dim">$</span>
+            {value}
+            {icon}
+          </>
+        ) : copied ? (
+          "Copied"
+        ) : failed ? (
+          "Copy failed"
+        ) : (
+          value
+        )}
+        {!command && (
+          <span className="sr-only" aria-live="polite">
+            {copied ? "Copied" : failed && !full ? "Couldn't copy. Try again or copy the text manually." : ""}
           </span>
-        </>
-      ) : command ? (
-        <>
-          <span className="text-site-dim">$</span>
-          {value}
-          {icon}
-        </>
-      ) : copied ? (
-        "Copied"
-      ) : failed ? (
-        "Copy failed"
-      ) : (
-        value
+        )}
+      </button>
+      {command && (
+        <div className={failed ? "w-full min-w-0 flex-none space-y-1 font-site text-[0.8125rem]/[1.4] tracking-normal" : "sr-only"}>
+          <p role="status">
+            {copied ? "Copied" : failed ? "Couldn't copy. Try again, or copy the selectable command below." : ""}
+          </p>
+          {failed && (
+            <input
+              aria-label="Command to copy manually"
+              type="text"
+              readOnly
+              value={value}
+              spellCheck={false}
+              onFocus={(event) => event.currentTarget.select()}
+              onClick={(event) => event.currentTarget.select()}
+              className="block w-full min-w-0 rounded-[7px] border border-current bg-transparent px-2 py-1 font-site-mono text-base tracking-normal"
+            />
+          )}
+        </div>
       )}
-      <span className="sr-only" aria-live="polite">
-        {copied ? "Copied" : failed && !full ? "Couldn't copy. Try again or copy the text manually." : ""}
-      </span>
-    </button>
+    </>
   );
 }
 function InstallerCommandPanel({ cmd, index, large, tabsId }: { cmd: string; index: number; large: boolean; tabsId: string }) {
