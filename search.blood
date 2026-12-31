@@ -7,12 +7,89 @@ struct Search {
     matcher: Option<regex.Matcher> = .None
 }
 
+// The upstream regex is not in /u mode: one regex atom is one UTF-16 code
+// unit. Encode surrogate halves as private-use scalars for the linear engine.
+// This mapping is injective: original supplementary private-use characters
+// are themselves encoded as two units; BMP characters never occupy this range.
+// These internal strings are only used for matching, never as paths or labels.
+fn append_search_unit(mut out: str, cp: u32) {
+    if cp <= 65535 { std.text.push_scalar(mut out, cp); return }
+    let offset = cp - 65536
+    std.text.push_scalar(mut out, 0xF0000 + offset / 1024)
+    std.text.push_scalar(mut out, 0xF0400 + offset % 1024)
+}
+
+fn matches_search(re: regex.Matcher, path: str) -> bool {
+    for i in 0..path.len() {
+        if path.byte(i) >= 240 {
+            let units = ""
+            for cp in path.chars() { append_search_unit(mut units, cp) }
+            return regex.is_match(re, units)
+        }
+    }
+    return regex.is_match(re, path)
+}
+
+// A JS \\uXXXX escape can name a surrogate unit on its own (also in a range).
+fn search_surrogate(text: str, at: u64) -> Option<u32> {
+    if at + 4 > text.len() { return .None }
+    let value: u32 = 0
+    for k in at..at+4 {
+        let b = text.byte(k).to_u32()
+        if b >= 48 && b <= 57 { value = value * 16 + b - 48 }
+        else if b >= 65 && b <= 70 { value = value * 16 + b - 55 }
+        else if b >= 97 && b <= 102 { value = value * 16 + b - 87 }
+        else { return .None }
+    }
+    if value < 0xD800 || value > 0xDFFF { return .None }
+    .Some(0xF0000 + value - 0xD800)
+}
+
+// The reference calls new RegExp(text, 'i') without the Unicode flag. Its
+// decimal digits are ASCII; its whitespace is ECMAScript WhiteSpace plus
+// LineTerminator (including BOM, excluding NEXT LINE). The native matcher's
+// default Unicode classes are different. Emit bounded sets once per edit,
+// including as nested sets within [...] where their complements must survive.
+// Consume whole escape pairs so a literal backslash before d/s is untouched.
+fn search_pattern(text: str) -> Option<str> {
+    let out = "(?iR)"
+    let escaped = false
+    let white = r#"\x09-\x0D\x20\xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}"#
+    let i: u64 = 0
+    while i < text.len() {
+        let cp = std.text.scalar_at(text, i)
+        i += std.text.scalar_len(text.byte(i))
+        if escaped {
+            match cp {
+                117 => {
+                    if search_surrogate(text, i) is .Some(unit) {
+                        std.text.push_scalar(mut out, unit); i += 4
+                    } else { out.push(r#"\u"#) }
+                },
+                100 => { out.push("[0-9]") },
+                68 => { out.push("[^0-9]") },
+                115 => { out.push("["); out.push(white); out.push("]") },
+                83 => { out.push("[^"); out.push(white); out.push("]") },
+                _ => { out.push("\\"); append_search_unit(mut out, cp) }
+            }
+            escaped = false
+        } else if cp == 92 { escaped = true }
+        else { append_search_unit(mut out, cp) }
+        // Match the pinned const-bounded parser's input ceiling. Avoid building
+        // a much larger temporary string from repeated whitespace class escapes.
+        if out.len() > 4096 { return .None }
+    }
+    if escaped { out.push("\\") }
+    .Some(move out)
+}
+
 fn update_search(mut search: Search, text: str) {
     if search.text == text { return }
     search.text = text.clone()
     if text.is_empty() { search.matcher = .None; return }
+    let .Some(pattern) = search_pattern(text) else { search.matcher = .None; return }
     search.matcher = try {
-        let re = regex.Matcher.compile("(?iR)$text", regex.CompileOptions {})?
+        let re = regex.Matcher.compile(pattern, regex.CompileOptions {})?
         .Some(move re)
     } catch { _ => .None }
 }
@@ -22,7 +99,7 @@ fn visible(rows: Vec<Row>, search: Search) -> Vec<u64> {
     if search.text.is_empty() {
         for i in 0..rows.len() { hits.push(i) }
     } else if search.matcher is .Some(re) {
-        for i in 0..rows.len() { if regex.is_match(re, rows[i].path) { hits.push(i) } }
+        for i in 0..rows.len() { if matches_search(re, rows[i].path) { hits.push(i) } }
     }
     hits
 }
@@ -37,4 +114,19 @@ test "terminal regex presence anchoring case and invalid input" {
     assert visible(rows,s).is_empty()
     update_search(mut s, "")
     assert visible(rows,s).len() == 3
+}
+
+test "UTF16 digit, space and supplementary path filter units" {
+    let paths = ["x3y", "x٣y", "x７y", "x﻿y", "x😀y"]
+    let s = Search {}
+    let rows = Vec.new<Row>()
+    for name in paths { rows.push(Row {path: name.clone(), reason: ""}) }
+    update_search(mut s, r#"x[\d\s]y"#)
+    let nums = visible(rows, s)
+    assert nums.len() == 2 && nums[0] == 0 && nums[1] == 3
+    update_search(mut s, r#"x\uD83D\uDE00y"#)
+    let emoji = visible(rows, s)
+    assert emoji.len() == 1 && emoji[0] == 4
+    update_search(mut s, "x..y")
+    assert visible(rows, s).len() == 1
 }

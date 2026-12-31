@@ -144,4 +144,5 @@ jobs:
           "$RUNNER_TEMP/blood/blood" build --frozen -o "$RUNNER_TEMP/slay"
           (cd adapter && npm ci --ignore-scripts && npm run build)
           python3 tests/integration/compare.py "$RUNNER_TEMP/slay" "$RUNNER_TEMP/reference"
+          python3 tests/integration/search_classes.py "$RUNNER_TEMP/slay" "$RUNNER_TEMP/reference"
           node tests/integration/api_root.mjs "$RUNNER_TEMP/slay" "$RUNNER_TEMP/reference"
