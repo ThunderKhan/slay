@@ -16,7 +16,7 @@ from windows_removal_acceptance import Native, hosted_root
 from inventory import Incomplete, read_directory
 
 
-def private_root(temp):
+def private_directory(path):
     who = Path(os.environ["SystemRoot"]) / "System32" / "whoami.exe"
     row = subprocess.check_output([str(who), "/user", "/fo", "csv", "/nh"], text=True)
     sid = next(csv.reader(row.splitlines()))[-1].strip()
@@ -41,13 +41,16 @@ def private_root(temp):
     if not convert(f"O:{sid}D:P(A;OICI;FA;;;{sid})", 1, c.byref(sd), None):
         raise c.WinError(c.get_last_error())
     try:
-        p = temp / ("slay-manifest-" + secrets.token_hex(16))
-        if not mkdir(str(p), c.byref(SA(c.sizeof(SA), sd.value, False))):
+        if not mkdir(str(path), c.byref(SA(c.sizeof(SA), sd.value, False))):
             raise c.WinError(c.get_last_error())  # never adopt a pre-existing root
-        return p
+        return path
     finally:
         if free(sd):
             raise RuntimeError("security descriptor release failed")
+
+
+def private_root(temp):
+    return private_directory(temp / ("slay-manifest-" + secrets.token_hex(16)))
 
 
 def run_reader(exe, handle, args=()):
@@ -155,6 +158,130 @@ def attachment_cases(exe, n, base):
     print("PASS: reparse entry and borrowed reparse root refused; link, target and marker intact")
 
 
+def tree_read(exe, n, root, access=0x20081):
+    h = n.handle(root, access=access, share=1)
+    try:
+        return run_reader(exe, h, ["--tree"])
+    finally:
+        assert n.close(h)
+
+
+def native_links(n, path):
+    h = n.handle(path)
+    try:
+        value = c.create_string_buffer(24)
+        assert n.info(h, 1, c.byref(value), 24)
+        return struct.unpack_from("<I", value.raw, 16)[0]
+    finally:
+        assert n.close(h)
+
+
+def independently_compare_tree(lines, n, root, dir_paths, file_paths):
+    root_id = n.identity(root)
+    vol, lo, hi = struct.unpack("<QQQ", root_id)
+    assert lines[0] == f"parent:{vol}:{lo}:{hi}"
+    all_entries = dir_paths + file_paths
+    expected = {}
+    for p in all_entries:
+        parent = n.identity(p.parent)
+        assert parent[:8] == root_id[:8]
+        expected[(parent, p.name.encode("utf-16-le"))] = (
+            n.identity(p), p.lstat().st_file_attributes, native_links(n, p))
+    actual = {}
+    for line in lines[1:-1]:
+        parent, name_json, id_json, attrs, links = line.split("|")
+        prefix, plow, phigh = parent.split(":")
+        assert prefix == "entry"
+        parent_id = struct.pack("<QQQ", vol, int(plow), int(phigh))
+        key = (parent_id, b"".join(struct.pack("<H", unit) for unit in json.loads(name_json)))
+        assert key not in actual
+        actual[key] = (root_id[:8] + bytes(json.loads(id_json)), int(attrs), int(links))
+    assert actual == expected, "recursive native census disagreed with independent known fixture identities"
+    unique = len({n.identity(p) for p in file_paths})
+    assert lines[-1] == f"tree:{len(dir_paths)+1}:{len(file_paths)}:{unique}"
+    return unique
+
+
+def tree_cases(exe, n, base):
+    # Every explicitly trusted directory is created atomically with the same
+    # narrow owner-only protected descriptor. No chmod or ACL adjustment of any
+    # existing path. All outside markers remain in the freshly allocated base.
+    root = private_directory(base / "recursive")
+    left = private_directory(root / "left")
+    right = private_directory(root / "right")
+    deeper = private_directory(right / "nested")
+    empty = private_directory(left / "empty")
+    branch = private_directory(deeper / "branch")
+    dirs = [left, right, deeper, empty, branch]
+
+    primary = left / "caf\u00e9.txt"
+    alias1 = deeper / "second name.txt"
+    alias2 = branch / "\U0001f5c2 third.txt"
+    identical = right / "same contents.txt"
+    separate = root / "root marker.bin"
+    primary.write_bytes(b"all inside aliases")
+    os.link(primary, alias1)
+    os.link(primary, alias2)
+    identical.write_bytes(primary.read_bytes())
+    separate.write_bytes(b"independent fixture sentinel")
+    outside = base / "tree outside sentinel"
+    outside.write_bytes(b"outside tree preserved")
+    file_paths = [primary, alias1, alias2, identical, separate]
+    originals = {p: (n.identity(p), p.read_bytes()) for p in file_paths + [outside]}
+    assert native_links(n, primary) == 3 and n.identity(primary) != n.identity(identical)
+    unique = independently_compare_tree(tree_read(exe, n, root), n, root, dirs, file_paths)
+    assert unique == 3
+    # Identical report on a fresh borrowed handle, independent of enumeration order.
+    assert independently_compare_tree(tree_read(exe, n, root), n, root, dirs, file_paths) == unique
+    print(f"PASS: whole-tree retained ancestry, {len(dirs)+1} directories, {len(file_paths)} names, {unique} identities")
+    assert tree_read(exe, n, root, access=0x81) == ["refused"]
+    print("PASS: unavailable owner/DACL read access refused")
+
+    external_alias = base / "outside-tree alias.txt"
+    os.link(primary, external_alias)
+    assert native_links(n, primary) == 4
+    assert tree_read(exe, n, root) == ["refused"]
+    assert n.identity(external_alias) == originals[primary][0]
+    assert external_alias.read_bytes() == originals[primary][1]
+    print("PASS: extra alias outside retained tree refused, no alias searched or removed")
+    assert all((n.identity(p), p.read_bytes()) == old for p, old in originals.items())
+
+    inherited = private_directory(base / "untrusted ancestry")
+    ordinary = inherited / "ordinary inherited subdir"
+    ordinary.mkdir()
+    untouched = ordinary / "untouched.bin"
+    untouched.write_bytes(b"ordinary inherited chain")
+    untouched_id = n.identity(untouched)
+    assert tree_read(exe, n, inherited) == ["refused"]
+    assert n.identity(untouched) == untouched_id and untouched.read_bytes() == b"ordinary inherited chain"
+    print("PASS: outside strict protected directory descriptor policy refused")
+
+    link_root = private_directory(base / "recursive links")
+    inner = private_directory(link_root / "inner")
+    target = private_directory(base / "recursive link target")
+    target_marker = target / "target.marker"
+    target_marker.write_bytes(b"never follow")
+    target_marker_id = n.identity(target_marker)
+    link = inner / "junction"
+    env = dict(os.environ, SLAY_LINK=str(link), SLAY_TARGET=str(target))
+    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                    "$ErrorActionPreference='Stop'; New-Item -ItemType Junction -Path "
+                    "$env:SLAY_LINK -Target $env:SLAY_TARGET | Out-Null"],
+                   env=env, check=True, timeout=20)
+    assert tree_read(exe, n, link_root) == ["refused"]
+    assert link.lstat().st_file_attributes & 0x400
+    assert n.identity(target_marker) == target_marker_id and target_marker.read_bytes() == b"never follow"
+    print("PASS: nested reparse entry refused and linked target intact")
+
+    capped = private_directory(base / "entry limit")
+    bounded_markers = [capped / f"member-{i:03d}.bin" for i in range(129)]
+    for p in bounded_markers:
+        p.write_bytes(b"bounded fixture")
+    assert tree_read(exe, n, capped) == ["refused"]  # hard 128-descendant cap
+    assert all(p.read_bytes() == b"bounded fixture" for p in bounded_markers)
+    print("PASS: traversal cap exceeded; no partial tree emitted; every entry remains")
+
+
 def run():
     if len(sys.argv) != 1 or sys.flags.optimize or os.name != "nt" or c.sizeof(c.c_void_p) != 8:
         raise RuntimeError("unoptimized native Windows x64 fixture only, no arguments")
@@ -215,6 +342,7 @@ def run():
     assert all((root / name).read_bytes() == bytes([i]) for i, name in enumerate(names))
     assert (root / alias_name).read_bytes() == b"\0" and (root / alias_name).stat().st_nlink == 2
     attachment_cases(exe, n, base)
+    tree_cases(exe, n, base)
     assert sentinel.read_bytes() == b"not enumerated or changed"
     assert (root / "subdir" / "never-enumerated").read_bytes() == b"child"
     print("PASS: exact identity, alias, Unicode, type, and marker controls; no fixture cleanup")

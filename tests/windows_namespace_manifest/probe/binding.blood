@@ -27,10 +27,10 @@ fn relative_open(parent:u64, row:ObservedName)->Option<u64> needs { AttachmentRe
     let ios=IoResult {status:0,info:0}
     let h:u64=0
     // Native existing-object, case-exact, no-follow open. The requested right
-    // is READ_DATA/LIST_DIRECTORY + READ_ATTRIBUTES + SYNCHRONIZE. No data is
+    // is READ_DATA/LIST_DIRECTORY + READ_ATTRIBUTES + SYNCHRONIZE + READ_CONTROL. No data is
     // read. All opens are read-share only, with no mutation authority.
     let flags:u32=if (row.attrs & 16)!=0 {0x00200021} else {0x00200060}
-    let rc=AttachmentRead.relative_open(mut h,0x00100081,attrs,mut ios,1,flags)
+    let rc=AttachmentRead.relative_open(mut h,0x00120081,attrs,mut ios,1,flags)
     let free_name=AttachmentRead.release(name)==0
     let free_data=AttachmentRead.release(data)==0
     if rc!=0 || h==0 || ios.status!=0 || ios.info!=1 || !free_name || !free_data {

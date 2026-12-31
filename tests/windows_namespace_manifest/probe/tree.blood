@@ -1,0 +1,140 @@
+namespace namespace_probe
+
+// A private-fixture, bounded recursive read-only observation. No authority
+// derives from a return value. Handles remain alive until all checked
+// attachment and census observations finish; callers own the root handle.
+@repr(C)
+struct FsName { chars:[u16;16]=[0;16] }
+
+extern service TreeVolumeRead {
+    fn volume(h:u64, name:u64, len:u32, mut serial:u32,mut max_name:u32,mut flags:u32,mut fs:FsName,fs_len:u32)->i32 = "GetVolumeInformationByHandleW"
+}
+
+struct TreeDirectory { handle:u64, manifest:Manifest }
+struct TreeAttachment { handle:u64, parent:u64, parent_id:Identity, row:ObservedName, links:u32 }
+
+fn ntfs(h:u64)->bool needs { TreeVolumeRead } {
+    let serial:u32=0
+    let max_name:u32=0
+    let flags:u32=0
+    let fs=FsName {}
+    TreeVolumeRead.volume(h,0,0,mut serial,mut max_name,mut flags,mut fs,16)!=0 &&
+        fs.chars[0]==78 && fs.chars[1]==84 && fs.chars[2]==70 && fs.chars[3]==83 && fs.chars[4]==0
+}
+
+fn link_count(h:u64)->u32 needs { Census } {
+    let st=std.sys.WinFileStandardInfo {alloc_size:0,eof_size:0,num_links:0,delete_pending:0,dir:0,_pad:0}
+    if Census.standard(h,1,mut st,24)==0 || st.delete_pending!=0 { return 0 }
+    st.num_links
+}
+
+fn copy_row(row:ObservedName)->ObservedName {
+    ObservedName {units:row.units.clone(),id_low:row.id_low,id_high:row.id_high,attrs:row.attrs,changed:row.changed,line:row.line.clone()}
+}
+
+fn copy_manifest(m:Manifest)->Manifest {
+    let rows=Vec.new<ObservedName>()
+    for row in m.rows { rows.push(copy_row(row)) }
+    Manifest { parent:m.parent,rows,pages:m.pages }
+}
+
+fn tree_visit(h:u64,depth:u64,volume:u64,mut dirs:Vec<TreeDirectory>,mut entries:Vec<TreeAttachment>,mut handles:Vec<u64>)->bool needs { Census, AttachmentRead,StageRead,std.Unsafe } {
+    if depth>12 || dirs.len()>=64 || !private_stage_directory(h) { return false }
+    let .Some(m)=census(h) else { return false }
+    if m.parent.volume!=volume { return false }
+    for dir in dirs {if dir.manifest.parent==m.parent {return false}}
+    dirs.push(TreeDirectory {handle:h,manifest:copy_manifest(m)})
+    for row in m.rows {
+        if handles.len()>=128 { return false }
+        let .Some(child)=relative_open(h,row) else { return false }
+        handles.push(child)
+        if !attached(child,row,m.parent) {return false}
+        let links=link_count(child)
+        if links==0 {return false}
+        // These are exact entry attachments; directory-ID duplication
+        // refuses above, and file aliases remain distinct name slots.
+        entries.push(TreeAttachment {handle:child,parent:h,parent_id:m.parent,row:copy_row(row),links})
+        if (row.attrs & 16)!=0 && !tree_visit(child,depth+1,volume,mut dirs,mut entries,mut handles) {return false}
+    }
+    true
+}
+
+fn recheck_tree(dirs:Vec<TreeDirectory>,entries:Vec<TreeAttachment>)->bool needs { Census,AttachmentRead,StageRead,std.Unsafe } {
+    for e in entries {
+        if !attached(e.handle,e.row,e.parent_id) || link_count(e.handle)!=e.links {return false}
+        let .Some(now)=relative_open(e.parent,e.row) else {return false}
+        let same=attached(now,e.row,e.parent_id) && link_count(now)==e.links
+        let closed=AttachmentRead.close(now)!=0
+        if !same || !closed {return false}
+    }
+    for dir in dirs {
+        if !private_stage_directory(dir.handle) {return false}
+        let .Some(now)=census(dir.handle) else { return false }
+        if now.parent!=dir.manifest.parent || now.rows.len()!=dir.manifest.rows.len() {return false}
+        for row in dir.manifest.rows {
+            let seen:u64=0
+            for other in now.rows {if row.line==other.line && row.changed==other.changed {seen=seen+1}}
+            if seen!=1 {return false}
+        }
+    }
+    true
+}
+
+fn owned_links(entries:Vec<TreeAttachment>)->Option<u64> {
+    let ids=Vec.new<Identity>()
+    for item in entries {
+        if (item.row.attrs & 16)==0 {
+            let id=Identity {volume:item.parent_id.volume,low:item.row.id_low,high:item.row.id_high}
+            let count:u64=0
+            for e in entries {
+                if e.row.id_low==id.low && e.row.id_high==id.high && e.parent_id.volume==id.volume {
+                    // No directory may masquerade as a file alias. Every
+                    // occurrence must have an agreed independent link count,
+                    // file kind, attribute mask and raw change timestamp.
+                    if (e.row.attrs & 16)!=0 || e.links!=item.links || e.row.attrs!=item.row.attrs || e.row.changed!=item.row.changed {return .None}
+                    count=count+1
+                }
+            }
+            // Count only observed names inside this retained root, never
+            // search for missing aliases elsewhere on the volume.
+            if count!=item.links.to_u64() {return .None}
+            let known=false
+            for old in ids {if old==id {known=true}}
+            if !known {ids.push(id)}
+        }
+    }
+    .Some(ids.len())
+}
+
+fn tree_observation(root:u64,mut handles:Vec<u64>)->Option<str> needs { Census,AttachmentRead,StageRead,TreeVolumeRead,std.Unsafe } {
+    if !ntfs(root) {return .None}
+    let root_id=Identity {}
+    if Census.identity(root,18,mut root_id,24)==0 || (root_id.low==0 && root_id.high==0) {return .None}
+    let dirs=Vec.new<TreeDirectory>()
+    let entries=Vec.new<TreeAttachment>()
+    if !tree_visit(root,0,root_id.volume,mut dirs,mut entries,mut handles) {return .None}
+    if !recheck_tree(dirs,entries) {return .None}
+    let .Some(unique)=owned_links(entries) else {return .None}
+    let header=parent_line(root_id)
+    let out="$header\n"
+    for item in entries {
+        out.push("entry:${item.parent_id.low}:${item.parent_id.high}|${item.row.line}|${item.links}\n")
+    }
+    let dirs_count=dirs.len()
+    let files=entries.len()+1-dirs_count
+    out.push("tree:$dirs_count:$files:$unique\n")
+    .Some(out)
+}
+
+fn whole_tree(root:u64)->Option<str> needs { Census,AttachmentRead,StageRead,TreeVolumeRead,std.Unsafe } {
+    let handles=Vec.new<u64>()
+    let result=tree_observation(root,mut handles)
+    let closed=true
+    // Children before ancestors; no operation depends on a freed handle.
+    let n=handles.len()
+    while n>0 {
+        n=n-1
+        if AttachmentRead.close(handles[n])==0 {closed=false}
+    }
+    if closed {result} else {.None}
+}
