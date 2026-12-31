@@ -233,7 +233,7 @@ export function Miniatures() {
       <ul className="mt-5 grid grid-cols-1 gap-x-6 gap-y-7 min-[560px]:grid-cols-2 min-[1100px]:grid-cols-4">
         {mini.map(([title, caption], i) => (
           <li className="flex flex-col gap-1" key={title}>
-            <div className="flex h-[156px] flex-col overflow-clip rounded-[10px] border border-[#dedede] bg-white font-app text-[12px]/[17px] tracking-normal text-[#1b1b1b]">
+            <div className="flex min-h-[156px] flex-col overflow-clip rounded-[10px] border border-[#dedede] bg-white font-app text-[12px]/[17px] tracking-normal text-[#1b1b1b]">
               <p className="flex h-7 shrink-0 items-center justify-between border-b border-[#e6e6e7] px-2.5 text-[#5c5c5e]">
                 <span>
                   slay › <b className="font-medium text-[#1b1b1b]">{title}</b>
@@ -252,7 +252,7 @@ export function Miniatures() {
                       　No changes made
                     </span>
                   </div>
-                  <p className="flex gap-1 border-t border-site-rule px-2.5 py-2">
+                  <p className="flex flex-wrap gap-1 border-t border-site-rule px-2.5 py-2">
                     {["q", "↑", "↓", "/", "t", "Del"].map((k) => (
                       <kbd
                         key={k}
@@ -264,7 +264,7 @@ export function Miniatures() {
                   </p>
                 </>
               ) : i === 3 ? (
-                <div className="px-3 py-2 text-[11px]/[19px]">
+                <div className="px-3 py-2 text-[11px]/[17px]">
                   ./demo
                   {[
                     "alpha/node_modules",
@@ -317,7 +317,7 @@ export function Miniatures() {
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-1 flex-col gap-1.5 px-3 py-2.5">
+                <div className="flex flex-1 flex-col gap-1 px-3 py-1.5">
                   <p className="flex justify-between font-medium">
                     Folder activity
                     <span className="text-[11px] font-normal text-site-ink-2">
