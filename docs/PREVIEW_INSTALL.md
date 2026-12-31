@@ -7,11 +7,30 @@ public binary URL or signed-off cross-platform removal is implied.
 
 ## What the command does
 
-On Linux x86-64 and macOS arm64 (sh, Bash, zsh), or Windows x86-64
-(Windows PowerShell 5.1+), the single pasted shell command downloads the
-small Python bootstrap at an immutable Slay commit, compares its SHA-256
-with the digest in the command, then executes it. No remote code is piped to
-a shell. No administrator or sudo access is needed.
+On Linux x86-64 and macOS arm64 (**Bash or zsh**), or Windows x86-64
+(**Windows PowerShell 5.1+**), the short pasted command buffers the small
+reviewable launcher (`i.sh` or `i.ps1`) from the public Slay GitHub repository.
+The POSIX process substitution emits script text only after the whole HTTPS
+download succeeds and is nonempty; otherwise it emits a failing `return 1`.
+PowerShell buffers a complete successful, nonempty response before creating
+its script block. Both refuse redirects. The launcher executes in the caller
+shell/process so it can activate a verified current-session PATH. This is
+execution of downloaded code: only copy the reviewed pinned command below.
+
+The initial compact launcher is authenticated by HTTPS and the reviewed
+public Git commit reference, **not** a user-side inline launcher digest.
+The 16-character prefix in the short URL resolves to the full reviewed Git
+commit, and native CI compares actual public response bytes with that exact
+commit before executing the paste. The generator below reports the full commit,
+SHA-256 and launcher URL for independent review. If you require first-stage
+checksum verification on your own machine, use the longer direct Python
+bootstrap command in the following section. Neither method streams an
+unverified mutable remote script directly into a shell.
+
+Inside the reviewed launcher, the existing Python bootstrap is downloaded from
+its fixed full commit and independently compared against the pinned SHA-256
+`4919378788398ebdca8067fd2e09434b05aad93ffe4dc1b0d7dd8013730be5f5`
+before execution. No administrator or sudo access is needed.
 
 The command requires **Python 3.12+, Git, curl and Clang 16+** (POSIX also
 requires unzip and sha256sum or shasum). The bootstrap downloads the
@@ -42,19 +61,33 @@ scan-only and refuse native removal during the preview.
 
 ## Obtain the exact reviewed paste strings
 
-Do not invent a checksum, use a moving branch URL or use a draft that has
-not passed native acceptance. From a checkout of the exact reviewed wrapper
-commit run:
+Do not use a moving branch URL or a draft that has not passed native acceptance.
+From a checkout of the exact reviewed launcher commit run:
 
-    python tests/distribution/preview_commands.py --ref <full-reviewed-wrapper-commit> --print-commands
+    python tests/distribution/short_preview_commands.py --ref <full-reviewed-launcher-commit> --print-commands
 
-This emits the independently computed wrapper SHA-256, and the complete
-POSIX and PowerShell install and uninstall command strings. The repository's
-`Single-paste preview installer` workflow runs these exact strings inside
-disposable native runner homes, checks actual command resolution in the
-same shell, wrong wrapper digest refusal, colliding command preservation,
-retry refusal without overwrite, and recovery from a refused changed-file
-uninstall. Native release gates remain separate.
+This emits the short POSIX and PowerShell launch commands, their full Git
+reference, launcher URLs and exact SHA-256 values. Read the corresponding
+`i.sh` or `i.ps1` source at the full commit before trusting the initial HTTPS
+launcher. Native acceptance verifies the short public GitHub URLs match exact
+commit bytes directly, downloads fail closed, empty/partial response cannot
+execute, internal wrapper checksum is enforced, actual same-shell Slay
+resolution works, a colliding command is preserved, retry cannot overwrite,
+and guarded uninstall refuses changed owned files. No preview release asset or
+mutable URL is used.
+
+### Explicit first-stage checksum and matching uninstall
+
+The previous independently checksum-verifying Python bootstrap remains at
+`89542cf5135508de3d549ef7f9f05c87b7416a5e`. To generate the longer command
+that explicitly verifies its SHA-256 before executing, and the matching
+ownership-checked uninstall command:
+
+    python tests/distribution/preview_commands.py --ref 89542cf5135508de3d549ef7f9f05c87b7416a5e --print-commands
+
+The longer install uses no abbreviated launcher ref. It and the uninstall
+path were independently verified on three native platforms. Native release
+gates remain separate.
 
 No preview artifacts are uploaded as installable binaries. Previous Actions
 artifacts contain test receipts/measurements with retention expiry, not

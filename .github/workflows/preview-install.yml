@@ -2,7 +2,10 @@ name: Single-paste preview installer
 on:
   pull_request:
     paths:
+      - i.sh
+      - i.ps1
       - tools/preview_install.py
+      - tests/distribution/short_preview_commands.py
       - tests/distribution/preview_commands.py
       - .github/workflows/preview-install.yml
       - docs/PREVIEW_INSTALL.md
@@ -30,4 +33,4 @@ jobs:
         shell: bash
         env:
           PREVIEW_WRAPPER_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python tests/distribution/preview_commands.py --ref "$PREVIEW_WRAPPER_COMMIT"
+        run: python tests/distribution/short_preview_commands.py --ref "$PREVIEW_WRAPPER_COMMIT"
