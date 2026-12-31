@@ -1,6 +1,6 @@
 # Compatibility contract v1 · ADR 002 amendment
 
-Reference [npkill source](https://github.com/voidcosmos/npkill/tree/ca908483869c51ccf81dcde05a717c165b053785). This is the reference planning inventory and amended acceptance contract. Exact runtime evidence is tracked in [STATE.md](../STATE.md); the ADR 002 native practical scope remains pending implementation and acceptance. Reconcile upstream drift before release and add tickets for uncovered behavior. Preserve the invocation shape under the slay executable. No mandatory scan subcommand.
+Reference [npkill source](https://github.com/voidcosmos/npkill/tree/ca908483869c51ccf81dcde05a717c165b053785). This is the reference planning inventory and amended acceptance contract. Exact runtime evidence is tracked in [STATE.md](../STATE.md); the ADR 002 native practical scope is accepted for the exact candidate linked there, with the recorded conditional native fixture limitations and intentional compatibility bounds. Reconcile upstream drift before release and add tickets for uncovered behavior. Preserve the invocation shape under the slay executable. No mandatory scan subcommand.
 
 ## T000
 
@@ -40,7 +40,7 @@ Single actions, multi-select, range reversal, select all, clear and filtered bat
 
 ## T009
 
-Single shared guard policy for CLI and library, --dry-run simulation including delay, errors and per-item results. The owner-approved [ADR 002](12_PRACTICAL_REMOVAL_CONTRACT.md) amends the macOS/Windows acceptance model: trusted idle local-workspace permanent cleanup with explicit authorization, no-follow containment, identity/type revalidation and truthful partial failure; no required atomic staging, hostile-concurrency protection or guaranteed recovery on those hosts. Linux retains its stronger staged guard and existing tests. Implementation and native practical acceptance are pending; unsupported paths still refuse.
+Single shared guard policy for CLI and library, --dry-run simulation including delay, errors and per-item results. The owner-approved [ADR 002](12_PRACTICAL_REMOVAL_CONTRACT.md) amends the macOS/Windows acceptance model: trusted idle local-workspace permanent cleanup with explicit authorization, no-follow containment, identity/type revalidation and truthful partial failure; no required atomic staging, hostile-concurrency protection or guaranteed recovery on those hosts. Linux retains its stronger staged guard and existing tests. The applicable exact native practical acceptance cases have passed, with conditional fixture limits recorded in STATE and the case ledger; unsupported paths still refuse.
 
 ## T010
 

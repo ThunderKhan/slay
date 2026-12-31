@@ -1,6 +1,8 @@
 # ADR 002 · Practical native cleanup on trusted local workspaces
 
-**Decision: approved product scope; implementation and exact integrated acceptance pending.**
+**Decision: approved product scope; accepted under the revised practical native scope on exact runtime `57a1b92db217defad6b85bb2efaf85bf829ea79a`.**
+
+Exact runtime candidate `57a1b92db217defad6b85bb2efaf85bf829ea79a`, CI checkout `3806676ff67c6e71bf0eb040d9a041c0c38585ca` and tree `d4c15c7282be281b0a3a56aeea636bd6653fadd9` (the head and checkout trees are identical). [Slay CI 52972112526](https://github.com/ThunderKhan/slay/actions/runs/52972112526), [Distribution 52972112446](https://github.com/ThunderKhan/slay/actions/runs/52972112446) and [Completions 52972112449](https://github.com/ThunderKhan/slay/actions/runs/52972112449) passed all nine jobs. The [independent final acceptance ledger and raw archive](https://github.com/ThunderKhan/slay/blob/947fa6aeea3e02647142d3b7d1579ea2108e99c9/docs/evidence/T014_57A1B92_RESULTS.md) records the scoped cases, conditional native fixture limits, executable hashes and prior failed runs. [dedicated mounted-fixture run 52972816553](https://github.com/ThunderKhan/slay/actions/runs/52972816553) completed the separate final executable benchmark gate (see raw archive). Neither historical no-go research nor conditional native fixture unavailability is reclassified as successful verification.
 Amends the Windows/macOS part of [ADR 001](10_ARCHITECTURE_DECISION.md),
 [T009](tickets/T009_REMOVAL.md), [T013](tickets/T013_INTEGRATION.md) and
 [T014](tickets/T014_RELEASE.md). The repository owner selected an npkill-like
@@ -165,7 +167,7 @@ remain intact.
 This is a bounded contract for a local tool, not malware containment or an
 assertion that all platform primitives are equivalent.
 
-## Acceptance case matrix (not yet passed)
+## Acceptance case matrix (exact candidate and scope)
 
 All live checks use generated private fixtures under the test's temporary root.
 Never pass actual OS/home/system/checkout locations into a mutation test. Test
@@ -205,7 +207,9 @@ recorded preflight refusal proves only the refusal, not mutation or rollback.
 
 ## Integration and release gate
 
-Keep T013 in progress until exact new combined tree passes the appropriate
+The exact integrated ledger above records passing applicable revised cases, not a universal filesystem guarantee. the generated Windows target had no short 8.3 alias on the tested fixed NTFS volume, and malformed UTF-8 entry creation was rejected on the tested APFS volume; those contingent native mutation fixtures were not performed. Actual ordinary native identity, link/volume, reserve, refusal, authorization and scoped failure cases passed. Windows controlled final-root error injection after real child cleanup proves partial-result reporting, not a kernel failure or interruption; Darwin additionally observed actual native permission failure after child cleanup. Broader alias/filesystem claims require separate evidence. Ticket status is limited to this tested supported scope. No additional contract waivers or publication approval follow.
+
+For future revisions, keep T013 in progress until exact new combined tree passes the appropriate
 Linux/Windows/macOS native tests, real terminal and typed consumer/machine tests,
 pinned oracle and independent review of the changed guard. Keep T014 blocked
 until T013, all actual installed-product success policies, rejection of wrong
