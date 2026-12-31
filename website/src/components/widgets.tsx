@@ -164,6 +164,8 @@ export function Reveal({
 }) {
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const container = grid.current;
+    if (!container || typeof IntersectionObserver !== "function") return;
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((e) => {
         if (e.isIntersecting) {
@@ -172,8 +174,14 @@ export function Reveal({
         }
       });
     });
-    for (const child of grid.current!.children) observer.observe(child);
-    return () => observer.disconnect();
+    for (const child of container.children) observer.observe(child);
+    // Start from readable static content. Hide off-screen cards only after
+    // hydration has successfully attached the reveal observer.
+    container.setAttribute("data-reveal-ready", "");
+    return () => {
+      observer.disconnect();
+      container.removeAttribute("data-reveal-ready");
+    };
   }, []);
   return (
     <div ref={grid} className={className}>
