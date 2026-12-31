@@ -88,7 +88,7 @@ export function Ports() {
           <div
             role="tablist"
             aria-label="Example output modes"
-            className="flex min-w-0 flex-1 gap-0.5"
+            className="flex min-w-0 flex-1 gap-0.5 max-[540px]:flex-wrap"
           >
             {outputModes.map(([name], i) => (
               <button
@@ -109,9 +109,9 @@ export function Ports() {
                       [next].focus();
                   }
                 }}
-                className="group flex h-[34px] min-w-0 flex-[0_1_180px] items-center gap-2 rounded-t-[8px] px-3 text-[13px] text-site-ink-2 hover:text-site-ink aria-selected:bg-white aria-selected:text-site-ink max-[540px]:min-w-max max-[540px]:flex-[1_1_auto] max-[540px]:gap-1 max-[540px]:px-1.5"
+                className="group flex h-[34px] min-w-0 flex-[0_1_180px] items-center gap-2 rounded-t-[8px] px-3 text-[13px] text-site-ink-2 hover:text-site-ink aria-selected:bg-white aria-selected:text-site-ink max-[540px]:min-w-max max-[540px]:flex-[1_1_auto] max-[540px]:gap-[4px] max-[540px]:px-[6px]"
               >
-                <i className="size-[9px] flex-none bg-site-pale-3 group-aria-selected:bg-site-cobalt max-[540px]:size-2" />
+                <i className="size-[9px] flex-none bg-site-pale-3 group-aria-selected:bg-site-cobalt max-[540px]:size-[8px]" />
                 <span className="truncate">
                   {name}
                 </span>

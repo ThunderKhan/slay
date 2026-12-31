@@ -128,14 +128,14 @@ $ slay --dry-run
               <br />
               <span className="text-site-ink-2">Use matching ecosystem rules.</span>
             </p>
-            <div className="mt-0.5 max-w-64">
-              <div className="flex gap-1">
+            <div className="mt-0.5 w-full min-w-0 max-w-64">
+              <div className="flex gap-[4px]">
                 {Array.from({ length: 20 }, (_, i) => (
-                  <i key={i} className={"aspect-square flex-1 " + (i < 2 ? "bg-site-cobalt" : "border border-site-mark")} />
+                  <i key={i} className={"aspect-square min-w-0 flex-1 " + (i < 2 ? "bg-site-cobalt" : "border border-site-mark")} />
                 ))}
               </div>
-              <p className="mt-1.5 flex justify-between text-[13px]/[18px] text-site-ink-2">
-                0<b className="text-site-ink">2 selected</b>20
+              <p className="mt-1.5 flex flex-wrap justify-between gap-x-[4px] gap-y-[2px] text-[13px]/[18px] text-site-ink-2">
+                0<b className="min-w-0 break-words text-center text-site-ink">2 selected</b>20
               </p>
             </div>
           </div>

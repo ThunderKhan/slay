@@ -81,11 +81,11 @@ export function Hero() {
           <p className="text-[14px]/[19px] text-site-ink-2">
             Support for development ecosystems you already use
           </p>
-          <ul className="grid w-[min(1100px,100%)] grid-cols-[repeat(5,44px)] justify-center gap-x-[clamp(4px,3vw,28px)] gap-y-[18px] lg:flex lg:justify-between">
+          <ul className="grid w-[min(1100px,100%)] grid-cols-[repeat(5,minmax(0,44px))] justify-center gap-x-[clamp(4px,3vw,28px)] gap-y-[18px] lg:flex lg:justify-between">
             {tools.map((name, i) => (
-              <li key={name} className="flex w-11 flex-col items-center justify-center gap-1">
+              <li key={name} className="flex w-full min-w-0 flex-col items-center justify-center gap-1 lg:w-11">
                 <Mark index={i} className="size-[30px] max-sm:size-[26px]" />
-                <span className="text-[10px] text-site-ink-2 text-center">{name}</span>
+                <span className="max-w-full break-words text-[10px] text-site-ink-2 text-center">{name}</span>
               </li>
             ))}
           </ul>
