@@ -88,6 +88,71 @@ fn search_bound_end(text: str, at: u64) -> Option<u64> {
     if j < text.len() && text.byte(j) == 125 { .Some(j+1) } else { .None }
 }
 
+// Original legacy UTF-16 units at the edges of a single literal token.
+// A supplementary UTF-8 scalar contributes its high and low units.
+fn search_units(cp: u32) -> (u32, u32) {
+    if cp <= 65535 { return (cp, cp) }
+    let offset = cp - 65536
+    (0xD800 + offset / 1024, 0xDC00 + offset % 1024)
+}
+
+fn search_partition(unit: u32) -> u32 {
+    if unit <= 0xD7FF { 0 } else if unit <= 0xDFFF { 1 } else { 2 }
+}
+
+// Emit one original UTF-16 unit as a literal atom in the native alphabet.
+// No raw class metacharacters may become operators.
+fn append_search_literal_unit(mut out: str, unit: u32) {
+    if unit >= 0xD800 && unit <= 0xDFFF {
+        std.text.push_scalar(mut out, 0xF0000 + unit - 0xD800)
+    } else if unit <= 255 { append_search_byte(mut out, unit) }
+    else {
+        let digits = "0123456789ABCDEF"
+        out.push(r#"\u"#)
+        out.push_byte(digits.byte((unit / 4096).to_u64()))
+        out.push_byte(digits.byte(((unit / 256) % 16).to_u64()))
+        out.push_byte(digits.byte(((unit / 16) % 16).to_u64()))
+        out.push_byte(digits.byte((unit % 16).to_u64()))
+    }
+}
+
+fn append_search_interval(mut out: str, lo: u32, hi: u32) {
+    append_search_literal_unit(mut out, lo)
+    if lo != hi {
+        out.push("-")
+        append_search_literal_unit(mut out, hi)
+    }
+}
+
+// The source atom before a pending dash has already been emitted. Its
+// endpoint (and the next atom's endpoint) can harmlessly be repeated as
+// class members. Split only known ascending intervals at the discontinuity
+// of the original UTF-16 order. Unknown set endpoints and reverse ranges
+// are refused rather than accidentally widening the result via PUA order.
+fn finish_search_range(mut out: str, start: Option<u32>, end: Option<u32>) -> bool {
+    let .Some(lo) = start else { return false }
+    let .Some(hi) = end else { return false }
+    if lo > hi { return false }
+    if search_partition(lo) == search_partition(hi) { out.push("-"); return true }
+    if lo <= 0xD7FF {
+        append_search_interval(mut out, lo, if hi < 0xD7FF { hi } else { 0xD7FF })
+    }
+    if lo <= 0xDFFF && hi >= 0xD800 {
+        append_search_interval(mut out, if lo > 0xD800 { lo } else { 0xD800 },
+                                       if hi < 0xDFFF { hi } else { 0xDFFF })
+    }
+    if hi >= 0xE000 {
+        append_search_interval(mut out, if lo > 0xE000 { lo } else { 0xE000 }, hi)
+    }
+    true
+}
+
+fn search_atom_tail(first: Option<u32>, last: Option<u32>) -> bool {
+    let .Some(a) = first else { return false }
+    let .Some(b) = last else { return false }
+    a != b
+}
+
 // The reference calls new RegExp(text, 'i') without the Unicode flag. Its
 // decimal digits are ASCII; its whitespace is ECMAScript WhiteSpace plus
 // LineTerminator (including BOM, excluding NEXT LINE). The native matcher's
@@ -101,30 +166,40 @@ fn search_pattern(text: str) -> Option<str> {
     let out = "(?iR)"
     let escaped = false
     let in_class = false
-    let class_first = false
+    let class_can_range = false
+    let class_last: Option<u32> = .None
     let dash = false
     let dotall = false
+    let multiline = false
     let dot_modes = Vec.new<bool>()
+    let multiline_modes = Vec.new<bool>()
     let white = r#"\x09-\x0D\x20\xA0\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}"#
     let i: u64 = 0
     while i < text.len() {
         let cp = std.text.scalar_at(text, i)
         i += std.text.scalar_len(text.byte(i))
         if escaped {
+            // Preserve the existing spelling, and retain the original
+            // class-edge units before remapping to the native alphabet.
+            let piece = ""
+            let scalar: Option<u32> = .None
+            let first: Option<u32> = .None
+            let last: Option<u32> = .None
             match cp {
-                98 => { if in_class { out.push(r#"\x08"#) } else { out.push(r#"\b"#) } },
-                66 => { if in_class { out.push(r#"\x42"#) } else { out.push(r#"\B"#) } },
+                98 => { if in_class { piece.push(r#"\x08"#); scalar = .Some(8) } else { piece.push(r#"\b"#) } },
+                66 => { if in_class { piece.push(r#"\x42"#); scalar = .Some(66) } else { piece.push(r#"\B"#) } },
                 117 | 120 => {
                     let width: u64 = if cp == 117 { 4 } else { 2 }
                     if search_hex(text, i, width) is .Some(value) {
+                        scalar = .Some(value)
                         if value >= 0xD800 && value <= 0xDFFF {
-                            std.text.push_scalar(mut out, 0xF0000 + value - 0xD800)
+                            std.text.push_scalar(mut piece, 0xF0000 + value - 0xD800)
                         } else {
-                            if cp == 117 { out.push(r#"\u"#) } else { out.push(r#"\x"#) }
-                            out.push(text[i..i+width])
+                            if cp == 117 { piece.push(r#"\u"#) } else { piece.push(r#"\x"#) }
+                            piece.push(text[i..i+width])
                         }
                         i += width
-                    } else { append_search_byte(mut out, cp) }
+                    } else { append_search_byte(mut piece, cp); scalar = .Some(cp) }
                 },
                 99 => {
                     // \cX is a control letter. Annex B also permits digits
@@ -133,9 +208,11 @@ fn search_pattern(text: str) -> Option<str> {
                     let next: u32 = if i < text.len() { text.byte(i).to_u32() } else { 0 }
                     if (next >= 65 && next <= 90) || (next >= 97 && next <= 122) ||
                        (in_class && ((next >= 48 && next <= 57) || next == 95)) {
-                        append_search_byte(mut out, next % 32); i += 1
+                        append_search_byte(mut piece, next % 32); scalar = .Some(next % 32); i += 1
                     } else {
-                        append_search_byte(mut out, 92); append_search_byte(mut out, 99)
+                        append_search_byte(mut piece, 92); append_search_byte(mut piece, 99)
+                        // The malformed escape emits two literals but is
+                        // not an unambiguous range endpoint.
                     }
                 },
                 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 => {
@@ -143,7 +220,7 @@ fn search_pattern(text: str) -> Option<str> {
                     // decimal escapes are bounded octal or identity 8/9.
                     // A zero-prefixed escape is octal even with a group.
                     if !in_class && may_capture && cp != 48 { return .None }
-                    if cp >= 56 { append_search_byte(mut out, cp) }
+                    if cp >= 56 { append_search_byte(mut piece, cp); scalar = .Some(cp) }
                     else {
                         let value = cp - 48
                         let max: u64 = if cp <= 51 { 3 } else { 2 }
@@ -152,43 +229,74 @@ fn search_pattern(text: str) -> Option<str> {
                             value = value * 8 + text.byte(i).to_u32() - 48
                             i += 1; digits += 1
                         }
-                        append_search_byte(mut out, value)
+                        append_search_byte(mut piece, value); scalar = .Some(value)
                     }
                 },
-                100 => { out.push("[0-9]") },
-                68 => { out.push("[^0-9]") },
-                115 => { out.push("["); out.push(white); out.push("]") },
-                83 => { out.push("[^"); out.push(white); out.push("]") },
-                119 | 87 | 110 | 114 | 116 | 102 | 118 => {
-                    out.push("\\"); append_search_unit(mut out, cp)
+                100 => { piece.push("[0-9]") },
+                68 => { piece.push("[^0-9]") },
+                115 => { piece.push("["); piece.push(white); piece.push("]") },
+                83 => { piece.push("[^"); piece.push(white); piece.push("]") },
+                119 | 87 => { piece.push("\\"); append_search_unit(mut piece, cp) },
+                110 | 114 | 116 | 102 | 118 => {
+                    piece.push("\\"); append_search_unit(mut piece, cp)
+                    let control: u32 = match cp { 110 => 10, 114 => 13, 116 => 9, 102 => 12, _ => 11 }
+                    scalar = .Some(control)
                 },
                 _ => {
                     if cp == 107 && may_capture { return .None }
                     // Other escapes are identity escapes in legacy JS. A
                     // non-ASCII literal is preserved as matching units.
-                    if cp < 128 { append_search_byte(mut out, cp) }
-                    else { append_search_unit(mut out, cp) }
+                    if cp < 128 { append_search_byte(mut piece, cp) }
+                    else { append_search_unit(mut piece, cp) }
+                    scalar = .Some(cp)
                 }
             }
             escaped = false
-            if in_class { class_first = false; dash = false }
+            if in_class {
+                if scalar is .Some(value) {
+                    let (a, b) = search_units(value)
+                    first = .Some(a); last = .Some(b)
+                }
+                if dash && !finish_search_range(mut out, class_last, first) { return .None }
+                class_can_range = !dash || search_atom_tail(first, last)
+                if class_can_range { class_last = last } else { class_last = .None }
+                dash = false
+            }
+            out.push(piece)
         } else if cp == 92 { escaped = true }
         else if in_class {
-            match cp {
-                93 => { out.push("]"); in_class = false },
-                91 => { out.push(r#"\x5B"#) },
-                38 => { out.push(r#"\x26"#) },
-                126 => { out.push(r#"\x7E"#) },
-                // A leading hyphen is an atom, not a Rust-style literal run.
-                // Any immediately repeated dash is the next range atom.
-                45 => {
-                    if class_first || dash { out.push(r#"\x2D"#); dash = false }
-                    else { out.push("-"); dash = true }
-                },
-                _ => { append_search_unit(mut out, cp) }
+            if cp == 93 {
+                if dash { out.push(r#"\x2D"#) }
+                out.push("]"); in_class = false; dash = false
+                class_last = .None; class_can_range = false
+            } else if cp == 45 {
+                // A pending delimiter must be completed by a known original
+                // endpoint. A leading dash or one after a completed range
+                // is an atom; a trailing delimiter is handled above.
+                if dash {
+                    if !finish_search_range(mut out, class_last, .Some(45)) { return .None }
+                    out.push(r#"\x2D"#); dash = false
+                    class_last = .None; class_can_range = false
+                } else if class_can_range { dash = true }
+                else {
+                    out.push(r#"\x2D"#)
+                    class_last = .Some(45); class_can_range = true
+                }
+            } else {
+                let (a, b) = search_units(cp)
+                if dash && !finish_search_range(mut out, class_last, .Some(a)) { return .None }
+                match cp {
+                    91 => { out.push(r#"\x5B"#) },
+                    38 => { out.push(r#"\x26"#) },
+                    126 => { out.push(r#"\x7E"#) },
+                    _ => { append_search_unit(mut out, cp) }
+                }
+                // A single atom used as a range end is consumed. If it
+                // was supplementary, its second unit starts the next atom.
+                class_can_range = !dash || a != b
+                if class_can_range { class_last = .Some(b) } else { class_last = .None }
+                dash = false
             }
-            if cp != 45 { dash = false }
-            class_first = false
         } else if cp == 91 {
             // JS sees the first "]" as the class end. The pinned matcher
             // normally treats it as the first literal instead, so spell the
@@ -200,7 +308,7 @@ fn search_pattern(text: str) -> Option<str> {
             } else {
                 out.push("[")
                 if i < text.len() && text.byte(i) == 94 { out.push("^"); i += 1 }
-                in_class = true; class_first = true; dash = false
+                in_class = true; class_last = .None; class_can_range = false; dash = false
             }
         } else if cp == 93 { out.push(r#"\x5D"#) }
         else if cp == 123 {
@@ -208,29 +316,61 @@ fn search_pattern(text: str) -> Option<str> {
                 out.push(text[i-1..end]); i = end
             } else { append_search_byte(mut out, 123) }
         } else if cp == 125 { append_search_byte(mut out, 125) }
-        else if cp == 46 && !dotall {
+        else if (cp == 94 || cp == 36) && multiline {
+            // Native line assertions disagree with the reference on Unicode
+            // separators and between CR/LF. Never return a partial match set.
+            return .None
+        } else if cp == 46 && !dotall {
             // JS dot excludes all four LineTerminator scalars, not only CR/LF.
             out.push(r#"[^\x0A\x0D\x{2028}\x{2029}]"#)
         } else if cp == 40 {
-            // Scoped JS (?ims-ims:...) modifiers preserve the outer dot mode
+            // Scoped JS (?ims-ims:...) modifiers preserve the outer modes
             // after the closing parenthesis; let the native parser validate.
             dot_modes.push(dotall)
+            multiline_modes.push(multiline)
             if i < text.len() && text.byte(i) == 63 {
-                let j = i + 1
-                let enabled = true
-                let modified = dotall
-                while j < text.len() {
-                    let b = text.byte(j)
-                    if b == 45 { enabled = false }
-                    else if b == 115 { modified = enabled }
-                    else if b != 105 && b != 109 { break }
-                    j += 1
-                }
-                if j < text.len() && text.byte(j) == 58 { dotall = modified }
+                if i + 1 >= text.len() { return .None }
+                let mark = text.byte(i+1)
+                if mark == 105 || mark == 109 || mark == 115 || mark == 45 {
+                    let j = i + 1
+                    let enabled = true
+                    let modified = dotall
+                    let modified_multiline = multiline
+                    let saw_i = false
+                    let saw_s = false
+                    let saw_m = false
+                    let after_minus = false
+                    while j < text.len() {
+                        let b = text.byte(j)
+                        if b == 45 {
+                            if !enabled { return .None }
+                            enabled = false
+                        } else if b == 105 {
+                            if saw_i { return .None }
+                            saw_i = true
+                            if !enabled { after_minus = true }
+                        } else if b == 115 {
+                            if saw_s { return .None }
+                            saw_s = true; modified = enabled
+                            if !enabled { after_minus = true }
+                        } else if b == 109 {
+                            if saw_m { return .None }
+                            saw_m = true; modified_multiline = enabled
+                            if !enabled { after_minus = true }
+                        } else { break }
+                        j += 1
+                    }
+                    // Only the JS scoped i/m/s syntax. Native-only flags or
+                    // global flags would bypass the tracked anchor scope.
+                    if j >= text.len() || text.byte(j) != 58 ||
+                       (!saw_i && !saw_s && !saw_m) || (!enabled && !after_minus) { return .None }
+                    dotall = modified; multiline = modified_multiline
+                } else if mark != 58 && mark != 61 && mark != 33 && mark != 60 { return .None }
             }
             out.push("(")
         } else if cp == 41 {
             dotall = dot_modes.pop() ?? false
+            multiline = multiline_modes.pop() ?? false
             out.push(")")
         } else { append_search_unit(mut out, cp) }
         // Match the pinned const-bounded parser's input ceiling. Avoid building
@@ -409,5 +549,47 @@ test "legacy escape literals, counted bounds and octal stay in the linear matche
     let too_long = ""
     for i in 0..4097 { too_long.push("a") }
     update_search(mut s, too_long)
+    assert visible(rows, s).is_empty()
+}
+
+
+test "mixed UTF16 ranges split before remapping and ambiguous anchors refuse" {
+    let rows: Vec<Row> = [
+        Row {path: "x퟿y", reason: ""},
+        Row {path: "xy", reason: ""},
+        Row {path: "xy", reason: ""},
+        Row {path: "x𐀀y", reason: ""},
+        Row {path: "x𐏿y", reason: ""},
+        Row {path: "x𐐀y", reason: ""},
+        Row {path: "x􏿿y", reason: ""},
+        Row {path: "x😀y", reason: ""},
+        Row {path: "x\nAy", reason: ""},
+        Row {path: "x^y", reason: ""},
+        Row {path: "x$y", reason: ""},
+        Row {path: "xay", reason: ""}
+    ]
+    let s = Search {}
+    update_search(mut s, r#"x[\uD7FF-\uD800].?y"#)
+    let lower_and_surrogate = visible(rows, s)
+    assert lower_and_surrogate.len() == 3 && lower_and_surrogate[0] == 0 &&
+           lower_and_surrogate[1] == 3 && lower_and_surrogate[2] == 4
+    update_search(mut s, r#"x.?[\uDFFF-\uE000]y"#)
+    let surrogate_and_upper = visible(rows, s)
+    assert surrogate_and_upper.len() == 3 && surrogate_and_upper[0] == 1 &&
+           surrogate_and_upper[1] == 4 && surrogate_and_upper[2] == 6
+    update_search(mut s, r#"x[\uD7FF-\uE000].?y"#)
+    assert visible(rows, s).len() == 7
+    update_search(mut s, r#"x[\uE000-\uDFFF].?y"#)
+    assert visible(rows, s).is_empty()
+    update_search(mut s, r#"x[^\w-\uD800]y"#)
+    assert visible(rows, s).is_empty()
+    update_search(mut s, r#"(?m:^Ay)"#)
+    assert visible(rows, s).is_empty()
+    update_search(mut s, r#"(?m:(?-m:y$))"#)
+    assert visible(rows, s).len() == rows.len()
+    update_search(mut s, r#"(?m:x[\^$]y)"#)
+    let literal_anchor = visible(rows, s)
+    assert literal_anchor.len() == 2 && literal_anchor[0] == 9 && literal_anchor[1] == 10
+    update_search(mut s, r#"(?m)xay"#)
     assert visible(rows, s).is_empty()
 }

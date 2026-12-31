@@ -28,8 +28,8 @@ filesystem are never rewritten.
 The matcher remains linear; a raw pattern or an expanded representation over
 4,096 bytes is refused. This is not a general ECMAScript parser. General
 lookarounds/backreferences, ambiguous decimal/named escapes with groups,
-arbitrary ranges spanning surrogate and non-surrogate characters, and other
-grammar edge cases are not covered.
+class ranges without two known scalar/unit endpoints, active multiline
+anchors, and other grammar edge cases are not covered.
 
 `python3 tests/integration/search_classes.py /absolute/path/to/slay /path/to/pinned-npkill`
 replays the real TUI in a private POSIX terminal and compares which rows appear
@@ -125,6 +125,48 @@ unit jobs exposed a pure fixture typo (two x characters instead of the
 required three); the correction does not change runtime code. All three
 installed-executable distribution jobs passed on that implementation. The
 corrected exact revision must still pass the full hosted matrix.
+
+## Mixed UTF-16 intervals and multiline assertions
+
+A legacy bracket range is ordered by its original UTF-16 units, not by the
+native private-use representation. A valid ascending interval that crosses
+the surrogate block is split into the BMP-below, surrogate and BMP-above
+intersections. The surrogate intersection alone maps to the reserved
+matching scalars. All pieces remain members of the same positive or
+negated class, with the original case rules and no path rewriting. A
+reversed interval is invalid before mapping and must not become a valid
+range in the native private-use order. A range endpoint that cannot identify
+one original unit (such as a class escape) is refused, including within a
+negated class. Consecutive ranges consume their endpoint; a following
+hyphen can be a literal atom. A supplementary literal contributes its
+original two units; the remaining unit after a range endpoint is still
+a separate class member. This is bounded lexical translation, not a full
+ECMAScript parser.
+
+The native multiline assertions do not recognize U+2028/U+2029 as line
+terminators or the interior of CRLF in the same way as JavaScript.
+Rather than silently present an incorrect subset, Slay refuses patterns with
+an unescaped ^ or $ in an effectively enabled scoped multiline region.
+Scoped modifiers preserve the outer modes across groups; a nested
+disable of m permits ordinary anchors, and m without an active anchor,
+escaped anchors, and anchors inside bracket classes remain usable.
+Only scoped i/m/s modifiers are recognized; the native-only/global
+modifier spellings are not a workaround. This intentionally leaves active
+multiline-anchor parity unsupported. Other unproved grammar cases remain
+outside the supported subset.
+
+The test-only probe [52958984867](https://github.com/ThunderKhan/slay/actions/runs/52958984867)
+on green escape revision f0b0c retained all 131 earlier equalities and five
+refusals, but matched 6 of 15 additional expressions on 22 private UTF-8
+paths. It demonstrated both missing rows and dangerous search-result
+overmatches (an invalid reversed E000–DFFF range became valid after
+mapping). Three active multiline-anchor cases diverged. The follow-up
+candidate now compares 25 additional equality expressions on 28 private
+paths, with seven separately deliberate refusals that must match in the
+pinned reference but yield no Slay rows. The complete candidate native and
+reference checks are pending. No cleanup keys are sent; fixture marker
+bytes and terminal state must remain unchanged. Search results never
+authorize a removal.
 
 ## Reproducible dependency
 

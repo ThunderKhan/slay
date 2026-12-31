@@ -75,7 +75,8 @@ UNSUPPORTED = [r"x(a)\1y", r"x(?<one>a)\k<one>y", r"x(?=a)ay",
 RANGE_CHARS = ["\ud7fe", "\ud7ff", "\ue000", "\ue001", "\uffff",
                "\U00010000", "\U000103ff", "\U00010400", "\U0010ffff",
                "😀", "a", "A", "A\n", "A\r", "A\u2028", "A\u2029",
-               "A\r\n", "\nA", "\rA", "\u2028A", "\u2029A", "\r\nA"]
+               "A\r\n", "\nA", "\rA", "\u2028A", "\u2029A", "\r\nA",
+               "^", "$", "-", "3", "\U000f0000", "\U000f0400"]
 RANGE_PATTERNS = [r"x[\uD7FF-\uD800].?y",
                   r"x.?[\uDFFF-\uE000]y",
                   r"x[\uD800-\uE000].?y",
@@ -86,9 +87,25 @@ RANGE_PATTERNS = [r"x[\uD7FF-\uD800].?y",
                   r"x[\uD7FF-\uE000]y",
                   r"x[\uD7FF-\uD800][\uDC00-\uDFFF]y",
                   "x[\ud7ff-\\uD800].?y",
-                  r"(?m:^Ay)", r"(?m:xA$)",
-                  r"(?m:xA$\r^$\ny)", r"/node_modules$",
-                  r"^.*?/node_modules$"]
+                  "x[\ud7ff-𐀀].?y", "x[𐏿-\\uE000].?y",
+                  r"x[\uD7FF-\uD800-\uE000].?y",
+                  r"x[\uD800-\uD800].?y", r"x[\uE000-\uE000]y",
+                  r"x[\x61-\uD800].?y",
+                  r"/node_modules$", r"^.*?/node_modules$",
+                  r"(?m:x[\^$]y)", r"(?m:x\^y)",
+                  r"(?m:(?-m:/node_modules$))",
+                  r"(?m:x.?y)/node_modules$",
+                  r"(?m)Ay", r"(?Rm:^Ay)", r"(?mm:^Ay)"]
+
+# Active multiline anchors cannot be represented by the native assertions
+# without losing the Unicode/CRLF distinctions. Class-set range endpoints do
+# not identify one UTF-16 unit. These cases must fail closed, not silently
+# return the wrong subset or widen a negated filter.
+RANGE_UNSUPPORTED = [r"(?m:^Ay)", r"(?m:xA$)",
+                     r"(?m:xA$\r^$\ny)",
+                     r"x[\w-\uD800]y", r"x[\uD800-\w]y",
+                     r"x[^\w-\uD800]y",
+                     r"(?m:(?-m:^xAy)|^Ay)"]
 
 ORACLE = """
 import {pathToFileURL} from 'node:url';
@@ -162,7 +179,7 @@ def exercise(binary, reference, chars, patterns, unsupported):
 
 def main(binary, reference):
     exercise(binary, reference, CHARS, PATTERNS, UNSUPPORTED)
-    exercise(binary, reference, RANGE_CHARS, RANGE_PATTERNS, [])
+    exercise(binary, reference, RANGE_CHARS, RANGE_PATTERNS, RANGE_UNSUPPORTED)
 
 
 if __name__ == "__main__":
