@@ -33,7 +33,7 @@ extern service StageRead {
     fn release(p: u64) -> u64 = "LocalFree"
 }
 
-fn exact_owner_descriptor(sd: u64, owner: u64, dacl: u64, user: u64) -> bool needs { StageRead, std.Unsafe } {
+fn exact_owner_descriptor(sd: u64, owner: u64, dacl: u64, user: u64, ace_flags:u8) -> bool needs { StageRead, std.Unsafe } {
     if sd == 0 || owner == 0 || dacl == 0 || StageRead.valid_sid(owner) == 0 || StageRead.equal_sid(owner, user) == 0 { return false }
     let flags: u16 = 0
     let revision: u32 = 0
@@ -46,11 +46,11 @@ fn exact_owner_descriptor(sd: u64, owner: u64, dacl: u64, user: u64) -> bool nee
     let header = std.ffi.Ptr.from_raw<AllowAce>(p).read()
     // Precisely our explicit inheritable allow ACE, not inherited, object-
     // specific, callback, or inherit-only. FILE_ALL_ACCESS is already mapped.
-    if header.kind != 0 || header.flags != 3 || header.mask != 0x001F01FF || header.length.to_u32() != 8 + StageRead.sid_length(user) { return false }
+    if header.kind != 0 || header.flags != ace_flags || header.mask != 0x001F01FF || header.length.to_u32() != 8 + StageRead.sid_length(user) { return false }
     StageRead.valid_sid(p+8) != 0 && StageRead.equal_sid(p+8, user) != 0
 }
 
-fn private_with_token(handle: u64, token: u64) -> bool needs { StageRead, std.Unsafe } {
+fn private_with_token(handle: u64, token: u64, ace_flags:u8) -> bool needs { StageRead, std.Unsafe } {
     let buffer = TokenUserBuffer {}
     let cap = std.mem.size_of<TokenUserBuffer>().to_u32()
     let used: u32 = 0
@@ -64,17 +64,17 @@ fn private_with_token(handle: u64, token: u64) -> bool needs { StageRead, std.Un
     let sd: u64 = 0
     // SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION.
     if StageRead.security(handle, 1, 5, mut owner, 0, mut dacl, 0, mut sd) != 0 { return false }
-    let accepted = exact_owner_descriptor(sd, owner, dacl, user)
+    let accepted = exact_owner_descriptor(sd, owner, dacl, user,ace_flags)
     let freed = StageRead.release(sd)
     accepted && freed == 0
 }
 
-fn private_stage_directory(handle: u64) -> bool needs { StageRead, std.Unsafe } {
+fn private_member(handle:u64,directory:bool)->bool needs { StageRead,std.Unsafe } {
     if !std.os.windows() || handle == 0 { return false }
     let tag = std.sys.WinFileAttrTagInfo {attrs:0, reparse_tag:0}
-    if StageRead.tag(handle, 9, mut tag, 8) == 0 || (tag.attrs & 0x410) != 0x10 || tag.reparse_tag != 0 { return false }
+    if StageRead.tag(handle, 9, mut tag, 8) == 0 || (tag.attrs & 0x400)!=0 || ((tag.attrs & 16)!=0)!=directory || tag.reparse_tag != 0 { return false }
     let standard = std.sys.WinFileStandardInfo {alloc_size:0,eof_size:0,num_links:0,delete_pending:0,dir:0,_pad:0}
-    if StageRead.standard(handle, 1, mut standard, 24) == 0 || standard.dir == 0 || standard.delete_pending != 0 { return false }
+    if StageRead.standard(handle, 1, mut standard, 24) == 0 || (standard.dir!=0)!=directory || standard.delete_pending != 0 || standard.num_links==0 { return false }
     // Do not mistake the primary user for an impersonated thread's identity.
     // Only ERROR_NO_TOKEN permits fallback to the process token.
     let thread_token: u64 = 0
@@ -85,7 +85,11 @@ fn private_stage_directory(handle: u64) -> bool needs { StageRead, std.Unsafe } 
     if StageRead.last_error() != 1008 { return false }
     let token: u64 = 0
     if StageRead.process_token(StageRead.process(), 8, mut token) == 0 { return false }
-    let accepted = private_with_token(handle, token)
+    let flags:u8=if directory {3} else {0}
+    let accepted = private_with_token(handle, token,flags)
     let closed = StageRead.close(token)
     accepted && closed != 0
 }
+
+fn private_stage_directory(handle:u64)->bool needs { StageRead,std.Unsafe } { private_member(handle,true) }
+fn private_stage_file(handle:u64)->bool needs { StageRead,std.Unsafe } { private_member(handle,false) }

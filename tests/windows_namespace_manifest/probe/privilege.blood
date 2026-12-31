@@ -1,0 +1,67 @@
+namespace namespace_probe
+
+// Only read current token privilege assignment and state. This program never
+// adjusts, enables, disables, duplicates, or impersonates tokens.
+@repr(C)
+struct PrivilegeBuffer { words:[u32;768]=[0;768] }
+@repr(C)
+struct Luid { low:u32=0, high:u32=0 }
+
+extern service PrivilegeRead {
+    fn privileges(token:u64,kind:u32,mut value:PrivilegeBuffer,cap:u32,mut used:u32)->i32 = "GetTokenInformation"
+    fn lookup(system:u64,@ptr name:[u16],mut value:Luid)->i32 = "LookupPrivilegeValueW"
+}
+
+fn token_observation(token:u64)->Option<str> needs { PrivilegeRead } {
+    let raw=PrivilegeBuffer {}
+    let cap=std.mem.size_of<PrivilegeBuffer>().to_u32()
+    let used:u32=0
+    if PrivilegeRead.privileges(token,3,mut raw,cap,mut used)==0 || used<4 || used>cap {return .None}
+    let count=raw.words[0].to_u64()
+    if count>(used.to_u64()-4)/12 {return .None}
+    // These are high-impact filesystem/security privileges. Query assignment
+    // as well as enabled state; a currently disabled assignment is not absence.
+    let names:Vec<str>=["SeBackupPrivilege","SeRestorePrivilege","SeTakeOwnershipPrivilege","SeManageVolumePrivilege","SeSecurityPrivilege"]
+    let result=""
+    let present:u64=0
+    let enabled:u64=0
+    for name in names {
+        let bytes=std.bytes.of_str(name)
+        if bytes.len()>=32 {return .None}
+        let w:[u16;32]=[0;32]
+        for i in 0..bytes.len() {w[i]=bytes[i].to_u16()}
+        let luid=Luid {}
+        if PrivilegeRead.lookup(0,w,mut luid)==0 {return .None}
+        let found:u64=0
+        let active=false
+        for i in 0..count {
+            let off=1+3*i
+            if raw.words[off]==luid.low && raw.words[off+1]==luid.high {
+                found=found+1
+                if (raw.words[off+2]&2)!=0 {active=true}
+            }
+        }
+        if found>1 {return .None}
+        if found==1 {present=present+1}
+        if active {enabled=enabled+1}
+        let state=if active {"enabled"} else if found==1 {"assigned"} else {"absent"}
+        result.push("$name:$state\n")
+    }
+    result.push("privilege-count:$present:$enabled\n")
+    if present!=0 {result.push("not-certified: assigned high-impact privileges\n")}
+    else {result.push("not-certified: restricted observations only\n")}
+    .Some(result)
+}
+
+fn observe_privileges()->Option<str> needs { StageRead,PrivilegeRead } {
+    let thread:u64=0
+    if StageRead.thread_token(StageRead.thread(),8,1,mut thread)!=0 {
+        let _=StageRead.close(thread)
+        return .None
+    }
+    if StageRead.last_error()!=1008 {return .None}
+    let token:u64=0
+    if StageRead.process_token(StageRead.process(),8,mut token)==0 {return .None}
+    let result=token_observation(token)
+    if StageRead.close(token)==0 {.None} else {result}
+}

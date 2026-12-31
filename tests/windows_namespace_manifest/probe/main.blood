@@ -99,10 +99,12 @@ fn manifest_text(m:Manifest)->str {
     result
 }
 
-fn report(h:u64, args:Vec<str>)->str needs { Census, AttachmentRead, StageRead, TreeVolumeRead, std.Unsafe,std.sys.Stdio } fails {std.sys.IoError} {
-    if args.len()==2 && args[1]=="--tree" {
+fn report(h:u64, args:Vec<str>)->str needs { Census, AttachmentRead, StageRead, TreeVolumeRead, PrivilegeRead, std.Unsafe,std.sys.Stdio } fails {std.sys.IoError} {
+    if args.len()==2 && args[1]=="--privileges" {return observe_privileges() ?? "refused\n"}
+    if args.len()>=2 && (args[1]=="--tree" || args[1]=="--private-tree" || args[1]=="--private-chain") {
         let reasons=Vec.new<str>()
-        let result=whole_tree(h,mut reasons)
+        let result:Option<str>=if args[1]=="--private-chain" {chain_policy(h,args,mut reasons)}
+            else if args.len()==2 {whole_tree(h,args[1]=="--private-tree",mut reasons)} else {.None}
         for reason in reasons { std.sys.Stdio.write_err_bytes(std.bytes.of_str("tree observation refused: $reason\n"))? }
         return result ?? "refused\n"
     }
@@ -128,7 +130,7 @@ pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
         return
     }
     let handle=std.num.parse_u64(args[0]) ?? 0
-    provide { std.Unsafe } { provide { Census, AttachmentRead, StageRead, TreeVolumeRead } {
+    provide { std.Unsafe } { provide { Census, AttachmentRead, StageRead, TreeVolumeRead, PrivilegeRead } {
         let result=report(handle,args)?
         std.sys.Stdio.write_out(result)?
     }}

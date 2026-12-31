@@ -38,7 +38,7 @@ fn copy_manifest(m:Manifest)->Manifest {
     Manifest { parent:m.parent,rows,pages:m.pages }
 }
 
-fn tree_visit(h:u64,depth:u64,volume:u64,mut dirs:Vec<TreeDirectory>,mut entries:Vec<TreeAttachment>,mut handles:Vec<u64>,mut reasons:Vec<str>)->bool needs { Census, AttachmentRead,StageRead,std.Unsafe } {
+fn tree_visit(h:u64,depth:u64,volume:u64,strict_files:bool,mut dirs:Vec<TreeDirectory>,mut entries:Vec<TreeAttachment>,mut handles:Vec<u64>,mut reasons:Vec<str>)->bool needs { Census, AttachmentRead,StageRead,std.Unsafe } {
     if depth>12 || dirs.len()>=64 { reasons.push("depth or directory cap"); return false }
     if !private_stage_directory(h) {reasons.push("directory descriptor"); return false}
     let .Some(m)=census(h) else { reasons.push("directory census"); return false }
@@ -55,16 +55,18 @@ fn tree_visit(h:u64,depth:u64,volume:u64,mut dirs:Vec<TreeDirectory>,mut entries
         let .Some(live_change)=read_attachment(child,row,m.parent) else {reasons.push("attachment metadata");return false}
         let links=link_count(child)
         if links==0 {reasons.push("unknown link count");return false}
+        if strict_files && (row.attrs & 16)==0 && !private_stage_file(child) {reasons.push("file descriptor");return false}
         // These are exact entry attachments; directory-ID duplication
         // refuses above, and file aliases remain distinct name slots.
         entries.push(TreeAttachment {handle:child,parent:h,parent_id:m.parent,row:copy_row(row),links,live_change})
-        if (row.attrs & 16)!=0 && !tree_visit(child,depth+1,volume,mut dirs,mut entries,mut handles,mut reasons) {return false}
+        if (row.attrs & 16)!=0 && !tree_visit(child,depth+1,volume,strict_files,mut dirs,mut entries,mut handles,mut reasons) {return false}
     }
     true
 }
 
-fn recheck_tree(dirs:Vec<TreeDirectory>,entries:Vec<TreeAttachment>,mut reasons:Vec<str>)->bool needs { Census,AttachmentRead,StageRead,std.Unsafe } {
+fn recheck_tree(dirs:Vec<TreeDirectory>,entries:Vec<TreeAttachment>,strict_files:bool,mut reasons:Vec<str>)->bool needs { Census,AttachmentRead,StageRead,std.Unsafe } {
     for e in entries {
+        if strict_files && (e.row.attrs & 16)==0 && !private_stage_file(e.handle) {reasons.push("file descriptor recheck");return false}
         let .Some(live)=read_attachment(e.handle,e.row,e.parent_id) else {reasons.push("held attachment recheck");return false}
         if live!=e.live_change || link_count(e.handle)!=e.links {reasons.push("held attachment change");return false}
         let .Some(now)=relative_open(e.parent,e.row) else {reasons.push("relative reopen");return false}
@@ -111,14 +113,14 @@ fn owned_links(entries:Vec<TreeAttachment>)->Option<u64> {
     .Some(ids.len())
 }
 
-fn tree_observation(root:u64,mut handles:Vec<u64>,mut reasons:Vec<str>)->Option<str> needs { Census,AttachmentRead,StageRead,TreeVolumeRead,std.Unsafe } {
+fn tree_observation(root:u64,strict_files:bool,mut handles:Vec<u64>,mut reasons:Vec<str>)->Option<str> needs { Census,AttachmentRead,StageRead,TreeVolumeRead,std.Unsafe } {
     if !ntfs(root) {reasons.push("root filesystem");return .None}
     let root_id=Identity {}
     if Census.identity(root,18,mut root_id,24)==0 || (root_id.low==0 && root_id.high==0) {reasons.push("root identity");return .None}
     let dirs=Vec.new<TreeDirectory>()
     let entries=Vec.new<TreeAttachment>()
-    if !tree_visit(root,0,root_id.volume,mut dirs,mut entries,mut handles,mut reasons) {return .None}
-    if !recheck_tree(dirs,entries,mut reasons) {return .None}
+    if !tree_visit(root,0,root_id.volume,strict_files,mut dirs,mut entries,mut handles,mut reasons) {return .None}
+    if !recheck_tree(dirs,entries,strict_files,mut reasons) {return .None}
     let .Some(unique)=owned_links(entries) else {reasons.push("file alias accounting");return .None}
     let header=parent_line(root_id)
     let out="$header\n"
@@ -134,9 +136,9 @@ fn tree_observation(root:u64,mut handles:Vec<u64>,mut reasons:Vec<str>)->Option<
     .Some(out)
 }
 
-fn whole_tree(root:u64,mut reasons:Vec<str>)->Option<str> needs { Census,AttachmentRead,StageRead,TreeVolumeRead,std.Unsafe } {
+fn whole_tree(root:u64,strict_files:bool,mut reasons:Vec<str>)->Option<str> needs { Census,AttachmentRead,StageRead,TreeVolumeRead,std.Unsafe } {
     let handles=Vec.new<u64>()
-    let result=tree_observation(root,mut handles,mut reasons)
+    let result=tree_observation(root,strict_files,mut handles,mut reasons)
     let closed=true
     // Children before ancestors; no operation depends on a freed handle.
     let n=handles.len()

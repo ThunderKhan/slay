@@ -16,12 +16,17 @@ from windows_removal_acceptance import Native, hosted_root
 from inventory import Incomplete, read_directory
 
 
-def private_directory(path):
+def user_sid():
     who = Path(os.environ["SystemRoot"]) / "System32" / "whoami.exe"
     row = subprocess.check_output([str(who), "/user", "/fo", "csv", "/nh"], text=True)
     sid = next(csv.reader(row.splitlines()))[-1].strip()
     if not re.fullmatch(r"S-1-(?:\d+-)+\d+", sid):
         raise RuntimeError("no current user SID")
+    return sid
+
+
+def private_directory(path):
+    sid = user_sid()
     adv = c.WinDLL("advapi32", use_last_error=True)
     k = c.WinDLL("kernel32", use_last_error=True)
 
@@ -53,15 +58,17 @@ def private_root(temp):
     return private_directory(temp / ("slay-manifest-" + secrets.token_hex(16)))
 
 
-def run_reader(exe, handle, args=()):
+def run_reader(exe, handle, args=(), reason=None):
     # Child gets one explicitly inherited borrowed handle, never a pathname.
     os.set_handle_inheritable(handle, True)
     try:
         info = subprocess.STARTUPINFO(lpAttributeList={"handle_list": [handle]})
         process = subprocess.run([str(exe), str(handle), *args], startupinfo=info, close_fds=True,
                                  check=True, capture_output=True, text=True, timeout=20)
-        if args == ["--tree"] and process.stderr:
+        if args and args[0] in ("--tree", "--private-tree", "--private-chain") and process.stderr:
             print(process.stderr.strip())
+        if reason is not None:
+            assert f"tree observation refused: {reason}" in process.stderr, process.stderr
         return process.stdout.splitlines()
     finally:
         os.set_handle_inheritable(handle, False)
@@ -299,6 +306,215 @@ def tree_cases(exe, n, base):
     print("PASS: traversal cap exceeded; no partial tree emitted; every entry remains")
 
 
+def create_private_file(path, payload, group_read=False):
+    # Explicit descriptor at CREATE_NEW, only on a newly generated fixture.
+    # The optional negative case grants read-only access to BU, never mutation.
+    sid = user_sid()
+    descriptor = f"O:{sid}D:P(A;;FA;;;{sid})"
+    if group_read:
+        descriptor += "(A;;FR;;;BU)"
+    adv = c.WinDLL("advapi32", use_last_error=True)
+    k = c.WinDLL("kernel32", use_last_error=True)
+    class SA(c.Structure):
+        _fields_ = [("length", w.DWORD), ("descriptor", c.c_void_p), ("inherit", w.BOOL)]
+    convert = adv.ConvertStringSecurityDescriptorToSecurityDescriptorW
+    convert.argtypes = [w.LPCWSTR, w.DWORD, c.POINTER(c.c_void_p), c.c_void_p]
+    convert.restype = w.BOOL
+    create = k.CreateFileW
+    create.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, c.POINTER(SA), w.DWORD, w.DWORD, w.HANDLE]
+    create.restype = w.HANDLE
+    close = k.CloseHandle
+    close.argtypes = [w.HANDLE]
+    close.restype = w.BOOL
+    free = k.LocalFree
+    free.argtypes = [c.c_void_p]
+    free.restype = c.c_void_p
+    sd = c.c_void_p()
+    if not convert(descriptor, 1, c.byref(sd), None):
+        raise c.WinError(c.get_last_error())
+    try:
+        h = create(str(path), 0x40000000, 0, c.byref(SA(c.sizeof(SA), sd.value, False)), 1, 128, None)
+        if h in (None, c.c_void_p(-1).value):
+            raise c.WinError(c.get_last_error())
+        assert close(h)
+    finally:
+        assert not free(sd)
+    with path.open("r+b") as f:
+        assert f.write(payload) == len(payload)
+    return path
+
+
+def policy_tree(exe, n, path, reason=None):
+    h = n.handle(path, access=0x20081, share=1)
+    try:
+        return run_reader(exe, h, ["--private-tree"], reason)
+    finally:
+        assert n.close(h)
+
+
+def chain_baseline(exe, n, anchor, chain):
+    # Fixture oracle supplies only previously enumerated record values.
+    v, lo, hi = struct.unpack("<QQQ", n.identity(anchor))
+    fields = [f"parent:{v}:{lo}:{hi}"]
+    current = anchor
+    for member in chain:
+        h = n.handle(current, access=0x20081, share=1)
+        try:
+            rows = run_reader(exe, h)
+            assert rows[0].startswith("parent:") and rows[-1].startswith("complete:")
+            candidates = [r for r in rows[1:-1]
+                          if b"".join(struct.pack("<H", unit) for unit in
+                                      json.loads(r.split("|")[0])) == member.name.encode("utf-16-le")]
+            assert len(candidates) == 1
+            fields.extend(candidates)
+        finally:
+            assert n.close(h)
+        current = member
+    return fields
+
+
+def private_chain(exe, n, anchor, baseline, reason=None):
+    h = n.handle(anchor, access=0x20081, share=1)
+    try:
+        return run_reader(exe, h, ["--private-chain", *baseline], reason)
+    finally:
+        assert n.close(h)
+
+
+def policy_cases(exe, n, base):
+    anchor = private_directory(base / "policy anchor")
+    outer = private_directory(anchor / "outer")
+    selected = private_directory(outer / "selected")
+    nested = private_directory(selected / "nested")
+    x = create_private_file(selected / "primary.bin", b"policy primary")
+    y = create_private_file(nested / "another.bin", b"policy nested")
+    sentinel = create_private_file(outer / "ancestor marker", b"retained owner marker")
+    baseline = chain_baseline(exe, n, anchor, [outer, selected])
+    inside = private_chain(exe, n, anchor, baseline)
+    assert inside[0] == "chain:2", inside
+    independently_compare_tree(inside[1:], n, selected, [nested], [x, y])
+    print("PASS: protected root/ancestor chain and strict file descriptors observed together")
+    selected_id = n.identity(selected)
+    outer_id = n.identity(outer)
+    child_id = n.identity(x)
+    sentinel_id = n.identity(sentinel)
+
+    # All previous handles are closed. Serial move of self-created fixtures
+    # preserves the originally selected directory and its child identities
+    # while its ancestor changes. A leaf-only comparison is insufficient.
+    saved = anchor / "saved outer"
+    outer.rename(saved)
+    private_directory(outer)
+    (saved / "selected").rename(selected)
+    assert n.identity(selected) == selected_id and n.identity(x) == child_id
+    assert n.identity(outer) != outer_id and n.identity(saved) == outer_id
+    assert private_chain(exe, n, anchor, baseline, "ancestor attachment mismatch") == ["refused"]
+    fresh = chain_baseline(exe, n, anchor, [outer, selected])
+    inside2 = private_chain(exe, n, anchor, fresh)
+    assert inside2[0] == "chain:2"
+    independently_compare_tree(inside2[1:], n, selected, [nested], [x, y])
+    assert n.identity(saved / sentinel.name) == sentinel_id
+    assert (saved / sentinel.name).read_bytes() == b"retained owner marker"
+    assert x.read_bytes() == b"policy primary" and y.read_bytes() == b"policy nested"
+    print("PASS: ancestor identity change refused even though selected/file IDs remained unchanged")
+
+    insecure = anchor / "ordinary ancestor"
+    insecure.mkdir()
+    private_selected = private_directory(insecure / "private selected")
+    keeper = create_private_file(private_selected / "keep", b"ordinary ancestor fixture")
+    kid = n.identity(keeper)
+    ordinary_chain = chain_baseline(exe, n, anchor, [insecure, private_selected])
+    assert private_chain(exe, n, anchor, ordinary_chain, "ancestor descriptor") == ["refused"]
+    assert n.identity(keeper) == kid and keeper.read_bytes() == b"ordinary ancestor fixture"
+    print("PASS: ordinary inherited ancestor refused despite private selected tree")
+
+    # Separate anchor so that the unrelated junction doesn't influence the
+    # ordinary ancestor/ACL fixtures above.
+    janchor = private_directory(base / "junction chain anchor")
+    jo = private_directory(janchor / "outer")
+    js = private_directory(jo / "selected")
+    jold = create_private_file(js / "old", b"original chosen tree")
+    joldid = n.identity(jold)
+    jbaseline = chain_baseline(exe, n, janchor, [jo, js])
+    preserved = jo / "preserved selected"
+    js.rename(preserved)
+    target = private_directory(base / "other target")
+    tm = create_private_file(target / "outside", b"outside target")
+    tmid = n.identity(tm)
+    env = dict(os.environ, SLAY_LINK=str(js), SLAY_TARGET=str(target))
+    subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                    "$ErrorActionPreference='Stop'; New-Item -ItemType Junction -Path "
+                    "$env:SLAY_LINK -Target $env:SLAY_TARGET | Out-Null"],
+                   env=env, check=True, timeout=20)
+    assert private_chain(exe, n, janchor, jbaseline, "ancestor census") == ["refused"]
+    assert js.lstat().st_file_attributes & 0x400
+    assert n.identity(preserved / "old") == joldid and (preserved / "old").read_bytes() == b"original chosen tree"
+    assert n.identity(tm) == tmid and tm.read_bytes() == b"outside target"
+    print("PASS: changed chain junction refused and both original/linked target untouched")
+
+    ordinary_files = private_directory(base / "inherited file descriptor")
+    ordinary = ordinary_files / "inherited.bin"
+    ordinary.write_bytes(b"ordinary inherited file")
+    old = n.identity(ordinary)
+    assert tree_read(exe, n, ordinary_files)[-1] == "tree:1:1:1"
+    assert policy_tree(exe, n, ordinary_files, "file descriptor") == ["refused"]
+    assert ordinary.read_bytes() == b"ordinary inherited file" and n.identity(ordinary) == old
+    group_files = private_directory(base / "extra read principal")
+    group_file = create_private_file(group_files / "group.bin", b"group read only", group_read=True)
+    gid = n.identity(group_file)
+    assert tree_read(exe, n, group_files)[-1] == "tree:1:1:1"
+    assert policy_tree(exe, n, group_files, "file descriptor") == ["refused"]
+    assert group_file.read_bytes() == b"group read only" and n.identity(group_file) == gid
+    print("PASS: ordinary inherited file and extra group-read ACE refused by strict descriptor gate")
+
+
+def independent_privilege_observation(exe):
+    # Query the same primary user token from the parent process without
+    # enabling a privilege, changing token state, or opening another process.
+    k = c.WinDLL("kernel32", use_last_error=True)
+    adv = c.WinDLL("advapi32", use_last_error=True)
+    k.GetCurrentProcess.restype = w.HANDLE
+    k.CloseHandle.argtypes = [w.HANDLE]
+    k.CloseHandle.restype = w.BOOL
+    adv.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, c.POINTER(w.HANDLE)]
+    adv.OpenProcessToken.restype = w.BOOL
+    adv.GetTokenInformation.argtypes = [w.HANDLE, c.c_int, c.c_void_p, w.DWORD, c.POINTER(w.DWORD)]
+    adv.GetTokenInformation.restype = w.BOOL
+    adv.LookupPrivilegeValueW.argtypes = [w.LPCWSTR, w.LPCWSTR, c.c_void_p]
+    adv.LookupPrivilegeValueW.restype = w.BOOL
+    token = w.HANDLE()
+    assert adv.OpenProcessToken(k.GetCurrentProcess(), 8, c.byref(token))
+    try:
+        used = w.DWORD()
+        data = c.create_string_buffer(3072)
+        assert adv.GetTokenInformation(token, 3, c.byref(data), len(data), c.byref(used))
+        count = struct.unpack_from("<I", data.raw)[0]
+        assert 4 + count*12 <= used.value <= len(data)
+        values = {}
+        for i in range(count):
+            low, high, flags = struct.unpack_from("<III", data.raw, 4+12*i)
+            assert (low, high) not in values
+            values[low, high] = flags
+        names = ("SeBackupPrivilege", "SeRestorePrivilege", "SeTakeOwnershipPrivilege",
+                 "SeManageVolumePrivilege", "SeSecurityPrivilege")
+        states = {}
+        for name in names:
+            luid = c.create_string_buffer(8)
+            assert adv.LookupPrivilegeValueW(None, name, c.byref(luid))
+            key = struct.unpack("<II", luid.raw)
+            states[name] = "absent" if key not in values else ("enabled" if values[key] & 2 else "assigned")
+    finally:
+        assert k.CloseHandle(token)
+    got = subprocess.check_output([str(exe), "0", "--privileges"], text=True, timeout=20).splitlines()
+    present = sum(s != "absent" for s in states.values())
+    enabled = sum(s == "enabled" for s in states.values())
+    suffix = "assigned high-impact privileges" if present else "restricted observations only"
+    expected = [f"{name}:{value}" for name, value in states.items()] + [
+        f"privilege-count:{present}:{enabled}", f"not-certified: {suffix}"]
+    assert got == expected, (got, expected)
+    print(f"PASS: independent token observation: {present} high-impact assignments; {enabled} enabled; never certified")
+
+
 def run():
     if len(sys.argv) != 1 or sys.flags.optimize or os.name != "nt" or c.sizeof(c.c_void_p) != 8:
         raise RuntimeError("unoptimized native Windows x64 fixture only, no arguments")
@@ -360,6 +576,8 @@ def run():
     assert (root / alias_name).read_bytes() == b"\0" and (root / alias_name).stat().st_nlink == 2
     attachment_cases(exe, n, base)
     tree_cases(exe, n, base)
+    policy_cases(exe, n, base)
+    independent_privilege_observation(exe)
     assert sentinel.read_bytes() == b"not enumerated or changed"
     assert (root / "subdir" / "never-enumerated").read_bytes() == b"child"
     print("PASS: exact identity, alias, Unicode, type, and marker controls; no fixture cleanup")

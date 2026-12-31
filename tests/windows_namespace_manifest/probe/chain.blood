@@ -1,0 +1,53 @@
+namespace namespace_probe
+
+// Anchor is a borrowed fixture directory handle. Expected rows are opaque
+// comparison values, never pathnames. Observe all exact ancestor attachments
+// down to the selected directory; keep them held through strict file/subtree
+// observation and a final recheck of each ancestor.
+fn observe_chain(anchor:u64,args:Vec<str>,mut handles:Vec<u64>,mut reasons:Vec<str>)->Option<str> needs { Census,AttachmentRead,StageRead,TreeVolumeRead,std.Unsafe } {
+    if args.len()<4 || args.len()>11 || !ntfs(anchor) {reasons.push("anchor scope or volume");return .None}
+    let root_id=Identity {}
+    if Census.identity(anchor,18,mut root_id,24)==0 || parent_line(root_id)!=args[2] {reasons.push("anchor identity");return .None}
+    let dirs=Vec.new<TreeDirectory>()
+    let entries=Vec.new<TreeAttachment>()
+    let current=anchor
+    for i in 3..args.len() {
+        if !private_stage_directory(current) {reasons.push("ancestor descriptor");return .None}
+        let .Some(m)=census(current) else {reasons.push("ancestor census");return .None}
+        if m.parent.volume!=root_id.volume {reasons.push("ancestor volume");return .None}
+        for prior in dirs { if prior.manifest.parent==m.parent {reasons.push("ancestor repeated ID");return .None} }
+        dirs.push(TreeDirectory {handle:current,manifest:copy_manifest(m)})
+        let selected:Option<ObservedName>=.None
+        for row in m.rows {
+            if row.line==args[i] {
+                if selected is .Some(_) {reasons.push("ambiguous ancestor");return .None}
+                selected=.Some(copy_row(row))
+            }
+        }
+        let .Some(row)=selected else {reasons.push("ancestor attachment mismatch");return .None}
+        if (row.attrs & 16)==0 {reasons.push("ancestor not directory");return .None}
+        let .Some(next)=relative_open(current,row) else {reasons.push("ancestor relative open");return .None}
+        handles.push(next)
+        let .Some(live_change)=read_attachment(next,row,m.parent) else {reasons.push("ancestor live identity");return .None}
+        let links=link_count(next)
+        if links==0 {reasons.push("ancestor metadata");return .None}
+        entries.push(TreeAttachment {handle:next,parent:current,parent_id:m.parent,row,links,live_change})
+        current=next
+    }
+    let .Some(result)=tree_observation(current,true,mut handles,mut reasons) else {return .None}
+    if !recheck_tree(dirs,entries,true,mut reasons) {return .None}
+    let steps=args.len()-3
+    .Some("chain:$steps\n$result")
+}
+
+fn chain_policy(anchor:u64,args:Vec<str>,mut reasons:Vec<str>)->Option<str> needs { Census,AttachmentRead,StageRead,TreeVolumeRead,std.Unsafe } {
+    let handles=Vec.new<u64>()
+    let result=observe_chain(anchor,args,mut handles,mut reasons)
+    let closed=true
+    let n=handles.len()
+    while n>0 {
+        n=n-1
+        if AttachmentRead.close(handles[n])==0 {closed=false}
+    }
+    if closed {result} else {reasons.push("handle close");.None}
+}
