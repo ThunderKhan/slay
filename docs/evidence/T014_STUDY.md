@@ -63,8 +63,9 @@ schedule, Git revisions, binary hashes, engine/toolchain versions, OS, CPU,
 affinity and runner identity. `trials.jsonl` contains raw rows and failures;
 `summary.json`, `report.md`, and a `MATCHED` verdict are emitted only after
 all comparisons pass. Incomplete artifacts without a verdict are **not**
-appropriate for claims. The workflow runs this extended study for its
-designated branch's PR and on explicitly requested manual/reusable runs;
+appropriate for claims. After the initial evidence-branch runs, the workflow runs this extended
+study on the integration PR, strict `release/acceptance-*` PRs, and on
+explicitly requested manual/reusable runs;
 look for the Linux `paired-study-*` artifact. No binary is published.
 
 **Remaining gate:** a fresh workspace is not a cold-cache machine.

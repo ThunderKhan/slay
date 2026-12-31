@@ -13,7 +13,38 @@ All 480 recorded executions completed without failure: 3 fixtures × 2 modes
 × 20 pairs × 2 tools × 2 states. The 52,480 candidate observations include
 repeat observations of the same synthetic cases, not independent real projects.
 
-## Conditions and provenance
+## Replication on a second Linux runner
+
+The same schedule and executable digest were tested in a separate hosted
+job on an **Intel Xeon 6975P-C / Linux 7.0.0-1018-aws**, with four visible
+CPUs. It also passed 480/480 trials and 52,480 checked rows. Across the two
+runs, that is 960 CLI executions and 104,960 matched candidate observations.
+The two hosts are reported separately, not pooled.
+
+| Warm full-stat scan | Slay median | npkill median | Paired npkill minus Slay [95% interval] |
+|---|---:|---:|---:|
+| 64 projects, first runner | 2.81 ms | 237.02 ms | 234.04 ms [230.30, 242.87] |
+| 64 projects, second runner | 2.75 ms | 227.12 ms | 224.22 ms [221.24, 227.29] |
+| 256 projects, first runner | 14.59 ms | 329.10 ms | 314.38 ms [309.97, 318.81] |
+| 256 projects, second runner | 13.39 ms | 306.22 ms | 292.40 ms [291.71, 294.12] |
+
+On the second runner, median peak RSS in the primary comparison was
+3,234 vs 188,038 KiB. The direction replicated; the absolute difference
+did **not** stay constant between hosts. A narrow interval inside one run
+does not describe the range of Linux machines.
+
+[Replication workflow](https://github.com/ThunderKhan/slay/actions/runs/52908394192) ·
+[archived replication report, schedule and raw per-trial data](T014_STUDY_REPLICATION_RAW.zip) ·
+[original run artifact](https://github.com/ThunderKhan/slay/actions/runs/52908394192/artifacts/18306213899).
+
+Replication PR head `912551c0bd08f97a85d031ff684afbee292fa54c`, checkout
+`86ec1b44e55a22d5848b3cfc8f22336d9a942ff2`; archive SHA-256
+`0728c8bfa70f45c21c56bfda75fd95594e6d76216ed125788f59f61669cca958`.
+The runtime binary digest is identical to the first run, as are Node, Blood,
+pinned npkill revision, generated workloads, seed and number of iterations.
+All twelve descriptive condition rows on the second host are in its report.
+
+## First run: conditions and provenance
 
 - [Protocol frozen before sampling](https://github.com/ThunderKhan/slay/blob/828bc632c69df09c9fae8d766766494f970acf2e/docs/evidence/T014_STUDY.md),
   [GitHub Actions run](https://github.com/ThunderKhan/slay/actions/runs/52907995136),
@@ -35,7 +66,7 @@ repeat observations of the same synthetic cases, not independent real projects.
   before archiving. A simple byte digest can be checked with
   `sha256sum docs/evidence/T014_STUDY_RAW.zip`.
 
-## All prespecified conditions
+## First run: all prespecified conditions
 
 Medians shown in milliseconds; RSS in KiB (not aggregate tree memory). Each
 row's interval is descriptive except the prespecified medium/full/warm primary
