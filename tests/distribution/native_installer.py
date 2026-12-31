@@ -178,9 +178,11 @@ slay --version'''
     # and location; this is a record-isolation fixture, not a real upgrade.
     sibling=dest.parent/f'slay-{next_version}-{host}'
     sibling.mkdir()
-    for item in dest.iterdir():
-        if item.name!=record:
-            shutil.copyfile(item,sibling/item.name)
+    with zipfile.ZipFile(bundle) as archive:
+        for info in archive.infolist():
+            # Keep the exact owned set and executable mode, so an unrelated
+            # entry or missing execute bit cannot mask a version-check failure.
+            shutil.copy2(dest/info.filename,sibling/info.filename)
     if host=='windows-x86_64':
         other_record=json.loads((dest/record).read_text(encoding='utf-8-sig'))
         other_record.update(version=next_version,directory=str(sibling.resolve()))
@@ -191,8 +193,10 @@ slay --version'''
         lines[3]=str(sibling.resolve())
         (sibling/record).write_text('\n'.join(lines)+'\n',encoding='utf-8')
     sibling_before={p.name:p.read_bytes() for p in sibling.iterdir()}
-    assert not run(bin_dir(sibling),False).stdout.strip()
-    run(uninstall(sibling),False)
+    refusal=run(bin_dir(sibling),False)
+    assert not refusal.stdout.strip() and 'record does not match this location and version' in refusal.stderr.lower(),refusal
+    refusal=run(uninstall(sibling),False)
+    assert 'record does not match this location and version' in refusal.stderr.lower(),refusal
     assert {p.name:p.read_bytes() for p in sibling.iterdir()}==sibling_before
     assert exe.is_file() and sentinel.read_bytes()==b'preserve'
 

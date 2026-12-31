@@ -56,11 +56,13 @@ PATH change, hidden service or overwrite. Only required user-local bin parents
 may be created. Use the absolute executable path to run immediately; add the
 printed directory to **user** PATH only with explicit user approval and remove
 that reference separately if uninstalling. [Run `slay` from any directory](INSTALL_AGENT.md#run-slay-from-any-directory) shows the read-only `bin-dir` check, collision-safe session setup and optional per-user persistence. The installer verifies platform/version
-archive name, exact expected regular members, bounded size, independent SHA-256
-and executable CPU format (including the minimum native header length) before
-creating the dedicated install directory. These header checks do not authenticate
-an executable or prove that it can run; the independently trusted digest and
-subsequent actual `--version` and read-only scan verification remain required.
+archive name, exact expected regular members, archive size and declared expanded
+member/total ZIP sizes, independent SHA-256 and executable CPU format (including
+the minimum native header length) before creating the dedicated install directory.
+These are consistency checks on an independently authenticated release artifact,
+not adversarial archive-parser isolation or a substitute for a trusted digest.
+Header checks do not authenticate an executable or prove that it can run;
+the subsequent actual `--version` and read-only scan verification remain required.
 A failed partial write leaves the new directory for inspection, never overwrites
 existing data.
 
