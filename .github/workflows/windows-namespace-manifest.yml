@@ -1,0 +1,22 @@
+name: Windows read-only directory manifest
+on:
+  push:
+    branches: [edith/slay-win-next]
+  pull_request:
+    paths:
+      - 'tests/windows_namespace_manifest/**'
+      - '.github/workflows/windows-namespace-manifest.yml'
+permissions:
+  contents: read
+jobs:
+  exact-names:
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate bounded record parser
+        run: python tests/windows_namespace_manifest/test_inventory.py
+      - name: Enumerate only a fresh private fixture and compare independent identities
+        run: python tests/windows_namespace_manifest/fixture.py
