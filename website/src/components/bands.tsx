@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Braces, Eye, ListTree } from "lucide-react";
 import { Copy } from "./install";
 import { Mark } from "./marks";
 
@@ -409,23 +410,20 @@ export function Agents() {
             </p>
           </div>
           <ul>
-            {["Profiles", "JSON", "Dry run"].map((agent, i) => (
+            {([
+              ["Profiles", ListTree, "slay -p"],
+              ["JSON", Braces, "slay --json --dry-run"],
+              ["Dry run", Eye, "slay --dry-run"],
+            ] as const).map(([agent, Icon, command]) => (
               <li
                 key={agent}
                 className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 border-site-rule-dark py-[9px] not-first:border-t sm:py-0"
               >
                 <span className="flex w-[140px] items-center gap-3 text-[16px] font-medium">
-                  <Mark
-                    index={[0,4,13][i]}
-                    className="size-5 [--surface:#141518]"
-                  />
+                  <Icon className="size-5" strokeWidth={1.5} aria-hidden="true" />
                   {agent}
                 </span>
-                <Command
-                  value={
-                    ["slay -p", "slay --json --dry-run", "slay --dry-run"][i]
-                  }
-                />
+                <Command value={command} />
               </li>
             ))}
           </ul>
@@ -466,9 +464,6 @@ java
                       >
                         <span className="flex gap-1.5">
                           <Mark index={i} className="size-5" />
-                          {!group && i === 2 && (
-                            <Mark index={4} className="size-5" />
-                          )}
                         </span>
                         <Link
                           href="https://github.com/ThunderKhan/slay/blob/edith/slay-integration/docs/contract.md"
