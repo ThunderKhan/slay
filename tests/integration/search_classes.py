@@ -69,6 +69,27 @@ PATTERNS = [r"x\dy", r"x\Dy", r"x[\d_]y", r"x[^\D]y", r"x[\D_]y",
 UNSUPPORTED = [r"x(a)\1y", r"x(?<one>a)\k<one>y", r"x(?=a)ay",
                r"x(?<=x)ay", r"x(?:a)\8y"]
 
+
+# Separate range/anchor fixture: all path strings are valid UTF-8; individual
+# surrogate code units exist only in the regex or the matcher's internal form.
+RANGE_CHARS = ["\ud7fe", "\ud7ff", "\ue000", "\ue001", "\uffff",
+               "\U00010000", "\U000103ff", "\U00010400", "\U0010ffff",
+               "😀", "a", "A", "A\n", "A\r", "A\u2028", "A\u2029",
+               "A\r\n", "\nA", "\rA", "\u2028A", "\u2029A", "\r\nA"]
+RANGE_PATTERNS = [r"x[\uD7FF-\uD800].?y",
+                  r"x.?[\uDFFF-\uE000]y",
+                  r"x[\uD800-\uE000].?y",
+                  r"x[\uD7FF-\uE000].?y",
+                  r"x[^\uD7FF-\uD800].?y",
+                  r"x[\uE000-\uDFFF].?y",
+                  r"x[\uD800-\uDBFF][\uDC00-\uDFFF]y",
+                  r"x[\uD7FF-\uE000]y",
+                  r"x[\uD7FF-\uD800][\uDC00-\uDFFF]y",
+                  "x[\ud7ff-\\uD800].?y",
+                  r"(?m:^Ay)", r"(?m:xA$)",
+                  r"(?m:xA$\r^$\ny)", r"/node_modules$",
+                  r"^.*?/node_modules$"]
+
 ORACLE = """
 import {pathToFileURL} from 'node:url';
 import {readFileSync} from 'node:fs';
@@ -83,26 +104,26 @@ process.stdout.write(JSON.stringify(data));
 """
 
 
-def main(binary, reference):
+def exercise(binary, reference, chars, patterns, unsupported):
     revision = subprocess.check_output(["git", "-C", reference, "rev-parse", "HEAD"], text=True).strip()
     assert revision == PIN, f"expected pinned npkill, got {revision}"
     with tempfile.TemporaryDirectory(prefix="slay-regex-") as temp:
         root = Path(temp) / "projects"
-        paths = [root / f"case{i:02}~x{char}y" / "node_modules" for i, char in enumerate(CHARS)]
+        paths = [root / f"case{i:02}~x{char}y" / "node_modules" for i, char in enumerate(chars)]
         for path in paths:
             path.mkdir(parents=True)
             (path / "marker").write_bytes(b"intact")
         oracle = json.loads(subprocess.check_output(
             ["node", "--input-type=module", "-e", ORACLE, reference / "lib/cli/ui/components/results.ui.js"],
-            input=json.dumps({"patterns": PATTERNS + UNSUPPORTED, "paths": list(map(str, paths))}), text=True))
-        assert all(oracle[len(PATTERNS):]), "unsupported cases must demonstrably match the frozen reference"
+            input=json.dumps({"patterns": patterns + unsupported, "paths": list(map(str, paths))}), text=True))
+        assert all(oracle[len(patterns):]), "unsupported cases must demonstrably match the frozen reference"
         assert len(paths) < 100, "fixture ID extraction assumes two decimal digits"
         pid, fd, previous = start(root, binary, ["--dry-run", "--no-stats", "-s", "path"],
                                   "no-color", size=(160, 175))
         differences = []
         try:
             read_until(fd, f"{len(paths)} matches".encode())
-            for pattern, expected in zip(PATTERNS + UNSUPPORTED, oracle[:len(PATTERNS)] + [[] for _ in UNSUPPORTED], strict=True):
+            for pattern, expected in zip(patterns + unsupported, oracle[:len(patterns)] + [[] for _ in unsupported], strict=True):
                 os.write(fd, b"/" + pattern.encode() + b"\r")
                 data = read_until(fd, b"Filter:")
                 frame = SGR.sub(b"", last_frame(data))
@@ -123,10 +144,10 @@ def main(binary, reference):
             assert not pid, "terminal did not exit"
             assert termios.tcgetattr(fd) == previous
             assert all((p / "marker").read_bytes() == b"intact" for p in paths)
-            equal_differences = [item for item in differences if item[0] in PATTERNS]
-            refusal_differences = [item for item in differences if item[0] in UNSUPPORTED]
-            print(f"{len(PATTERNS)-len(equal_differences)}/{len(PATTERNS)} filter expressions matched pinned npkill across {len(paths)} paths")
-            print(f"{len(UNSUPPORTED)-len(refusal_differences)}/{len(UNSUPPORTED)} deliberately unsupported expressions refused")
+            equal_differences = [item for item in differences if item[0] in patterns]
+            refusal_differences = [item for item in differences if item[0] in unsupported]
+            print(f"{len(patterns)-len(equal_differences)}/{len(patterns)} filter expressions matched pinned npkill across {len(paths)} paths")
+            print(f"{len(unsupported)-len(refusal_differences)}/{len(unsupported)} deliberately unsupported expressions refused")
             for pattern, expected, actual in differences:
                 print(f"{pattern}: expected {expected}; got {actual}")
             if differences:
@@ -137,6 +158,11 @@ def main(binary, reference):
                 except ProcessLookupError: pass
                 os.waitpid(pid, 0)
             os.close(fd)
+
+
+def main(binary, reference):
+    exercise(binary, reference, CHARS, PATTERNS, UNSUPPORTED)
+    exercise(binary, reference, RANGE_CHARS, RANGE_PATTERNS, [])
 
 
 if __name__ == "__main__":
