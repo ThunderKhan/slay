@@ -1,0 +1,98 @@
+namespace namespace_probe
+
+// Research binary. Only read-only metadata APIs; no name or path open,
+// CreateFile, write, rename, set-disposition or filesystem services.
+@repr(C)
+struct Page { words: [u64;128] = [0;128] }
+@repr(C)
+struct Identity { volume:u64=0, low:u64=0, high:u64=0 }
+
+extern service Census {
+    fn query(h:u64, level:i32, mut value:Page, size:u32)->i32 = "GetFileInformationByHandleEx"
+    fn tag(h:u64, level:i32, mut value:std.sys.WinFileAttrTagInfo, size:u32)->i32 = "GetFileInformationByHandleEx"
+    fn identity(h:u64, level:i32, mut value:Identity, size:u32)->i32 = "GetFileInformationByHandleEx"
+    fn error()->u32 = "GetLastError"
+}
+
+fn octet(p:Page, at:u64)->u64 { (p.words[at/8] >> ((at%8)*8)) & 255 }
+fn short_at(p:Page, at:u64)->u64 { octet(p,at) | (octet(p,at+1)<<8) }
+fn word_at(p:Page, at:u64)->u64 { short_at(p,at) | (short_at(p,at+2)<<16) }
+
+fn page_records(p:Page, mut keys:Vec<str>, mut rows:Vec<str>)->bool {
+    let at:u64=0
+    while at<=936 {
+        let step=word_at(p,at)
+        if step!=0 && (step%8!=0 || step<88 || step>936-at) { return false }
+        let end=if step==0 { 1024 } else { at+step }
+        let n=word_at(p,at+60)
+        if n==0 || n%2!=0 || n>end-at-88 { return false }
+        let begin=at+88
+        let dot=(n==2 || n==4) && short_at(p,begin)==46 && (n==2 || short_at(p,begin+2)==46)
+        if !dot {
+            let attrs=word_at(p,at+56)
+            if (attrs & 1024)!=0 || word_at(p,at+68)!=0 { return false }
+            let name=Vec.new<u32>()
+            let raw=Vec.new<u32>()
+            let nonzero=false
+            for i in 0..16 {
+                let byte=octet(p,at+72+i)
+                if byte!=0 { nonzero=true }
+                raw.push(byte.to_u32())
+            }
+            if !nonzero { return false }
+            let i:u64=0
+            while i<n {
+                let unit=short_at(p,begin+i)
+                if unit==0 || unit==47 || unit==92 { return false }
+                name.push(unit.to_u32())
+                i=i+2
+            }
+            let key=std.json.encode(name)
+            if keys.len()>=512 { return false }
+            for known in keys { if known==key { return false } }
+            let ident=std.json.encode(raw)
+            rows.push("$key|$ident|$attrs")
+            keys.push(key)
+        }
+        if step==0 { return true }
+        at=end
+    }
+    false
+}
+
+fn census(h:u64)->Option<str> needs { Census } {
+    if h==0 || std.mem.size_of<Page>()!=1024 { return .None }
+    let info=std.sys.WinFileAttrTagInfo { attrs:0, reparse_tag:0 }
+    if Census.tag(h,9,mut info,8)==0 || (info.attrs & 0x410)!=0x10 || info.reparse_tag!=0 { return .None }
+    let parent=Identity {}
+    if Census.identity(h,18,mut parent,24)==0 || (parent.low==0 && parent.high==0) { return .None }
+    let keys=Vec.new<str>()
+    let rows=Vec.new<str>()
+    for num in 0..256 {
+        let page=Page {}
+        let level:i32=if num==0 { 20 } else { 19 }
+        if Census.query(h,level,mut page,1024)==0 {
+            if Census.error()!=18 { return .None }
+            let header="parent:${parent.volume}:${parent.low}:${parent.high}\n"
+            let result=header
+            for row in rows { result.push("$row\n") }
+            result.push("complete:$num\n")
+            return .Some(result)
+        }
+        if !page_records(page,mut keys,mut rows) { return .None }
+    }
+    .None
+}
+
+pub fn main() needs { std.sys.Env, std.sys.Stdio } fails { std.sys.IoError } {
+    let args=std.os.args()
+    if !std.os.windows() || args.len()!=1 {
+        std.sys.Stdio.write_out("refused\n")?
+        return
+    }
+    let handle=std.num.parse_u64(args[0]) ?? 0
+    provide { Census } {
+        let result=census(handle) ?? "refused\n"
+        std.sys.Stdio.write_out(result)?
+    }
+}

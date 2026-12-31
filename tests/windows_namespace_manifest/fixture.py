@@ -1,5 +1,7 @@
 """Compare a directory-handle census with independently opened fixture entries."""
 import csv
+import json
+import struct
 import ctypes as c
 from ctypes import wintypes as w
 import os
@@ -48,11 +50,39 @@ def private_root(temp):
             raise RuntimeError("security descriptor release failed")
 
 
+def run_reader(exe, handle):
+    # Child gets one explicitly inherited borrowed handle, never a pathname.
+    os.set_handle_inheritable(handle, True)
+    try:
+        info = subprocess.STARTUPINFO(lpAttributeList={"handle_list": [handle]})
+        process = subprocess.run([str(exe), str(handle)], startupinfo=info, close_fds=True,
+                                 check=True, capture_output=True, text=True, timeout=20)
+        return process.stdout.splitlines()
+    finally:
+        os.set_handle_inheritable(handle, False)
+
+
+def check_reader(exe, handle, parent, observed, page_count):
+    lines = run_reader(exe, handle)
+    vol, low, high = struct.unpack("<QQQ", parent)
+    assert lines[0] == f"parent:{vol}:{low}:{high}"
+    assert lines[-1] == f"complete:{page_count}"
+    actual = {}
+    for line in lines[1:-1]:
+        name_json, id_json, attrs = line.split("|")
+        key = b"".join(struct.pack("<H", unit) for unit in json.loads(name_json))
+        assert key not in actual
+        actual[key] = (parent[:8] + bytes(json.loads(id_json)), int(attrs))
+    assert actual == observed, "Blood and independent Win32 observations differ"
+
+
 def run():
     if len(sys.argv) != 1 or sys.flags.optimize or os.name != "nt" or c.sizeof(c.c_void_p) != 8:
         raise RuntimeError("unoptimized native Windows x64 fixture only, no arguments")
     n = Native()
-    base = private_root(hosted_root(n))
+    temp = hosted_root(n)
+    exe = (temp / "slay-exact-names.exe").resolve(strict=True)
+    base = private_root(temp)
     sentinel = base / "outside"
     sentinel.write_bytes(b"not enumerated or changed")
     root = base / "inventory"
@@ -78,6 +108,8 @@ def run():
             assert identity == n.identity(root)
             assert pages >= 2, "fixture must actually exercise continuation"
             assert inventory == expected, (set(expected) - set(inventory), set(inventory) - set(expected))
+        check_reader(exe, h, identity, inventory, pages)
+        print(f"PASS: native Blood independently matched all {len(listed)} exact names, IDs, attributes and {pages} pages")
         print(f"PASS: two full restart/continue enumerations, {len(listed)} exact names, {pages} pages")
     finally:
         assert n.close(h)
@@ -85,6 +117,7 @@ def run():
     # Same handle API on a non-directory must not produce an empty 'success'.
     f = n.handle(root / names[0])
     try:
+        assert run_reader(exe, f) == ["refused"]
         try:
             read_directory(n, f)
         except Incomplete:

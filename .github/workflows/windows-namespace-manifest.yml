@@ -18,5 +18,22 @@ jobs:
           persist-credentials: false
       - name: Validate bounded record parser
         run: python tests/windows_namespace_manifest/test_inventory.py
+      - name: Build isolated Blood observer (metadata APIs only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $archive = Join-Path $env:RUNNER_TEMP 'manifest-blood.zip'
+          Invoke-WebRequest 'https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-windows-x86_64.zip' -OutFile $archive
+          if ((Get-FileHash -Algorithm SHA256 $archive).Hash -ne '99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb') { throw 'compiler checksum mismatch' }
+          $toolchain = Join-Path $env:RUNNER_TEMP 'manifest-toolchain'
+          Expand-Archive $archive $toolchain
+          $compiler = (Get-ChildItem $toolchain -Recurse -Filter blood.exe | Select-Object -First 1).FullName
+          $env:PATH = (Split-Path $compiler) + ';C:\Program Files\LLVM\bin;' + $env:PATH
+          Push-Location tests/windows_namespace_manifest/probe
+          & $compiler check
+          if ($LASTEXITCODE -ne 0) { throw 'type check failed' }
+          & $compiler build -o (Join-Path $env:RUNNER_TEMP 'slay-exact-names.exe')
+          if ($LASTEXITCODE -ne 0) { throw 'native build failed' }
+          Pop-Location
       - name: Enumerate only a fresh private fixture and compare independent identities
         run: python tests/windows_namespace_manifest/fixture.py
