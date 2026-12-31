@@ -122,39 +122,26 @@ const regions = [
   ["Windows", "x86-64", "Read-only", Grid2X2],
 ] as const;
 export function Regions() {
-  const [selected, set] = useState([true, true, true]);
   return (
     <>
-      <div id="platforms" className="grid grid-cols-3 gap-2 w-[min(480px,100%)] items-center py-5" aria-hidden>
-        {regions.map(([name,,,Icon],i)=><div key={name} className={"flex min-h-[80px] items-center justify-center motion-safe:transition-colors duration-200 ease-out rounded-[9px] " + (selected[i] ? "bg-site-pale text-site-cobalt" : "bg-site-pale text-site-dim")}><Icon size={32} strokeWidth={1.3}/></div>)}
+      <div className="grid grid-cols-3 gap-2 w-[min(480px,100%)] items-center py-5" aria-hidden>
+        {regions.map(([name,,,Icon])=><div key={name} className="flex min-h-[80px] items-center justify-center rounded-[9px] bg-site-pale text-site-cobalt"><Icon size={32} strokeWidth={1.3}/></div>)}
       </div>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-x-2 gap-y-3 border-t border-site-rule pt-3 min-[1100px]:-mt-2 min-[1100px]:flex min-[1100px]:justify-between">
-        {regions.map(([name, code, support], i) => (
+      <ul id="platforms" aria-label="Platform support" tabIndex={-1} className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-x-2 gap-y-3 border-t border-site-rule pt-3 min-[1100px]:-mt-2 min-[1100px]:flex min-[1100px]:justify-between">
+        {regions.map(([name, code, support]) => (
           <li className="min-[1100px]:w-[100px]" key={name}>
-            <label className="group flex cursor-pointer flex-col gap-[3px] text-[13px]/[18px] text-site-ink-2">
-              <span className="flex items-center gap-1.5 font-semibold text-site-ink">
-                <input
-                  className="size-2 cursor-pointer appearance-none border border-current checked:border-site-cobalt checked:bg-site-cobalt"
-                  aria-label={"Highlight " + name}
-                  type="checkbox"
-                  checked={selected[i]}
-                  onChange={() =>
-                    set((list) => list.map((v, j) => (i === j ? !v : v)))
-                  }
-                />
-                <span className="underline-offset-3 group-hover:underline">
-                  {name}
-                </span>
-              </span>
+            <div className="flex flex-col gap-[3px] text-[13px]/[18px] text-site-ink-2">
+              <span className="font-semibold text-site-ink">{name}</span>
               {code}
               <code className="font-site-mono tracking-normal text-site-ink">{support}</code>
-            </label>
+            </div>
           </li>
         ))}
       </ul>
     </>
   );
 }
+
 export function Reveal({
   children,
   className,
