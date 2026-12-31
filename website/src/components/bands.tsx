@@ -320,37 +320,41 @@ export function Miniatures() {
               ) : (
                 <div className="flex flex-1 flex-col gap-1 px-3 py-1.5">
                   <p className="flex justify-between font-medium">
-                    Folder activity
+                    Measured folders
                     <span className="text-[11px] font-normal text-site-ink-2">
-                      Illustration
+                      Sample
                     </span>
                   </p>
-                  <svg
-                    viewBox="0 0 240 70"
-                    preserveAspectRatio="none"
-                    className="h-[70px] w-full"
-                    aria-hidden
-                  >
-                    {[
-                      1, 2, 4, 3, 4, 2, 1, 1, 2, 4, 4, 3, 1, 3, 6, 8, 8, 5, 3,
-                      4, 3, 2, 2, 1, 2, 1, 2, 1, 1, 1,
-                    ].map((h, x) => (
-                      <g key={x}>
-                        {Array.from({ length: 8 }, (_, y) => (
-                          <rect
-                            key={y}
-                            width="6"
-                            height="6"
-                            x={x * 8}
-                            y={62 - 8.8 * y}
-                            fill={y < h ? "#1b1b1b" : "#efeff0"}
-                          />
-                        ))}
-                      </g>
-                    ))}
-                  </svg>
+                  <table className="w-full table-fixed text-[11px]/[14px] tabular-nums">
+                    <caption className="sr-only">
+                      Sample from the captured dry run: folder size and days since last active.
+                    </caption>
+                    <colgroup>
+                      <col className="w-[54%]" />
+                      <col className="w-[23%]" />
+                      <col className="w-[23%]" />
+                    </colgroup>
+                    <thead className="sr-only">
+                      <tr><th>Folder</th><th>Size</th><th>Last active</th></tr>
+                    </thead>
+                    <tbody>
+                      {[
+                        [".venv", "1 MB", "5 d"],
+                        ["target", "2 MB", "12 d"],
+                        ["dist", "1 MB", "7 d"],
+                        [".next", "2 MB", "2 d"],
+                        ["node_modules", "3 MB", "2 d"],
+                      ].map(([name, size, age]) => (
+                        <tr key={name}>
+                          <th scope="row" className="break-words text-left font-normal">{name}</th>
+                          <td className="text-right whitespace-nowrap">{size}</td>
+                          <td className="text-right whitespace-nowrap text-site-ink-2">{age}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                   <p className="flex justify-between text-[11px]/4 text-site-ink-2">
-                    Older<span>Recent</span>
+                    9 MB measured<span>5 folders</span>
                   </p>
                 </div>
               )}
