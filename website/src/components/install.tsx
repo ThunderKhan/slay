@@ -186,7 +186,7 @@ export function Install({ large = false }) {
         role="tablist"
         aria-label="Operating system"
         className={
-          "flex min-h-10 items-center gap-0.5 " +
+          "flex min-h-10 flex-wrap items-center gap-0.5 " +
           (large ? "border-b border-site-rule-dark px-2 pb-2" : "pl-0.5")
         }
       >
@@ -199,7 +199,7 @@ export function Install({ large = false }) {
               aria-selected={index === i}
               tabIndex={index === i ? 0 : -1}
               className={
-                "inline-flex items-center gap-2 text-[14px]/[19px] font-medium text-site-grey hover:text-white max-[420px]:gap-1.5 aria-selected:bg-site-graphite-3 aria-selected:text-white max-[360px]:min-w-0 max-[360px]:flex-1 max-[360px]:justify-center max-[360px]:gap-1 max-[360px]:px-1 max-[360px]:text-xs " +
+                "inline-flex items-center gap-2 text-[14px]/[19px] font-medium text-site-grey hover:text-white max-[420px]:gap-1.5 aria-selected:bg-site-graphite-3 aria-selected:text-white max-[360px]:min-w-max max-[360px]:flex-1 max-[360px]:justify-center max-[360px]:gap-1 max-[360px]:px-1 max-[360px]:text-xs " +
                 (large
                   ? "h-9 rounded-[18px] px-3.5"
                   : "h-[34px] rounded-[8px] px-3 max-[420px]:px-[9px]")
