@@ -147,13 +147,13 @@ See the [adapter contract](adapter/index.ts), [compatibility evidence](docs/evid
 
 | Capability | Linux x86-64 | macOS arm64 | Windows x86-64 |
 |---|---|---|---|
-| Native CLI and read-only scan | Verified | Verified on prior snapshots | Verified |
-| Interactive terminal | PTY regression suite | Prior PTY smoke | Real-console fixture checks |
-| Node adapter read-only access | Verified | Verified on prior snapshots | Verified |
+| Native CLI and read-only scan | Verified | Verified | Verified |
+| Interactive terminal | PTY regression suite | Native PTY smoke | Real-console fixture checks |
+| Node adapter read-only access | Verified | Verified | Verified |
 | Native removal | Guarded disposable fixtures | **Disabled** | **Disabled** |
-| Clean install / uninstall | Verified rehearsal | Verified on prior snapshots | Verified rehearsal |
+| Clean install / uninstall | Verified rehearsal | Verified rehearsal | Verified rehearsal |
 
-For the pinned application revision [`db56fdb`](https://github.com/ThunderKhan/slay/tree/db56fdbc991aa85445a0b4049c670cead0a8b240), the Linux, Windows and reference jobs passed in [Slay CI](https://github.com/ThunderKhan/slay/actions/runs/52842203655); Linux and Windows clean installs passed in the [distribution rehearsal](https://github.com/ThunderKhan/slay/actions/runs/52842203622). The matching macOS jobs were still queued when this README was prepared. Earlier native macOS discovery and installer evidence is retained in the [integration ledger](docs/evidence/T013.md).
+For the pinned application revision [`db56fdb`](https://github.com/ThunderKhan/slay/tree/db56fdbc991aa85445a0b4049c670cead0a8b240), all four jobs passed in [Slay CI](https://github.com/ThunderKhan/slay/actions/runs/52842203655), and Linux, macOS and Windows clean installs passed in the [distribution rehearsal](https://github.com/ThunderKhan/slay/actions/runs/52842203622). Additional native discovery and installer evidence is retained in the [integration ledger](docs/evidence/T013.md).
 
 Refusal tests on Windows demonstrate nonmutation, not deletion support. Narrow [Windows handle and recovery research](https://github.com/ThunderKhan/slay/actions/runs/52839769010) and [macOS recovery inspection](https://github.com/ThunderKhan/slay/actions/runs/52839510167) are separate experimental proofs, not product removers. No installer or registry package has been published.
 
