@@ -79,6 +79,17 @@
   --text-site-lede--letter-spacing: -0.01em;
 }
 @layer base {
+  /* The sticky source header uses h-14 / md:h-12. Keep the original 80px
+   * anchor clearance at the default size, and grow it with the header at
+   * enlarged root text. Padding also applies to focused elements with no ID. */
+  html {
+    scroll-padding-block-start: max(80px, calc(3.5rem + 24px));
+  }
+  @media (min-width: 48rem) {
+    html {
+      scroll-padding-block-start: max(80px, calc(3rem + 32px));
+    }
+  }
   button:not(:disabled),
   summary {
     cursor: pointer;
@@ -112,9 +123,6 @@
   }
   .site-page :where(section, div, header, footer, nav, article, ul, li).bg-white {
     --site-focus-ring: var(--site-focus-on-light);
-  }
-  .site-page [id] {
-    scroll-margin-top: 80px;
   }
   .site-wrap {
     width: var(--s-content);
