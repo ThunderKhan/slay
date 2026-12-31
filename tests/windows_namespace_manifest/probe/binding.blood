@@ -40,20 +40,25 @@ fn relative_open(parent:u64, row:ObservedName)->Option<u64> needs { AttachmentRe
     .Some(h)
 }
 
-fn attachment_error(h:u64, row:ObservedName, parent:Identity)->str needs { Census } {
+fn read_attachment(h:u64,row:ObservedName,parent:Identity)->Option<u64> needs { Census } {
     let id=Identity {}
-    if Census.identity(h,18,mut id,24)==0 || id.volume!=parent.volume || id.low!=row.id_low || id.high!=row.id_high { return "identity" }
+    if Census.identity(h,18,mut id,24)==0 || id.volume!=parent.volume || id.low!=row.id_low || id.high!=row.id_high { return .None }
     let tag=std.sys.WinFileAttrTagInfo {attrs:0,reparse_tag:0}
-    if Census.tag(h,9,mut tag,8)==0 || tag.attrs!=row.attrs || (tag.attrs & 1024)!=0 || tag.reparse_tag!=0 { return "attribute/tag" }
+    if Census.tag(h,9,mut tag,8)==0 || tag.attrs!=row.attrs || (tag.attrs & 1024)!=0 || tag.reparse_tag!=0 { return .None }
     let st=std.sys.WinFileStandardInfo {alloc_size:0,eof_size:0,num_links:0,delete_pending:0,dir:0,_pad:0}
-    if Census.standard(h,1,mut st,24)==0 || st.delete_pending!=0 || st.num_links==0 || ((st.dir!=0)!=((row.attrs & 16)!=0)) { return "standard metadata" }
+    if Census.standard(h,1,mut st,24)==0 || st.delete_pending!=0 || st.num_links==0 || ((st.dir!=0)!=((row.attrs & 16)!=0)) { return .None }
     let b=std.sys.WinFileBasicInfo {creation_time:0,last_access_time:0,last_write_time:0,change_time:0,file_attributes:0,_pad:0}
-    if Census.basic(h,0,mut b,40)==0 || b.change_time<=0 || b.file_attributes!=row.attrs {return "basic metadata"}
-    if b.change_time.to_u64()!=row.changed {return "enumerated and handle ChangeTime differ"}
-    ""
+    if Census.basic(h,0,mut b,40)==0 || b.change_time<=0 || b.file_attributes!=row.attrs {return .None}
+    .Some(b.change_time.to_u64())
 }
 
-fn attached(h:u64,row:ObservedName,parent:Identity)->bool needs { Census } { attachment_error(h,row,parent).is_empty() }
+// The original immediate-directory experiment retains its strict cached-time
+// policy. Only the separate tree *observation* below treats handle metadata
+// as authoritative, with explicit agreement at each repeated query.
+fn attached(h:u64,row:ObservedName,parent:Identity)->bool needs { Census } {
+    let .Some(ticks)=read_attachment(h,row,parent) else {return false}
+    ticks==row.changed
+}
 
 fn bind_again(parent:u64, m:Manifest, mut handles:Vec<u64>)->bool needs { Census, AttachmentRead, std.Unsafe } {
     for row in m.rows {

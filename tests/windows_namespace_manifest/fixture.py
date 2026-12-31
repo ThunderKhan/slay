@@ -178,6 +178,18 @@ def native_links(n, path):
         assert n.close(h)
 
 
+def native_change(n, path):
+    h = n.handle(path)
+    try:
+        value = c.create_string_buffer(40)
+        assert n.info(h, 0, c.byref(value), 40)
+        changed = struct.unpack_from("<q", value.raw, 24)[0]
+        assert changed > 0
+        return changed
+    finally:
+        assert n.close(h)
+
+
 def independently_compare_tree(lines, n, root, dir_paths, file_paths):
     root_id = n.identity(root)
     vol, lo, hi = struct.unpack("<QQQ", root_id)
@@ -188,17 +200,20 @@ def independently_compare_tree(lines, n, root, dir_paths, file_paths):
         parent = n.identity(p.parent)
         assert parent[:8] == root_id[:8]
         expected[(parent, p.name.encode("utf-16-le"))] = (
-            n.identity(p), p.lstat().st_file_attributes, native_links(n, p))
+            n.identity(p), p.lstat().st_file_attributes, native_links(n, p), native_change(n, p))
     actual = {}
-    for line in lines[1:-1]:
-        parent, name_json, id_json, attrs, links = line.split("|")
+    for line in lines[1:-2]:
+        parent, name_json, id_json, attrs, links, changed = line.split("|")
         prefix, plow, phigh = parent.split(":")
         assert prefix == "entry"
         parent_id = struct.pack("<QQQ", vol, int(plow), int(phigh))
         key = (parent_id, b"".join(struct.pack("<H", unit) for unit in json.loads(name_json)))
         assert key not in actual
-        actual[key] = (root_id[:8] + bytes(json.loads(id_json)), int(attrs), int(links))
+        actual[key] = (root_id[:8] + bytes(json.loads(id_json)), int(attrs), int(links), int(changed))
     assert actual == expected, "recursive native census disagreed with independent known fixture identities"
+    prefix, differences = lines[-2].split(":")
+    assert prefix == "cache-differences" and 0 <= int(differences) <= len(all_entries)
+    print(f"Observed {differences} cached-enumeration versus live-handle ChangeTime differences")
     unique = len({n.identity(p) for p in file_paths})
     assert lines[-1] == f"tree:{len(dir_paths)+1}:{len(file_paths)}:{unique}"
     return unique
