@@ -1,0 +1,32 @@
+name: Feature request
+description: Suggest a useful improvement to SLAY.
+title: "[Feature] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search [existing issues](https://github.com/ThunderKhan/slay/issues) before suggesting a new feature. See the [contribution guidelines](https://github.com/ThunderKhan/slay/blob/main/CONTRIBUTING.md) for the project's scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe your workflow, who it affects and what is difficult today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like SLAY to do?
+      description: Describe the desired behavior and how you would know it works.
+    validations:
+      required: true
+  - type: textarea
+    id: constraints
+    attributes:
+      label: Platforms and constraints (optional)
+      description: Note affected operating systems, terminals, API consumers, compatibility expectations or effects on data and permissions. Discovery is not permission to remove files.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or examples (optional)
+      description: What have you tried? Link an example or describe a different approach if it helps explain the request.

@@ -1,0 +1,66 @@
+name: Bug report
+description: Report a reproducible problem with SLAY.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before opening an issue, search [existing reports](https://github.com/ThunderKhan/slay/issues) and read [CONTRIBUTING.md](https://github.com/ThunderKhan/slay/blob/main/CONTRIBUTING.md).
+
+        If removal behaved unexpectedly, stop using it on that workspace. Never reproduce a removal bug on real files; use a disposable fixture or explain why you did not test it. For suspected vulnerabilities, follow [SECURITY.md](https://github.com/ThunderKhan/slay/blob/main/SECURITY.md) instead of posting sensitive details here.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected area
+      options:
+        - CLI or terminal UI
+        - Discovery, profiles or exclusions
+        - Dry run or removal
+        - Node API or machine output
+        - Installation or distribution
+        - Website or documentation
+        - Other or not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: SLAY version or source revision
+      description: "For CLI/API issues, use slay --version and include the commit or install method if known. For site issues, identify the page."
+      placeholder: "Version, commit or page"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Include OS/version and architecture; add terminal, shell, Node, filesystem or browser where relevant.
+      placeholder: "Windows 11 x64, PowerShell 7, NTFS"
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: What happened?
+      description: Describe the observed result, expected result and impact.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include the exact sanitized command, inputs, steps and fixture layout. Prefer a read-only scan or dry run; if reproduction is unsafe, say it was not run.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Logs or screenshots (optional)
+      description: Share the relevant error, exit status, machine output or capture. Redact secrets, private filenames, home directories and personal data.
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Before submitting
+      options:
+        - label: I used only disposable fixtures for removal tests or did not reproduce the removal, and removed private data from this report.
+          required: true
