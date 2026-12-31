@@ -17,6 +17,14 @@ export function DashboardDemo() {
         </span>
       </div>
       <Image src="/assets/terminal.svg" alt="Verified native SLAY dry-run terminal, displaying the katana, scan results, selected project and keyboard hints" width={1368} height={674} unoptimized className="h-auto w-full"/>
+      <div className="flex justify-end border-t border-site-line-dark bg-site-graphite-2 px-3 py-1">
+        <a
+          href="/assets/terminal.svg"
+          className="inline-flex min-h-11 min-w-0 items-center rounded-[6px] px-2 text-[0.8125rem]/[1.4] text-site-grey underline underline-offset-2 wrap-anywhere hover:text-white"
+        >
+          View full-size terminal capture
+        </a>
+      </div>
     </div>
   );
 }
