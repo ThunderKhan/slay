@@ -55,7 +55,7 @@ already exist. No sudo/admin, registry write, shell profile edit, global symlink
 PATH change, hidden service or overwrite. Only required user-local bin parents
 may be created. Use the absolute executable path to run immediately; add the
 printed directory to **user** PATH only with explicit user approval and remove
-that reference separately if uninstalling. The installer verifies platform/version
+that reference separately if uninstalling. [Run `slay` from any directory](INSTALL_AGENT.md#run-slay-from-any-directory) shows the read-only `bin-dir` check, collision-safe session setup and optional per-user persistence. The installer verifies platform/version
 archive name, exact expected regular members, bounded size, independent SHA-256
 and executable CPU format before creating the dedicated install directory. A
 failed partial write leaves the new directory for inspection, never overwrites

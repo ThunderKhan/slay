@@ -39,6 +39,45 @@ To uninstall: `sh tools/install.sh uninstall` (POSIX) or
 `.\tools\install.ps1 uninstall` (Windows), with the same source and any custom
 location. See [the complete installer and release boundary](DISTRIBUTION.md).
 
+## Run `slay` from any directory
+
+The executable is already native. `./slay` (or `.\slay.exe`) specifically means “run the copy in this directory.” To use `slay` anywhere, opt in **after** verifying your approved install. `bin-dir` prints its absolute directory, not shell code. It checks the complete install record and file hashes, refuses unrelated entries and paths containing the OS PATH separator, and changes nothing. Supply the same custom installation directory after `bin-dir`, or with `-Destination` on Windows, if you used one.
+
+**Linux / macOS (sh, Bash, zsh).** From the matching trusted checkout:
+
+```sh
+if slay_dir=$(sh tools/install.sh bin-dir); then
+  if command -v slay >/dev/null 2>&1; then
+    printf 'Already resolved; PATH unchanged: %s\n' "$(command -v slay)"
+  else
+    export PATH="${PATH:+$PATH:}$slay_dir"
+    command -v slay
+    slay --version
+  fi
+fi
+```
+
+**Windows PowerShell.** From the matching trusted checkout:
+
+```powershell
+$slayDir = & .\tools\install.ps1 bin-dir
+if ($? -and $slayDir) {
+    if ($existing = Get-Command slay -ErrorAction SilentlyContinue) {
+        Write-Output "Already resolved; Path unchanged: $($existing.Definition)"
+    } else {
+        $env:Path = if ($env:Path) { $env:Path + ';' + $slayDir } else { $slayDir }
+        (Get-Command slay -CommandType Application).Source
+        slay --version
+    }
+}
+```
+
+These steps affect only the open shell and its children. They append rather than replace PATH and leave any existing `slay` command or alias alone. Check that the printed command is the verified executable. Change to a different working directory and use `slay --help`; no checkout prefix is needed. If another command owns the name, keep using Slay’s absolute path until **you** decide which one should win.
+
+**For future terminals:** on Windows, add only the directory printed by `bin-dir` as a new entry at the end of **Edit environment variables for your account → User variables → Path**; reopen the terminal. On Linux/macOS, add that same directory to the end of PATH in your own shell startup file using the usual quoting for your shell; do not paste an unquoted path or evaluate the installer output as code. Do not change system PATH, use `setx PATH`, or put a working directory, Downloads, or the entire checkout on PATH.
+
+**Undo / upgrade:** a new shell resets the session-only change. If you opted into a persistent change, remove **only that exact versioned entry** before uninstalling; do not restore a saved copy of the entire PATH. Verify a new version separately before adding its directory. Uninstall deliberately leaves your shell profiles and user environment untouched.
+
 ## Future clean-computer single command
 
 These templates are deliberately **not live install commands**. They need a

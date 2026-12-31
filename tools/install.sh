@@ -109,11 +109,13 @@ install() {
       for file in $members; do printf '%s  %s\n' "$(sha "$destination/$file")" "$file"; done
     } > "$destination/$record"
   )
-  printf 'Installed: %s/slay\nNo PATH or system settings changed.\n' "$destination"
+  printf 'Installed: %s/slay\nNo PATH or system settings changed. To use the bare slay command, see docs/INSTALL_AGENT.md#run-slay-from-any-directory.\n' "$destination"
 }
-uninstall() {
-  [ "$#" -le 1 ] || fail 'usage: install.sh uninstall [INSTALLED_DIRECTORY]'
-  dest_path "${1:-}" uninstall
+check_install() {
+  purpose=$1
+  shift
+  [ "$#" -le 1 ] || fail 'expected at most one installed directory'
+  dest_path "${1:-}" "$purpose"
   plain_dir "$destination"
   manifest="$destination/$record"
   plain_file "$manifest"
@@ -131,10 +133,27 @@ uninstall() {
         plain_file "$destination/$file"
         [ "$(wc -c < "$destination/$file")" -le 134217728 ] || fail 'altered file exceeds limit'
         [ "$(sha "$destination/$file")" = "$expected" ] || fail "changed installed member: $file"
+      elif [ "$purpose" = bin-dir ]; then fail "missing installed member: $file"
       fi
     done
     if IFS= read -r extra || [ -n "$extra" ]; then fail 'extra installation record entry'; fi
   } < "$manifest"
+}
+bin_dir() {
+  check_install bin-dir "$@"
+  case "$destination" in *:*) fail 'directory contains the PATH separator' ;; esac
+  [ -x "$destination/slay" ] || fail 'installed slay is not executable'
+  # Do not recommend placing other, unrecorded programs on PATH. All seven
+  # owned members and the manifest above must exist; count hidden entries too.
+  count=0
+  for entry in "$destination"/* "$destination"/.[!.]* "$destination"/..?*; do
+    if [ -e "$entry" ] || [ -L "$entry" ]; then count=$((count + 1)); fi
+  done
+  [ "$count" -eq 8 ] || fail 'install directory contains unrecorded entries; use the absolute executable path instead'
+  printf '%s\n' "$destination"
+}
+uninstall() {
+  check_install uninstall "$@"
   # Binary first; preserve unverifiable or unrelated files. Never recurse.
   for file in slay BLOOD-LICENSE BLOOD-THIRD-PARTY-NOTICES.md BLOOD-UNICODE-LICENSE.txt LICENSE NOTICE.md USAGE.md; do
     if [ -e "$destination/$file" ] || [ -L "$destination/$file" ]; then plain_file "$destination/$file"; rm "$destination/$file"; fi
@@ -143,6 +162,6 @@ uninstall() {
   if ! rmdir "$destination" 2>/dev/null; then printf 'Unrelated files remain in: %s\n' "$destination"; fi
   printf 'Removed verified Slay files from: %s\n' "$destination"
 }
-[ "$#" -ge 1 ] || fail 'usage: install.sh install|uninstall ...'
+[ "$#" -ge 1 ] || fail 'usage: install.sh install|bin-dir|uninstall ...'
 action=$1; shift
-case "$action" in install) install "$@" ;; uninstall) uninstall "$@" ;; *) fail 'unknown action' ;; esac
+case "$action" in install) install "$@" ;; bin-dir) bin_dir "$@" ;; uninstall) uninstall "$@" ;; *) fail 'unknown action' ;; esac
