@@ -151,8 +151,8 @@ def verify_copy_ordering(browser, url):
             (tabs.last if from_closing else tabs.first).get_by_role("tab", name=platform).click()
             for tablist in (tabs.first, tabs.last):
                 assert tablist.get_by_role("tab", name=platform).get_attribute("aria-selected") == "true"
-            value = hero.get_by_role("tabpanel").locator("code").text_content()
-            assert value == closing.get_by_role("tabpanel").locator("code").text_content()
+            value = hero.get_by_role("tabpanel").locator('pre[role="region"] code').text_content()
+            assert value == closing.get_by_role("tabpanel").locator('pre[role="region"] code').text_content()
             return value
 
         def queue(value):
@@ -186,7 +186,7 @@ def verify_copy_ordering(browser, url):
         assert windows != linux
         for index, success in ((0, True), (1, False)):
             settle(index, success)
-            assert hero.get_by_role("tabpanel").locator("code").text_content() == linux
+            assert hero.get_by_role("tabpanel").locator('pre[role="region"] code').text_content() == linux
             neutral(hero)
             neutral(closing)
 
@@ -255,10 +255,10 @@ with sync_playwright() as pw:
      tab.first.get_by_role('tab',name=os).click()
      assert tab.last.get_by_role('tab',name=os).get_attribute('aria-selected')=='true'
      panel=page.get_by_role('tabpanel').first
-     expected=panel.locator('code').text_content()
+     expected=panel.locator('pre[role="region"] code').text_content()
      assert expected and '\n' not in expected
      assert len(expected)==(166 if os=="Windows" else 163)
-     assert panel.locator('pre').get_attribute('translate')=='no'
+     assert panel.locator('pre[role="region"]').get_attribute('translate')=='no'
      verified_digest=('977ee59d1b71c517e2a47cecd79512b45be33a5724f25262eb1a8d790cd0690c' if os=="Windows" else
                       '4ccf4f00619e7fb0168614f9d4ddb8ebbd04a0dbe8fccd9b18b71c8cfc0ae176')
      assert hashlib.sha256(expected.encode()).hexdigest()==verified_digest
@@ -268,11 +268,16 @@ with sync_playwright() as pw:
       checked_panel=installer.locator('..').get_by_role('tabpanel')
       assert checked_panel.get_attribute('id')==selected.get_attribute('aria-controls'), (name,placement,os,'panel association')
       assert checked_panel.get_attribute('aria-labelledby')==selected.get_attribute('id'), (name,placement,os,'panel label')
-      actual=checked_panel.locator('code').text_content()
+      actual=checked_panel.locator('pre[role="region"] code').text_content()
       assert actual==expected and hashlib.sha256(actual.encode()).hexdigest()==verified_digest, (name,placement,os,'exact preview command')
-      assert checked_panel.locator('pre').get_attribute('translate')=='no', (name,placement,os,'literal command translation')
-      launcher_link=installer.locator('..').get_by_role('link',name='Review pinned launcher',exact=True)
-      guide_link=installer.locator('..').get_by_role('link',name='Install, removal and checksum guide',exact=True)
+      assert checked_panel.locator('pre[role="region"]').get_attribute('translate')=='no', (name,placement,os,'literal command translation')
+      region_name=('Top' if placement == 0 else 'Closing')+' preview install command, scroll to inspect'
+      region=checked_panel.get_by_role('region',name=region_name,exact=True)
+      assert region.count()==1 and region.locator('code').text_content()==expected, (name,placement,os,'unique command region')
+      assert checked_panel.get_by_role('button',name='View full command',exact=True).count()==1, (name,placement,os,'disclosure belongs to panel')
+      assert checked_panel.get_by_role('status').count()==1, (name,placement,os,'status belongs to panel')
+      launcher_link=checked_panel.get_by_role('link',name='Review pinned launcher',exact=True)
+      guide_link=checked_panel.get_by_role('link',name='Install, removal and checksum guide',exact=True)
       launcher=preview_source+('i.ps1' if os=='Windows' else 'i.sh')
       assert launcher_link.get_attribute('href')==launcher, (name,placement,os,'pinned launcher',launcher_link.get_attribute('href'))
       assert guide_link.get_attribute('href')==preview_guide, (name,placement,os,'pinned preview guide',guide_link.get_attribute('href'))
@@ -280,8 +285,8 @@ with sync_playwright() as pw:
      toggle=page.locator('#install').get_by_role('button',name='View full command')
      toggle.click()
      assert toggle.count()==0 and page.locator('#install').get_by_role('button',name='Collapse command').get_attribute('aria-expanded')=='true'
-     assert panel.locator('code').text_content()==expected
-     assert panel.locator('pre').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+     assert panel.locator('pre[role="region"] code').text_content()==expected
+     assert panel.locator('pre[role="region"]').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
      assert_install_copy(page,panel,expected)
      page.locator('#install').get_by_role('button',name='Collapse command').click()
      # The closing installer is a second real entry point, not only a mirror of selection.
@@ -290,7 +295,7 @@ with sync_playwright() as pw:
      assert_install_copy(page,closing_panel,expected)
      closing.get_by_role('button',name='View full command').click()
      expect(closing.get_by_role('button',name='Collapse command')).to_have_attribute('aria-expanded','true')
-     assert closing_panel.locator('code').text_content()==expected
+     assert closing_panel.locator('pre[role="region"] code').text_content()==expected
      assert_install_copy(page,closing_panel,expected)
      closing.get_by_role('button',name='Collapse command').click()
      # Live success is temporary; the control returns to its idle state.
@@ -364,9 +369,8 @@ with sync_playwright() as pw:
      compact=page.get_by_role('button',name='Copy slay -p',exact=True).first
      tab.first.get_by_role('tab',name='Linux',exact=True).click()
      installer=page.get_by_role('tabpanel',name='Linux',exact=True).first
-     installer_outer=installer.locator('xpath=..')
      installer_copy=installer.get_by_role('button',name='Copy install command')
-     installer_expected=installer.locator('code').text_content()
+     installer_expected=installer.locator('pre[role="region"] code').text_content()
      try:
       compact.click()
       manual=page.get_by_role('textbox',name='Command to copy manually')
@@ -384,16 +388,16 @@ with sync_playwright() as pw:
       copy_before=installer_copy.bounding_box()
       assert copy_before is not None
       installer_copy.click()
-      installer_status=installer_outer.get_by_role('status').filter(has_text="Couldn't copy")
+      installer_status=installer.get_by_role('status').filter(has_text="Couldn't copy")
       installer_status.wait_for(state='visible')
       copy_after=installer_copy.bounding_box()
       assert copy_after is not None and max(abs(copy_after[k]-copy_before[k]) for k in copy_before)<=1, ('delayed denial moved retry target',copy_before,copy_after)
-      command_rect=installer.bounding_box()
+      command_rect=installer_copy.locator('xpath=..').bounding_box()
       status_rect=installer_status.bounding_box()
       assert command_rect is not None and status_rect is not None and status_rect['y']>=command_rect['y']+command_rect['height']-1, 'delayed denial guidance must remain below the command'
       page.screenshot(path=output/'slay-prized-narrow-copy-denied.png')
-      installer_outer.get_by_role('button',name='View full command').click()
-      code=installer.locator('code')
+      installer.get_by_role('button',name='View full command').click()
+      code=installer.locator('pre[role="region"] code')
       assert code.text_content()==installer_expected
       code.scroll_into_view_if_needed()
       endpoints=code.evaluate("""e=>{
@@ -415,7 +419,7 @@ with sync_playwright() as pw:
      installer_copy.click()
      assert page.evaluate('navigator.clipboard.readText()')==installer_expected
      installer_status.wait_for(state='detached')
-     installer_outer.get_by_role('button',name='Collapse command').click()
+     installer.get_by_role('button',name='Collapse command').click()
      # Let the transient sr-only success message settle before the global overflow scan.
      page.wait_for_function("!document.querySelector('button[aria-label=\"Copy slay -p\"][data-copied]')")
      print(name,'interactive keyboard and manual clipboard recovery checks passed',flush=True)

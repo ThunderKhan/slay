@@ -518,7 +518,7 @@ export function Security() {
               </span>
               slay: ./demo
             </p>
-            <pre className="overflow-x-auto px-[22px] py-5 font-site-mono text-[14px]/[22px] tracking-normal">
+            <pre tabIndex={0} role="region" aria-label="Dry run safety example" className="overflow-x-auto px-[22px] py-5 font-site-mono text-[14px]/[22px] tracking-normal focus-visible:outline-offset-[-4px]">
               <span translate="no">{`$ slay --dry-run --directory ./demo\n`}</span>{`
 # Review the selected project.
 # Preview a cleanup action.

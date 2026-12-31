@@ -16,7 +16,7 @@ export function DashboardDemo() {
           SLAY — dry run on disposable projects
         </span>
       </div>
-      <Image src="/assets/terminal.svg" alt="Verified native SLAY dry-run terminal, displaying the katana, scan results, selected project and keyboard hints" width={1368} height={674} unoptimized className="h-auto w-full"/>
+      <Image src="/assets/terminal.svg" alt="Native SLAY dry-run terminal with katana and keyboard controls. Scan complete: five matches, 9 MB measured. .next in web/site selected for review; review before removal." width={1368} height={674} unoptimized className="h-auto w-full"/>
       <div className="flex justify-end border-t border-site-line-dark bg-site-graphite-2 px-3 py-1">
         <a
           href="/assets/terminal.svg"

@@ -169,7 +169,7 @@ export function Copy({
     </>
   );
 }
-function InstallerCommandPanel({ cmd, index, large, tabsId }: { cmd: string; index: number; large: boolean; tabsId: string }) {
+function InstallerCommandPanel({ cmd, index, large }: { cmd: string; index: number; large: boolean }) {
   const [copyFailure, setCopyFailure] = useState<string | null>(null);
   const [fullCommand, setFullCommand] = useState(false);
   const commandId = useId();
@@ -188,9 +188,6 @@ function InstallerCommandPanel({ cmd, index, large, tabsId }: { cmd: string; ind
         </button>
       </div>
       <div
-        role="tabpanel"
-        id={`${tabsId}-panel`}
-        aria-labelledby={`${tabsId}-tab-${index}`}
         className={
           "flex justify-between gap-3 bg-site-graphite-2 py-2 pr-2 " +
           (fullCommand ? "items-start " : "items-center ") +
@@ -206,7 +203,7 @@ function InstallerCommandPanel({ cmd, index, large, tabsId }: { cmd: string; ind
             id={commandId}
             tabIndex={0}
             role="region"
-            aria-label={fullCommand ? "Full install command" : "Install command, scroll to inspect"}
+            aria-label={`${large ? "Closing" : "Top"} preview ${fullCommand ? "full install command" : "install command, scroll to inspect"}`}
             className={
               "min-w-0 flex-1 overflow-x-auto [font:inherit] [scrollbar-width:thin] " +
               (fullCommand ? "wrap-anywhere whitespace-pre-wrap" : "whitespace-pre")
@@ -296,24 +293,31 @@ export function Install({ large = false }) {
           );
         })}
       </div>
-      <InstallerCommandPanel key={systems[index]} cmd={cmd} index={index} large={large} tabsId={tabsId} />
-      <p className="px-3 py-2 text-[13px] text-site-grey">
-        Source preview · {previewPlatforms[index]}. Requires Git, Python 3.12+, {index === 2 ? "curl.exe" : "curl"} and Clang 16+{index !== 2 ? ", plus unzip and sha256sum or shasum" : ""}. Downloads about {compilerMegabytes[index]} MB (Blood compiler). Builds locally; enables <code translate="no" className="font-site-mono">slay</code> in this shell unless the name is taken. {index === 1 ? "Linux: guarded cleanup." : systems[index] + ": discovery only; removal disabled."} No published binary yet. <a className="text-white underline" href={launcherSource + (index === 2 ? "i.ps1" : "i.sh")}>Review pinned launcher</a> (GitHub HTTPS trust; bootstrap and compiler checksummed). <a className="text-white underline" href={installGuide}>Install, removal and checksum guide</a>.
-      </p>
-      {large && (
-        <div className="@container pt-4 pr-[30px] pb-11 pl-[31px]">
-          <pre className="font-site-mono text-[length:clamp(0.8125rem,3.26cqw,0.9375rem)] leading-[1.25] tracking-normal text-site-grey whitespace-pre-wrap wrap-anywhere">
-            <span className="text-white">{`# After install, if slay is on this shell's PATH\n`}</span><span translate="no" className="text-white">{`${index === 2 ? ">" : "$"} slay --version
+      <div
+        role="tabpanel"
+        id={`${tabsId}-panel`}
+        aria-labelledby={`${tabsId}-tab-${index}`}
+        className={"flex min-w-0 flex-col " + (large ? "" : "gap-1.5")}
+      >
+        <InstallerCommandPanel key={systems[index]} cmd={cmd} index={index} large={large} />
+        <p className="px-3 py-2 text-[13px] text-site-grey">
+          Source preview · {previewPlatforms[index]}. Requires Git, Python 3.12+, {index === 2 ? "curl.exe" : "curl"} and Clang 16+{index !== 2 ? ", plus unzip and sha256sum or shasum" : ""}. Downloads about {compilerMegabytes[index]} MB (Blood compiler). Builds locally; enables <code translate="no" className="font-site-mono">slay</code> in this shell unless the name is taken. {index === 1 ? "Linux: guarded cleanup." : systems[index] + ": discovery only; removal disabled."} No published binary yet. <a className="text-white underline" href={launcherSource + (index === 2 ? "i.ps1" : "i.sh")}>Review pinned launcher</a> (GitHub HTTPS trust; bootstrap and compiler checksummed). <a className="text-white underline" href={installGuide}>Install, removal and checksum guide</a>.
+        </p>
+        {large && (
+          <div className="@container pt-4 pr-[30px] pb-11 pl-[31px]">
+            <pre className="font-site-mono text-[length:clamp(0.8125rem,3.26cqw,0.9375rem)] leading-[1.25] tracking-normal text-site-grey whitespace-pre-wrap wrap-anywhere">
+              <span className="text-white">{`# After install, if slay is on this shell's PATH\n`}</span><span translate="no" className="text-white">{`${index === 2 ? ">" : "$"} slay --version
 v0.1.0
 
 ${index === 2 ? ">" : "$"} slay --dry-run
 `}</span>
-            {`# Review candidates in the native terminal.
+              {`# Review candidates in the native terminal.
 # No removal is performed in a dry run.
 # Press q to exit.`}
-          </pre>
-        </div>
-      )}
+            </pre>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -260,6 +260,16 @@
     padding-block: 0;
   }
 }
+/* Large user text and spacing must keep the balanced display headings inside
+ * their existing containers. Emergency wrapping leaves normal words intact. */
+.site-wrap > :is(h1, .text-site-close),
+.site-wrap > h1 > span {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+.setup-grid h3 {
+  overflow-wrap: anywhere;
+}
 /* A duration utility alone animates the browser's default "all" properties. */
 @media (prefers-reduced-motion: reduce) {
   .site-page *,

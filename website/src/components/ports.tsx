@@ -40,7 +40,7 @@ function CommandTokens({ command }: { command: string }) {
   ));
 }
 function TerminalOutput() {
-  return <div className="flex h-full items-center justify-center bg-site-graphite p-2"><Image src="/assets/terminal.svg" alt="Actual SLAY dry-run capture on disposable developer folders" width={1368} height={674} unoptimized className="h-full w-full object-contain"/></div>;
+  return <div className="flex h-full items-center justify-center bg-site-graphite p-2"><Image src="/assets/terminal.svg" alt="SLAY dry run on disposable projects: scan complete, five matches and 9 MB measured; .next in web/site selected for review. No removal." width={1368} height={674} unoptimized className="h-full w-full object-contain"/></div>;
 }
 function JsonOutput() {
   return (
@@ -181,7 +181,7 @@ export function Ports() {
       <p className="flex flex-wrap items-center gap-x-3 gap-y-2.5 self-start text-[14px]/[20px] text-site-grey lg:col-start-1 lg:row-start-2">
         <span className="w-full">Try this on a disposable project</span>
         <code translate="no" className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-[7px] bg-site-graphite-3 px-3 py-[7px] font-site-mono tracking-normal text-white">
-          <span className="text-site-dim">$</span>
+          <span aria-hidden="true" className="pointer-events-none select-none text-site-dim">$</span>
           <span className="min-w-0">
             <CommandTokens command={command} />
           </span>
