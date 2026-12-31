@@ -26,7 +26,12 @@ CHARS = ["3", "٣", "７", " ", "\t", "\u000b", "\u00a0", "\u0085",
          "&", "~", "[", "]", "b", "-", "*", "+", "a]", "c", "9", "\r", "\n",
          "K", "k", "K", "S", "ſ", "É", "é", "Σ", "σ", "ς",
          "İ", "ı", "ß", "ẞ", "Ж", "ж", "\u0301", "中",
-         "𐐀", "𐐨", "\x08", "B", "b", "e\u0301"]
+         "𐐀", "𐐨", "\x08", "B", "b", "e\u0301",
+         "e", "h", "p", "p{L}", "pp", "u", "U", "z", "Z",
+         "xG", "uZZZZ", "xx", "uu", "u{G}", "\\c1", "\\c", "\\",
+         "\x01", "\x07", "\x11", "\x1f", "\x0c", "8", "ÿ", " 0",
+         "<", ">", "!", "#", "a{Q}", "a}", "a{", "a{2", "xQ", "u12",
+         "aa", "a8"]
 PATTERNS = [r"x\dy", r"x\Dy", r"x[\d_]y", r"x[^\D]y", r"x[\D_]y",
             r"x\sy", r"x\Sy", r"x[\s_]y", r"x[^\S]y", r"x[\S_]y",
             r"x\\sy", r"x[.]y", r"x(?:\d|\s)y", r"x[\d\s]y",
@@ -44,7 +49,25 @@ PATTERNS = [r"x\dy", r"x\Dy", r"x[\d_]y", r"x[^\D]y", r"x[\D_]y",
             r"xky", r"xsy", r"x[a-z]y", r"x[^a-z]y", "xKy", "xſy",
             "xÉy", "xéy", "xσy", "xςy", "xİy", "xıy", "xßy", "xẞy",
             "xжy", "xЖy", "x𐐀y", "x𐐨y", r"x\u03A3y", r"x[\u0041-\u005A]y",
-            r"x(?-i:[a-z])y", r"x(?-i:é)y"]
+            r"x(?-i:[a-z])y", r"x(?-i:é)y",
+            r"x\ay", r"x\Ay", r"x\ey", r"x\hy", r"x\py", r"x\p{L}y",
+            r"x\p{2}y", r"x\zy", r"x\Zy", r"x\Uy", r"x\ky",
+            r"x\xGy", r"x\uZZZZy", r"x\x{2}y", r"x\u{2}y", r"x\u{G}y",
+            r"x\x61y", r"x\u0061y", r"x\xQy", r"x\u12y",
+            r"x\c1y", r"x\cAy", r"x\cay", r"x[\c1]y", r"x[\c_]y",
+            r"x[\c]y", r"x\c(?:)y",
+            r"x\8y", r"x\9y", r"x\1y", r"x\11y", r"x\12y",
+            r"x\123y", r"x\377y", r"x\400y", r"x[\11]y", r"x[\8]y",
+            r"x[\7]y", r"x[\141]y", r"x[^\141]y", r"x[\41-\43]y",
+            r"x(?:[\141])y", r"x\<y", r"x\>y", r"x\éy", r"x\😀y",
+            r"xa{Q}y", r"xa}y", r"xa{y", r"xa{2y", r"xa{2}y"]
+
+# These reference expressions do have matches, but the bounded Slay engine
+# intentionally refuses unsupported lookarounds/backreferences and remains
+# conservative about decimal escapes when any group may capture. These
+# checks do not count towards the equality claim.
+UNSUPPORTED = [r"x(a)\1y", r"x(?<one>a)\k<one>y", r"x(?=a)ay",
+               r"x(?<=x)ay", r"x(?:a)\8y"]
 
 ORACLE = """
 import {pathToFileURL} from 'node:url';
@@ -71,13 +94,15 @@ def main(binary, reference):
             (path / "marker").write_bytes(b"intact")
         oracle = json.loads(subprocess.check_output(
             ["node", "--input-type=module", "-e", ORACLE, reference / "lib/cli/ui/components/results.ui.js"],
-            input=json.dumps({"patterns": PATTERNS, "paths": list(map(str, paths))}), text=True))
+            input=json.dumps({"patterns": PATTERNS + UNSUPPORTED, "paths": list(map(str, paths))}), text=True))
+        assert all(oracle[len(PATTERNS):]), "unsupported cases must demonstrably match the frozen reference"
+        assert len(paths) < 100, "fixture ID extraction assumes two decimal digits"
         pid, fd, previous = start(root, binary, ["--dry-run", "--no-stats", "-s", "path"],
-                                  "no-color", size=(100, 175))
+                                  "no-color", size=(160, 175))
         differences = []
         try:
             read_until(fd, f"{len(paths)} matches".encode())
-            for pattern, expected in zip(PATTERNS, oracle, strict=True):
+            for pattern, expected in zip(PATTERNS + UNSUPPORTED, oracle[:len(PATTERNS)] + [[] for _ in UNSUPPORTED], strict=True):
                 os.write(fd, b"/" + pattern.encode() + b"\r")
                 data = read_until(fd, b"Filter:")
                 frame = SGR.sub(b"", last_frame(data))
@@ -98,7 +123,10 @@ def main(binary, reference):
             assert not pid, "terminal did not exit"
             assert termios.tcgetattr(fd) == previous
             assert all((p / "marker").read_bytes() == b"intact" for p in paths)
-            print(f"{len(PATTERNS)-len(differences)}/{len(PATTERNS)} filter expressions matched pinned npkill across {len(paths)} paths")
+            equal_differences = [item for item in differences if item[0] in PATTERNS]
+            refusal_differences = [item for item in differences if item[0] in UNSUPPORTED]
+            print(f"{len(PATTERNS)-len(equal_differences)}/{len(PATTERNS)} filter expressions matched pinned npkill across {len(paths)} paths")
+            print(f"{len(UNSUPPORTED)-len(refusal_differences)}/{len(UNSUPPORTED)} deliberately unsupported expressions refused")
             for pattern, expected, actual in differences:
                 print(f"{pattern}: expected {expected}; got {actual}")
             if differences:
