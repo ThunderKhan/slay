@@ -257,4 +257,16 @@
   .site-page :is(button[role="tab"][aria-selected="true"], button[aria-pressed="true"]) {
     border-block-end: 3px solid ButtonText;
   }
+
+  /* The custom 8px fill becomes an empty square in forced colors.
+   * Restore the native check mark on this platform-highlight group. */
+  .site-page #platforms + ul input[type="checkbox"] {
+    appearance: auto;
+    flex: none;
+    inline-size: 16px;
+    block-size: 16px;
+    accent-color: auto;
+    background: revert;
+    border: revert;
+  }
 }
