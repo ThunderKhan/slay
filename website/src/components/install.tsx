@@ -28,12 +28,22 @@ function detected() {
       ? 1
       : 0;
 }
+const platformCookie = "slay_install_platform";
+const platformValues = ["macos", "linux", "windows"] as const;
 let selected: number | undefined;
 function system() {
-  return (
-    selected ??
-    (document.cookie.includes("slay_install_platform=windows") ? 2 : document.cookie.includes("slay_install_platform=linux") ? 1 : document.cookie.includes("slay_install_platform=macos") ? 0 : detected())
-  );
+  if (selected !== undefined) return selected;
+  try {
+    const stored = document.cookie.split(";")
+      .map((entry) => entry.trim())
+      .find((entry) => entry.startsWith(`${platformCookie}=`));
+    const index = platformValues.findIndex((value) => stored === `${platformCookie}=${value}`);
+    if (index >= 0) return index;
+  } catch (error) {
+    // An embedded/blocked cookie context can still use the detected OS.
+    if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
+  }
+  return detected();
 }
 function subscribe(fn: () => void) {
   window.addEventListener("install-change", fn);
@@ -41,10 +51,12 @@ function subscribe(fn: () => void) {
 }
 function choose(i: number) {
   selected = i;
-  document.cookie =
-    "slay_install_platform=" +
-    (["macos","linux","windows"][i]) +
-    "; Path=/; Max-Age=31536000; SameSite=Lax";
+  try {
+    document.cookie = `${platformCookie}=${platformValues[i]}; Path=/; Max-Age=31536000; SameSite=Lax`;
+  } catch (error) {
+    // Keep the explicit in-memory choice if persistence is blocked.
+    if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
+  }
   window.dispatchEvent(new Event("install-change"));
 }
 const server = () => 1;
