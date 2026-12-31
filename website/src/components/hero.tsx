@@ -68,7 +68,7 @@ export function Hero() {
           <span className="inline-block">Keep what matters.</span>
         </h1>
         <p className="mt-[23px] max-w-[44rem] text-(length:--text-site-lede) leading-[max(28px,1.47em)] text-balance text-site-ink-2">
-          Find forgotten dependencies, caches and build outputs with a native terminal. Review the folders and their last activity, then decide what to keep.
+          Find forgotten dependencies, caches and build outputs with a native terminal. Review sizes and project modification age, then decide what to keep.
         </p>
         <div id="install" className="mt-[39px] w-[min(740px,100%)]">
           <Install />

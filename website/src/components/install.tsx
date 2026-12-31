@@ -19,7 +19,7 @@ const previewPlatforms = ["macOS arm64 (zsh or Bash)", "Linux x86-64 (Bash or zs
 const POSIX_INSTALL = ". <(s=$(curl -fsSL --max-redirs 0 -m60 https://raw.githubusercontent.com/ThunderKhan/slay/e11d7ff4e1547a4f/i.sh)&&[ -n \"$s\" ]&&printf '%s\\n' \"$s\"||echo 'return 1')";
 const WINDOWS_INSTALL = "&{$s=irm https://raw.githubusercontent.com/ThunderKhan/slay/e11d7ff4e1547a4f/i.ps1 -EA Stop -MaximumRedirection 0;if(!$s){throw 'Empty'};&([scriptblock]::Create($s))}";
 const launcherSource = "https://github.com/ThunderKhan/slay/blob/e11d7ff4e1547a4ffd420acd47073a9a4308ab8a/";
-const installGuide = launcherSource + "docs/PREVIEW_INSTALL.md";
+export const installGuide = launcherSource + "docs/PREVIEW_INSTALL.md";
 function detected() {
   return /Windows/i.test(navigator.userAgent)
     ? 2

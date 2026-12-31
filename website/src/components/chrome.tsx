@@ -3,6 +3,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Menu, X } from "lucide-react";
 import Image from "next/image";
+import { installGuide } from "./install";
 
 export function Brand({ size = 32, onClick }: { size?: number; onClick?: () => void }) {
   return (
@@ -203,7 +204,7 @@ const columns = {
     "Native terminal": "#preview",
     "Workflow": "#workflow",
     "Benchmarks": "#benchmarks",
-    "Install guide": "https://github.com/ThunderKhan/slay/blob/edith/slay-integration/docs/DISTRIBUTION.md",
+    "Install guide": installGuide,
     "CLI guide": "https://github.com/ThunderKhan/slay/blob/edith/slay-integration/docs/CLI_QUICK_REFERENCE.md",
   },
   Project: {

@@ -143,7 +143,7 @@ $ slay --dry-run
         </div>
         <div className="bg-site-cobalt text-white min-[1100px]:col-span-2">
           <h3 className="text-site-h4 text-balance">
-            Filter by last project activity.
+            Filter by project modification age.
           </h3>
           <div className="flex flex-col gap-2.5">
             <div className="flex w-full max-w-[309px] flex-col gap-2.5" aria-hidden="true">
@@ -172,12 +172,12 @@ $ slay --dry-run
             <p className="mt-1 font-site-mono text-[14px]/[21px] tracking-normal">
               <span translate="no">$ slay --dry-run --older-than 90</span>
               <br />
-              Review projects inactive over 90 days.
+              Find projects with no recorded changes in over 90 days.
             </p>
             <p className="mt-1.5 border-t border-white/35 pt-3 text-[14px]/[19px]">
               <b>Age is context, not permission.</b>
               <br />
-              Unknown ages are not zero.
+              Age skips node_modules, .git, coverage and dist. Unknown ages are not zero.
             </p>
           </div>
         </div>
@@ -335,7 +335,7 @@ export function Miniatures() {
                   </p>
                   <table className="w-full table-fixed text-[11px]/[14px] tabular-nums">
                     <caption className="sr-only">
-                      Sample from the captured dry run: folder size and days since last active.
+                      Sample from the captured dry run: measured folder size and project modification age in days.
                     </caption>
                     <colgroup>
                       <col className="w-[54%]" />
@@ -343,7 +343,7 @@ export function Miniatures() {
                       <col className="w-[23%]" />
                     </colgroup>
                     <thead className="sr-only">
-                      <tr><th>Folder</th><th>Size</th><th>Last active</th></tr>
+                      <tr><th>Folder</th><th>Size</th><th>Last modified</th></tr>
                     </thead>
                     <tbody>
                       {[
