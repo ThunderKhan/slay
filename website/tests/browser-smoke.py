@@ -376,9 +376,21 @@ with sync_playwright() as pw:
       assert manual.evaluate('e=>e.selectionStart===0&&e.selectionEnd===e.value.length')
       page.keyboard.press('ControlOrMeta+c')
       assert page.evaluate('navigator.clipboard.readText()')=='slay -p'
+      # A slow clipboard rejection must not move the command's retry hit target.
+      page.evaluate("""() => Object.defineProperty(navigator.clipboard,'writeText',{
+       configurable:true,value:()=>new Promise((resolve,reject)=>setTimeout(()=>reject(new DOMException('QA delayed denial','NotAllowedError')),1000))
+      })""")
+      installer_copy.scroll_into_view_if_needed()
+      copy_before=installer_copy.bounding_box()
+      assert copy_before is not None
       installer_copy.click()
       installer_status=installer_outer.get_by_role('status').filter(has_text="Couldn't copy")
       installer_status.wait_for(state='visible')
+      copy_after=installer_copy.bounding_box()
+      assert copy_after is not None and max(abs(copy_after[k]-copy_before[k]) for k in copy_before)<=1, ('delayed denial moved retry target',copy_before,copy_after)
+      command_rect=installer.bounding_box()
+      status_rect=installer_status.bounding_box()
+      assert command_rect is not None and status_rect is not None and status_rect['y']>=command_rect['y']+command_rect['height']-1, 'delayed denial guidance must remain below the command'
       page.screenshot(path=output/'slay-prized-narrow-copy-denied.png')
       installer_outer.get_by_role('button',name='View full command').click()
       code=installer.locator('code')

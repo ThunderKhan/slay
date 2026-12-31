@@ -187,9 +187,6 @@ function InstallerCommandPanel({ cmd, index, large, tabsId }: { cmd: string; ind
           <ChevronDown size={14} className={fullCommand ? "rotate-180" : ""} aria-hidden />
         </button>
       </div>
-      <p role="status" className={copyFailure === cmd ? "px-3 pb-2 text-[13px] text-site-cream" : "sr-only"}>
-        {copyFailure === cmd ? "Couldn't copy. View the full command and select it to copy manually, or try Copy again." : ""}
-      </p>
       <div
         role="tabpanel"
         id={`${tabsId}-panel`}
@@ -228,6 +225,10 @@ function InstallerCommandPanel({ cmd, index, large, tabsId }: { cmd: string; ind
           }
         />
       </div>
+      {/* A delayed clipboard failure must not move the command or its retry target. */}
+      <p role="status" className={copyFailure === cmd ? "px-3 pb-2 text-[13px] text-site-cream" : "sr-only"}>
+        {copyFailure === cmd ? "Couldn't copy. View the full command and select it to copy manually, or try Copy again." : ""}
+      </p>
     </>
   );
 }
