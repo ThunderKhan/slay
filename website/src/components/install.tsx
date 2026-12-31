@@ -124,7 +124,7 @@ export function Install({ large = false }) {
         aria-label="Operating system"
         className={
           "flex min-h-10 items-center gap-0.5 " +
-          (large ? "border-b border-[#26282d] px-2 pb-2" : "pl-0.5")
+          (large ? "border-b border-site-rule-dark px-2 pb-2" : "pl-0.5")
         }
       >
         {order.map((i, j) => {
@@ -169,14 +169,14 @@ export function Install({ large = false }) {
       <div
         role="tabpanel"
         className={
-          "flex items-center justify-between gap-3 bg-[#1f2126] py-2 pr-2 " +
+          "flex items-center justify-between gap-3 bg-site-graphite-2 py-2 pr-2 " +
           (large
             ? "mx-2 mt-2 min-h-[60px] rounded-[26px] pl-[clamp(16px,3vw,22px)]"
             : "min-h-[62px] rounded-[13px] pl-[clamp(14px,3vw,20px)]")
         }
       >
         <div className="flex min-w-0 items-baseline gap-[clamp(10px,2vw,14px)] font-site-mono text-[length:clamp(12.5px,0.6rem+0.9vw,17px)]/[1.55] tracking-normal">
-          <span className="text-site-dim select-none">{index === 2 ? ">" : "$"}</span>
+          <span className="text-site-grey select-none">{index === 2 ? ">" : "$"}</span>
           <code className="[font:inherit] wrap-anywhere whitespace-pre-wrap">
             {cmd}
           </code>
