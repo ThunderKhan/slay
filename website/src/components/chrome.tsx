@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { ArrowRight, Menu, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Menu, X } from "lucide-react";
 import Image from "next/image";
 
 export function Brand({ size = 32 }: { size?: number }) {
@@ -206,7 +206,9 @@ export function Footer() {
             <span>© 2026 SLAY</span>
             <Link href="https://github.com/ThunderKhan/slay/blob/main/LICENSE">MIT license</Link>
           </nav>
-          <Link href="https://github.com/ThunderKhan/slay" className="hover:underline">View source ↗</Link>
+          <Link href="https://github.com/ThunderKhan/slay" className="inline-flex items-center gap-1 hover:underline">
+            View source <ArrowUpRight size={12} strokeWidth={1.5} aria-hidden="true" focusable="false" />
+          </Link>
         </div>
       </div>
     </footer>
