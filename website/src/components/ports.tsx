@@ -1,12 +1,12 @@
 "use client";
 import { Fragment, useId, useState } from "react";
-import { Mark } from "./marks";
+import { Braces, List, Terminal } from "lucide-react";
 import Image from "next/image";
 const outputModes = [
-  ["Terminal", "Review candidates locally", "terminal", "slay --dry-run"],
-  ["JSON", "Read structured results in a script", "json", "slay --dry-run --no-stats --json"],
-  ["JSON stream", "Read matches one at a time", "ndjson", "slay --dry-run --no-stats --json-stream"],
-];
+  ["Terminal", "Review candidates locally", Terminal, "slay --dry-run"],
+  ["JSON", "Read structured results in a script", Braces, "slay --dry-run --no-stats --json"],
+  ["JSON stream", "Read matches one at a time", List, "slay --dry-run --no-stats --json-stream"],
+] as const;
 function TerminalOutput() {
   return <div className="flex h-full items-center justify-center bg-site-graphite p-2"><Image src="/assets/terminal.svg" alt="Actual SLAY dry-run capture on disposable developer folders" width={1368} height={674} unoptimized className="h-full w-full object-contain"/></div>;
 }
@@ -56,24 +56,29 @@ export function Ports() {
           <b className="font-semibold text-white">SLAY</b> output modes
         </p>
         <ul className="border-t border-site-rule-dark">
-          {outputModes.map(([agent, label], i) => (
+          {outputModes.map(([agent, label, Icon], i) => (
             <li className="border-b border-site-rule-dark" key={agent}>
               <button
                 aria-pressed={index === i}
+                aria-labelledby={`${tabsId}-mode-${i}`}
+                aria-describedby={`${tabsId}-description-${i}`}
+                aria-controls={`${tabsId}-panel`}
                 onClick={() => select(i)}
                 className="group grid w-full grid-cols-[18px_1fr_auto] items-center gap-3.5 px-3.5 py-4 text-left text-site-grey hover:text-white aria-pressed:bg-site-graphite-2 aria-pressed:text-white"
               >
-                <Mark
-                  index={i === 0 ? 13 : i === 1 ? 4 : 11}
-                  className="size-[18px] opacity-60 group-hover:opacity-100 group-aria-pressed:opacity-100 [--surface:#222429]"
+                <Icon
+                  className="size-[18px] opacity-60 group-hover:opacity-100 group-aria-pressed:opacity-100"
+                  strokeWidth={1.5}
+                  aria-hidden="true"
+                  focusable="false"
                 />
                 <span className="flex flex-col gap-0.5">
-                  <b className="font-semibold leading-5">{agent}</b>
-                  <span className="text-[13.5px]/[18px] text-site-grey">
+                  <b id={`${tabsId}-mode-${i}`} className="font-semibold leading-5">{agent}</b>
+                  <span id={`${tabsId}-description-${i}`} className="text-[13.5px]/[18px] text-site-grey">
                     “{label}”
                   </span>
                 </span>
-                <span className="text-[26px]/none font-medium tracking-[-.02em] tabular-nums">
+                <span aria-hidden="true" className="text-[26px]/none font-medium tracking-[-.02em] tabular-nums">
                   {String(i + 1).padStart(2, "0")}
                 </span>
               </button>
