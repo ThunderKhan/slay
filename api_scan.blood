@@ -26,6 +26,10 @@ fn api_scan_bound(alias: str, config: str, use_defaults: bool) -> bool needs { s
     if !configure(mut a, raw).is_empty() || !valid_patterns(a) { return false }
     let rules = a.profiles.get("api") ?? std.json.Value.Null
     if rules.is_null() || selection(a).is_empty() { return false }
+    // A valid exclusion of the explicit lexical root completes with no rows,
+    // as in the pinned API, but still confirm that the alias is the same tree.
+    let .Some(root_excluded) = api_root_exclusion(flavor, alias, a.exclusions) else { return false }
+    if root_excluded { return scan_root_matches(alias, root, info) }
     let home = std.os.env("HOME") ?? (std.os.env("USERPROFILE") ?? "")
     // If the explicit alias changes during the scan, don't label subsequent
     // observations from the original resolved tree as if they were the new one.
@@ -39,6 +43,103 @@ fn api_scan_bound(alias: str, config: str, use_defaults: bool) -> bool needs { s
         true
     }?
     stable && scan_root_matches(alias, root, info)
+}
+
+// Decode literal POSIX wildcard/backslash escape pairs for the root
+// comparison. Unescaped wildcard characters are invalid; Windows backslashes
+// are separators, not escapes. Shared CLI/child matching remains unchanged.
+fn api_root_literal(flavor: std.path.PathFlavor, pattern: str) -> Option<str> {
+    if flavor is .Windows {
+        if pattern.contains("*") || pattern.contains("?") { return .None }
+        return .Some(pattern.clone())
+    }
+    let out = ""
+    let escaped = false
+    for cp in pattern.chars() {
+        if escaped {
+            if cp != 42 && cp != 63 && cp != 92 { out.push("\\") }
+            std.text.push_scalar(mut out, cp)
+            escaped = false
+        } else if cp == 92 { escaped = true }
+        else if cp == 42 || cp == 63 { return .None }
+        else { std.text.push_scalar(mut out, cp) }
+    }
+    if escaped { out.push("\\") }
+    .Some(out)
+}
+
+fn api_root_trim_separators(flavor: std.path.PathFlavor, raw: str) -> str {
+    let end = raw.len()
+    while end > 0 && std.path.is_sep_in(flavor, raw.byte(end - 1)) { end -= 1 }
+    raw[0..end].clone()
+}
+
+// The root has an empty relative path. Bare names compare to its basename,
+// absolute/anchored paths use lexical normalization, and **/suffix patterns
+// cannot match it. Do not substitute the resolved physical symlink target or
+// pretend the root is one of its children. Validate the root-preflight pattern
+// grammar for every input before an empty result. In particular do not convert
+// Windows backslashes to slashes before identifying/validating a raw **/ suffix.
+// None means an invalid empty/dot/suffix form or unescaped wildcard.
+fn api_root_exclusion(flavor: std.path.PathFlavor, alias: str, patterns: Vec<str>) -> Option<bool> {
+    let lexical = std.path.normalize_in(flavor, alias)
+    let name = std.path.file_name_in(flavor, lexical) ?? ""
+    let skip = false
+    for raw in patterns {
+        if std.path.is_abs_in(flavor, raw) {
+            let .Some(literal) = api_root_literal(flavor, raw) else { return .None }
+            let absolute = std.path.normalize_in(flavor, literal)
+            if absolute == lexical { skip = true }
+            continue
+        }
+        let pattern = api_root_trim_separators(flavor, raw)
+        if pattern.is_empty() || pattern == "." || pattern == "**" { return .None }
+        if pattern.starts_with("**/") {
+            let suffix = pattern[3..pattern.len()].clone()
+            for component in suffix.split("/") {
+                if component.is_empty() || component == "." || component == ".." { return .None }
+            }
+            if api_root_literal(flavor, suffix).is_none() { return .None }
+            continue
+        }
+        let .Some(literal) = api_root_literal(flavor, pattern) else { return .None }
+        if pattern.contains("/") || (flavor is .Windows && pattern.contains("\\")) {
+            let rooted = std.path.normalize_in(flavor, std.path.join_in(flavor, lexical, literal))
+            if rooted == lexical { skip = true }
+        } else if literal == name { skip = true }
+    }
+    .Some(skip)
+}
+
+test "read-only API root exclusion retains lexical names and dot precedence" {
+    let root = "/work/Explicit"
+    for raw in [root.clone(), "/work/unused/../Explicit/", "Explicit///", "unused/..", "././", "../Explicit"] {
+        assert api_root_exclusion(.Posix, root, [raw.clone()]).unwrap_or(false)
+    }
+    for raw in ["/work/Physical", "explicit", "./Explicit", "**/Explicit"] {
+        assert !api_root_exclusion(.Posix, root, [raw.clone()]).unwrap_or(true)
+    }
+    assert api_root_exclusion(.Posix, root, [root.clone(), "./"]).is_none()
+    assert api_root_exclusion(.Posix, root, [".///", root.clone()]).is_none()
+    for raw in ["**/", "**/../x", "**/./x", "**//x", r#"foo\\*"#] {
+        assert api_root_exclusion(.Posix, root, [root.clone(), raw.clone()]).is_none()
+        assert api_root_exclusion(.Posix, root, [raw.clone(), root.clone()]).is_none()
+    }
+    assert !api_root_exclusion(.Posix, root, ["**/valid/"]).unwrap_or(true)
+    assert api_root_exclusion(.Posix, r#"/work/real\?"#, [r#"real\\\?"#]).unwrap_or(false)
+    let win = r#"C:\work\Explicit"#
+    for raw in [win.clone(), "C:/work/Explicit/", r#"Explicit\\"#, r#"unused\.."#, "././", "../Explicit"] {
+        assert api_root_exclusion(.Windows, win, [raw.clone()]).unwrap_or(false)
+    }
+    for raw in [r#"C:\work\Physical"#, r#"C:\work\explicit"#, r#"c:\work\Explicit"#, "explicit", "./Explicit", "**/Explicit"] {
+        assert !api_root_exclusion(.Windows, win, [raw.clone()]).unwrap_or(true)
+    }
+    assert api_root_exclusion(.Windows, win, [win.clone(), r#".\"#]).is_none()
+    for raw in ["**/", "**/../x", "**/./x", "**//x", r#"foo\*"#, r#"**\suffix"#] {
+        assert api_root_exclusion(.Windows, win, [win.clone(), raw.clone()]).is_none()
+        assert api_root_exclusion(.Windows, win, [raw.clone(), win.clone()]).is_none()
+    }
+    assert !api_root_exclusion(.Windows, win, [r#"**/foo\..\bar"#]).unwrap_or(true)
 }
 
 fn scan_root_matches(alias: str, root: str, original: std.sys.Stat) -> bool needs { std.sys.Fs } {

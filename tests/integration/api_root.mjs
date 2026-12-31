@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, unlinkSync, writeFileSync, utimesSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, lstatSync, readFileSync, rmSync, unlinkSync, writeFileSync, utimesSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { verifyRelativeReadPaths } from './api_file_reads.mjs';
@@ -28,7 +28,81 @@ const call = args => {
   assert.ifError(res.error);
   return res;
 };
+// The caller's lexical root (including an explicit alias) is part of the
+// reference exclusion domain. A root match completes without any result,
+// but a child-only pattern must not suppress the entire scan.
+async function verifyRootExclusions(parent) {
+  const physical = join(parent, 'Physical root');
+  const alias = join(parent, 'Lexical root');
+  const name = basename(alias);
+  const child = join(physical, name, 'node_modules');
+  const sibling = join(physical, 'sibling', 'node_modules');
+  mkdirSync(child, { recursive: true });
+  mkdirSync(sibling, { recursive: true });
+  const markers = [child, sibling].map(path => join(path, 'sentinel.txt'));
+  for (const path of markers) writeFileSync(path, 'preserve', { flag: 'wx' });
+  const before = markers.map(path => lstatSync(path));
+  link(physical, alias);
+  const both = [join(alias, name, 'node_modules'), join(alias, 'sibling', 'node_modules')].sort();
+  const one = [join(alias, 'sibling', 'node_modules')];
+  const match = [alias, alias + sep + sep, name, name + sep + sep,
+    parent + sep + 'unused' + sep + '..' + sep + name,
+    'unused/..', '././', '../' + name];
+  if (process.platform === 'win32') match.push(alias.replaceAll('\\', '/'));
+  const cases = [
+    ...match.map(pattern => [pattern, []]),
+    ...[physical, basename(physical), name.toUpperCase(), join(parent, name.toUpperCase())].map(pattern => [pattern, both]),
+    ['./' + name, one], ['**/' + name, one], ['**/' + name + '/', one], ['**/unmatched', both],
+  ];
+  async function expectRows(path, exclude, expected) {
+    const opts = { ...options, exclude };
+    if (oracle) assert.deepEqual(sorted(await scan(oracle, path, opts)).map(row => row.path), expected, exclude);
+    assert.deepEqual(sorted(await scan(api, path, opts)).map(row => row.path), expected, exclude);
+  }
+  for (const [pattern, expected] of cases) await expectRows(alias, [pattern], expected);
+  const invalid = ['.', './', './//', '**/', '**/../x', '**/./x', '**//x'];
+  if (process.platform === 'win32') invalid.push('.\\', String.raw`foo\*`, String.raw`**\suffix`);
+  else invalid.push(String.raw`foo\\*`);
+  for (const pattern of invalid) {
+    for (const exclude of [[pattern], [alias, pattern], [pattern, alias]]) {
+      if (oracle) await assert.rejects(scan(oracle, alias, { ...options, exclude }), /Invalid exclude pattern|Unsupported exclude pattern/);
+      await assert.rejects(scan(api, alias, { ...options, exclude }), /Read-only scan refused/);
+    }
+  }
+  await expectRows(alias, [], both); // scan state is released after zero results and invalid patterns
+  // The same behavior must be enforced by the fixed native protocol, not
+  // only by a TypeScript-side precheck that an internal caller could bypass.
+  const config = join(parent, 'root-exclude.json');
+  for (const [exclude, ok] of [[[alias], true], [[alias, '.'], false], [[alias, '**/../x'], false], [['**/../x', alias], false]]) {
+    writeFileSync(config, JSON.stringify({ profiles: { api: { description: 'root exclusion test', targets: options.targets } }, exclude }));
+    const response = call(['--internal-v1', 'scan', alias, config, 'default']);
+    assert.equal(response.status, ok ? 0 : 1);
+    assert.equal(response.stdout, '');
+  }
+  if (process.platform !== 'win32') {
+    // Decode literal wildcard/backslash spelling just for comparison with
+    // this real name; no pattern expansion or physical-root substitution.
+    const literalName = 'literal\\?';
+    const literal = join(parent, literalName);
+    const target = join(literal, 'project', 'node_modules');
+    mkdirSync(target, { recursive: true });
+    const marker = join(target, 'sentinel.txt');
+    writeFileSync(marker, 'preserve', { flag: 'wx' });
+    const escaped = path => path.replace(/[\\*?]/g, '\\$&');
+    await expectRows(literal, [escaped(literalName)], []);
+    await expectRows(literal, [escaped(literal)], []);
+    assert.equal(readFileSync(marker, 'utf8'), 'preserve');
+  }
+  for (const [i, path] of markers.entries()) {
+    assert.equal(readFileSync(path, 'utf8'), 'preserve');
+    assert.equal(lstatSync(path).ino, before[i].ino);
+    assert.equal(lstatSync(path).mtimeMs, before[i].mtimeMs);
+  }
+  console.log('PASS API root exclusions, lexical aliases, child patterns, malformed-pattern precedence and sentinels');
+}
+
 try {
+  await verifyRootExclusions(root);
   const relativeRoot = join(root, 'relative-native');
   mkdirSync(relativeRoot);
   const once = stream => lastValueFrom(stream.pipe(timeout(15000)));
