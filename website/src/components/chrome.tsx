@@ -121,7 +121,7 @@ export function Header({ path = "/" }) {
               onClick={() => toggle(false)}
               aria-label="Install preview"
             >
-              <span className="max-[374px]:hidden">Install preview</span>
+              <span className="hidden min-[375px]:inline">Install preview</span>
               <span className="min-[375px]:hidden" aria-hidden="true">Install</span>
             </Link>
             <button
