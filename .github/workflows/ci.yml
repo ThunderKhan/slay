@@ -84,7 +84,6 @@ jobs:
           python tests/integration/recovery_namespace.py ./slay.exe
           if [[ "$RUNNER_OS" == Windows ]]; then
             python tests/identity/windows.py
-            python tests/integration/windows_newest_order_probe.py "$RUNNER_TEMP/slay-order-probe.exe"
           fi
       - name: Verify isolated Windows console sessions
         if: runner.os == 'Windows'
@@ -99,6 +98,7 @@ jobs:
         run: |
           npm ci --ignore-scripts
           npm run build
+          node ../tests/integration/native_consumer.mjs ../slay.exe
       - name: Verify explicitly unsupported Windows removal boundary
         if: runner.os == 'Windows'
         shell: pwsh
@@ -118,11 +118,7 @@ jobs:
           npm run build
           python ../tests/integration/profile_matrix.py ../slay.exe .
           python ../tests/integration/exclude_trailing.py ../slay.exe .
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            node ../tests/integration/windows_newest_order_probe.mjs ../slay.exe . "$RUNNER_TEMP/slay-order-probe.exe"
-          fi
           node ../tests/integration/api_file_reads.mjs ../slay.exe .
-          node ../tests/integration/native_consumer.mjs ../slay.exe
           node ../tests/integration/api_root.mjs ../slay.exe .
   reference:
     runs-on: ubuntu-24.04

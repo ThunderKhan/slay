@@ -39,53 +39,71 @@ Only four read call sites use the new non-empty, NUL-free resolver. The existing
 all native guards are unchanged. The test explicitly rejects whitespace-only
 relative deletion even in dry-run; an injected read-only service is never
 called to delete these invalid requests. This retains the existing intentional
-mutation-policy difference from upstream. Native CLI/core/removal code unchanged.
+mutation-policy difference from upstream. The path fix itself changes no Blood
+code; the separately demonstrated Windows newest-order fix below is read-only.
 
-## T013.api-newest-unicode-tie — counterexample found to wrong assumption, no fix
+## T013.api-newest-directory-order — proven Windows divergence, corrected
 
 The pinned [`getFileStatsInDir`](https://github.com/voidcosmos/npkill/blob/ca908483869c51ccf81dcde05a717c165b053785/src/core/services/files/files.service.ts)
-walks the actual `readdir` order, then keeps the first file at the newest Date;
-it does **not** use JS Array.sort on names. For equal file mtimes, these real
-Linux fixtures were created in reverse order and measured through the pinned
-API, Slay adapter and actual native bridge:
+walks actual `readdir` order depth-first, then keeps the first file at the
+newest Date; it does **not** use JS Array.sort on names. Linux fixtures with
+U+E000 versus U+10000, U+FFFD versus U+1F600 and nested Unicode branches all
+matched baseline. [Node v24.24.0 Unix libuv scandir](https://github.com/nodejs/node/blob/v24.24.0/deps/uv/src/unix/fs.c#L560-L593)
+sorts names bytewise; do not change the POSIX comparator.
 
-| Pair | `fs.readdir` first entry and selected file |
-| --- | --- |
-| U+E000 vs U+10000, direct files | U+E000 file |
-| U+FFFD vs U+1F600, direct files | U+FFFD file |
-| U+E000 vs U+10000, nested branches | U+E000 / `nested.txt` |
-
-The timestamp `1700000000.1238` seconds is read as equal `1700000000124`
-Date milliseconds in all three cases. All three already matched at baseline;
-the comparator must not be switched to UTF-16 ordering merely because the
-reference is JavaScript. Keep native tie logic unchanged. Durable tests now
-repeat each case twice with `fs.readdirSync` as the concrete ordering oracle,
-and both the pinned API and real Blood bridge run those tests on each native
-family CI runner, as well as the actual typed consumer. This is scoped to
-valid Unicode names; arbitrary invalid UTF-8 POSIX bytes are not a new claim.
-
-### Native Windows failure under investigation
-
-Exact first hosted revision `9fb1a25f320eea17193dc5d244f3bf2f81de3081`,
+Initial hosted revision `9fb1a25f320eea17193dc5d244f3bf2f81de3081`,
 [CI run 52958262147](https://github.com/ThunderKhan/slay/actions/runs/52958262147),
-passed Linux, pinned Linux reference and macOS, but failed Windows native
-consumer: U+E000 was selected by Slay whereas actual Node `readdirSync`
-selected U+10000 first, both at the same timestamp. The Windows pinned API
-step had not yet run. This is a real unresolved native ordering gap.
-
-[Node v24.24.0 Windows libuv scandir](https://github.com/nodejs/node/blob/v24.24.0/deps/uv/src/win/fs.c#L1418-L1592)
-retains native directory enumeration order; it does not sort UTF-16 strings.
+passed Linux, pinned Linux reference, macOS and all three distribution jobs,
+but failed the real Windows consumer: Slay selected U+E000 instead of Node's
+first U+10000 at the same timestamp. This was not dismissed as a test failure.
+[Node Windows libuv scandir](https://github.com/nodejs/node/blob/v24.24.0/deps/uv/src/win/fs.c#L1418-L1592)
+retains native filesystem enumeration order without sorting;
 [Blood SystemFs.list](https://github.com/anomalyco/blood/blob/v0.0.26/std/sys/fs.blood#L560-L573)
-explicitly sorts by UTF-8 name. A generic Windows UTF-16 sort is not justified.
-The diagnostic-only follow-up builds a standalone read-only raw listing probe
-and compares actual Node sync/async order, frozen newest API, and Blood
-`DirFd.list_dir` ordering for mixed Unicode, case, nesting and multiple raw
-batches before changing production code. Results pending. No test is skipped.
+sorts by UTF-8 name. A generic Windows UTF-16 order is also wrong for mixed case.
+
+A test-only baseline diagnostic commit `defca36b57af209806d9f536534535441b511244`
+([Windows job 163967690739](https://github.com/ThunderKhan/slay/actions/runs/52959227227/job/163967690739))
+built a standalone read-only `DirFd.list_dir` probe and compared exact Node
+sync/async and Blood raw directory-entry arrays versus the pinned public API.
+All **15/15** fresh hosted Windows order fixtures agreed, including a 180-long-name
+multi-batch directory. The old Slay native newest result diverged in **10/15**
+(creation-order reversals included); the original regression still failed.
+
+| Representative equal-Date fixture | Pinned Windows and raw DFS first | Baseline Slay |
+| --- | --- | --- |
+| U+E000 / U+10000 direct files | U+10000 | U+E000 |
+| U+FFFD / U+1F600 direct files | U+1F600 | U+FFFD |
+| `a-file.txt` / `B-file.txt` | `a-file.txt` | `B-file.txt` |
+| `a-branch/A.txt` / `B-file.txt` | `a-branch/A.txt` | `B-file.txt` |
+| U+E000 / U+10000 nested branches | U+10000 / `nested.txt` | U+E000 / `nested.txt` |
+
+Both creation orders matched the same observed Windows enumeration. Actual
+Date value for all ties: `1700000000124` milliseconds. The probe used Blood
+`DirFd.open_dir_nofollow` and its documented unsorted `list_dir` (backed by
+[FileIdBothDirectoryInfo](https://github.com/anomalyco/blood/blob/v0.0.26/std/sys/pal/win/fs/dir.blood#L157-L225));
+one handle was closed before returning the list. This proves agreement on
+the tested Windows runner/filesystem, not a universal guarantee across all
+filesystems or invalid Unicode names.
+
+**Fix:** Windows-only explicit API newest visits actual raw directory order
+with an iterative stack of entry frames, closes each directory handle before
+processing children, keeps the first equal Date while updating for a strictly
+newer Date, rechecks descendant types, skips ignored directories and denied or
+vanished descendants, and preserves existing explicit root alias validation.
+POSIX `api_newest_before`, other measurement/CLI traversal, and all mutation
+paths are unchanged. The diagnostic-only build was removed from the final
+workflow; durable native and pinned tests now cover 15 order cases twice each,
+plus strictly newer timestamps and existing alias/link/error fixtures.
 
 ## Local verification and integration gate
 
 - `blood check --frozen`, `blood build --frozen`, `blood test --frozen`:
-  exact baseline native source (unchanged), 31 tests passed, zero skipped.
+  baseline 31/31 freshly executed, zero skipped. Final Linux check/build and
+  test passed (4 freshly executed and 27 cached, 31 reported passed). A scratch
+  shadow build selected the raw DFS on Linux to exercise its order against
+  actual unsorted listing: first equal, strictly newer, explicit alias, ignored
+  directories, skipped descendant links and sentinel bytes all passed. The
+  production Linux path still uses the original POSIX comparator.
 - Locked adapter build and `SLAY_BIN=<native> npm test` passed, including the
   existing isolated consumer removal and injected-remover refusal assertions.
 - `node tests/integration/api_file_reads.mjs <native> <pinned>`;

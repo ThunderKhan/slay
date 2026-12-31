@@ -68,38 +68,62 @@ export async function verifyFileReads(api, once, parent) {
     } finally { chmodSync(denied, 0o700); }
     assert.equal(readFileSync(privateFile, 'utf8'), 'preserve');
   }
-  // The reference walks the order returned by fs.readdir, not JS's UTF-16
-  // Array.sort order. Supplementary characters and BMP private-use names
-  // exercise that distinction, including a tie between nested branches.
-  const unicode = [
-    ['\ue000-file.txt', '\u{10000}-file.txt'],
-    ['\ufffd-file.txt', '\u{1f600}-file.txt'],
-    ['\ue000', '\u{10000}'],
+  // Pinned npkill uses actual platform readdir order, then a stable Date
+  // sort, not JS UTF-16 string sort. POSIX libuv sorts names; Windows keeps
+  // filesystem enumeration order. Check mixed case, non-BMP/PUA, nested
+  // branch vs file order and multiple directory enumeration batches.
+  const file = name => ({ name });
+  const dir = (name, files) => ({ name, files });
+  const cases = [
+    [file('\ue000-file.txt'), file('\u{10000}-file.txt')],
+    [file('\ufffd-file.txt'), file('\u{1f600}-file.txt')],
+    [file('a-file.txt'), file('B-file.txt'), file('z-file.txt')],
+    [file('\u00e9-file.txt'), file('Z-file.txt'), file('\u00c5-file.txt')],
+    [dir('a-branch', ['z.txt', 'A.txt']), file('B-file.txt')],
+    [dir('\ue000', ['nested.txt']), dir('\u{10000}', ['nested.txt'])],
+    [dir('a', ['chosen.txt']), file('a-fallback.txt')],
   ];
-  for (let i = 0; i < unicode.length; i++) {
-    const pair = unicode[i];
-    const folder = join(root, `unicode-tie-${i}`);
+  const fixtures = cases.flatMap(entries => [entries, [...entries].reverse()]);
+  fixtures.push(Array.from({ length: 180 }, (_, i) =>
+    file(`${String(i).padStart(4, '0')}-${'x'.repeat(100)}.txt`)).reverse());
+  const orderedFiles = folder => readdirSync(folder, { withFileTypes: true }).flatMap(entry => {
+    const path = join(folder, entry.name);
+    return entry.isDirectory() ? orderedFiles(path) : [path];
+  });
+  for (const [i, entries] of fixtures.entries()) {
+    const folder = join(root, `directory-order-tie-${i}`);
     mkdirSync(folder);
-    const nested = i === 2;
-    const files = new Map();
-    for (const name of [...pair].reverse()) {
-      const entry = join(folder, name);
-      if (nested) mkdirSync(entry);
-      const file = nested ? join(entry, 'nested.txt') : entry;
-      files.set(name, file);
-      writeFileSync(file, 'unicode sentinel', { flag: 'wx' });
-      utimesSync(file, 1700000000.1238, 1700000000.1238);
+    const files = [];
+    for (const entry of entries) {
+      const path = join(folder, entry.name);
+      if (entry.files) {
+        mkdirSync(path);
+        for (const name of entry.files) files.push(join(path, name));
+      } else files.push(path);
     }
-    const entries = readdirSync(folder);
-    assert.deepEqual(new Set(entries), new Set(pair));
-    const chosen = files.get(entries[0]);
+    for (const path of files) {
+      writeFileSync(path, 'order sentinel', { flag: 'wx' });
+      utimesSync(path, 1700000000.1238, 1700000000.1238);
+    }
+    const order = orderedFiles(folder);
+    assert.deepEqual(new Set(order), new Set(files));
+    const chosen = order[0];
     const modificationTime = lstatSync(chosen).mtime.getTime();
-    assert([...files.values()].every(file => lstatSync(file).mtime.getTime() === modificationTime));
+    assert(files.every(path => lstatSync(path).mtime.getTime() === modificationTime));
     const expected = { name: basename(chosen), path: chosen, modificationTime };
     for (let attempt = 0; attempt < 2; attempt++) {
-      assert.deepEqual(await once(api.getNewestFile$(folder)), expected, `Unicode tie ${i}`);
+      assert.deepEqual(await once(api.getNewestFile$(folder)), expected, `Directory order tie ${i}`);
     }
-    for (const file of files.values()) assert.equal(readFileSync(file, 'utf8'), 'unicode sentinel');
+    // The strictly later timestamp must still win over the first file in
+    // enumeration order, including when the later file is in another branch.
+    if (i === 8 || i === 10) {
+      const later = order[order.length - 1];
+      utimesSync(later, 1700000001, 1700000001);
+      assert.deepEqual(await once(api.getNewestFile$(folder)), {
+        name: basename(later), path: later, modificationTime: 1700000001000,
+      });
+    }
+    for (const path of files) assert.equal(readFileSync(path, 'utf8'), 'order sentinel');
   }
   await verifyLinkSizes(api, once, parent);
 }
