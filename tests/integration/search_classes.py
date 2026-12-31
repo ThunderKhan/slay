@@ -23,7 +23,10 @@ PIN = "ca908483869c51ccf81dcde05a717c165b053785"
 CHARS = ["3", "٣", "７", " ", "\t", "\u000b", "\u00a0", "\u0085",
          "\u1680", "\u2001", "\u2028", "\u2029", "\u202f", "\u205f",
          "\u3000", "\ufeff", "s", "\\s", ".", "😀", "a", "_", "\U000f0000", "\U000f0400", "😁",
-         "&", "~", "[", "]", "b", "-", "*", "+", "a]", "c", "9", "\r", "\n"]
+         "&", "~", "[", "]", "b", "-", "*", "+", "a]", "c", "9", "\r", "\n",
+         "K", "k", "K", "S", "ſ", "É", "é", "Σ", "σ", "ς",
+         "İ", "ı", "ß", "ẞ", "Ж", "ж", "\u0301", "中",
+         "𐐀", "𐐨", "\x08", "B", "b", "e\u0301"]
 PATTERNS = [r"x\dy", r"x\Dy", r"x[\d_]y", r"x[^\D]y", r"x[\D_]y",
             r"x\sy", r"x\Sy", r"x[\s_]y", r"x[^\S]y", r"x[\S_]y",
             r"x\\sy", r"x[.]y", r"x(?:\d|\s)y", r"x[\d\s]y",
@@ -34,7 +37,14 @@ PATTERNS = [r"x\dy", r"x\Dy", r"x[\d_]y", r"x[^\D]y", r"x[\D_]y",
             r"x[[]y", r"x[\[]y", r"x[\]]y", r"x]y", r"x[[:alpha:]]y",
             r"x[--a]y", r"x[---]y", r"x[a--b]y", r"x[\--a]y",
             r"x[]y", r"x[]*ay", r"x[^]y", r"x[^]]y",
-            r"x(?s:.)y", r"x(?s:(?-s:.))y", r"x(?s:.).y"]
+            r"x(?s:.)y", r"x(?s:(?-s:.))y", r"x(?s:.).y",
+            r"x\wy", r"x\Wy", r"x[\w&]y", r"x[^\W]y", r"x[\W_]y",
+            r"x\b.y", r"x\B.y", r"x.\by", r"x.\By",
+            r"x\b..y", r"x..\by", r"x[\b]y", r"x[\B]y",
+            r"xky", r"xsy", r"x[a-z]y", r"x[^a-z]y", "xKy", "xſy",
+            "xÉy", "xéy", "xσy", "xςy", "xİy", "xıy", "xßy", "xẞy",
+            "xжy", "xЖy", "x𐐀y", "x𐐨y", r"x\u03A3y", r"x[\u0041-\u005A]y",
+            r"x(?-i:[a-z])y", r"x(?-i:é)y"]
 
 ORACLE = """
 import {pathToFileURL} from 'node:url';
@@ -63,7 +73,7 @@ def main(binary, reference):
             ["node", "--input-type=module", "-e", ORACLE, reference / "lib/cli/ui/components/results.ui.js"],
             input=json.dumps({"patterns": PATTERNS, "paths": list(map(str, paths))}), text=True))
         pid, fd, previous = start(root, binary, ["--dry-run", "--no-stats", "-s", "path"],
-                                  "no-color", size=(78, 175))
+                                  "no-color", size=(100, 175))
         differences = []
         try:
             read_until(fd, f"{len(paths)} matches".encode())

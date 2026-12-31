@@ -27,8 +27,7 @@ filesystem are never rewritten.
 
 The matcher remains linear; a pattern whose expanded representation exceeds
 the native parser's 4,096-byte input budget is refused. This is not a general
-ECMAScript parser. In particular, lookarounds/backreferences, legacy case
-folding, ASCII word classes/boundaries, and arbitrary ranges that span surrogate and non-surrogate characters are not covered.
+ECMAScript parser. General lookarounds/backreferences, legacy identity and octal escapes, arbitrary ranges spanning surrogate and non-surrogate characters, and other grammar edge cases are not covered.
 
 `python3 tests/integration/search_classes.py /absolute/path/to/slay /path/to/pinned-npkill`
 replays the real TUI in a private POSIX terminal and compares which rows appear
@@ -57,6 +56,34 @@ including control-character filenames and punctuation. It also retains all
 24 previous cases. On the combined baseline `f31fe510`, 32 of 45 matched;
 after this follow-up, all 45 matched (1,710 pattern/path decisions). It measures exact visible result identities, not only
 counts, and checks the terminal mode and every marker on exit.
+
+## ASCII word classes and legacy case equivalence
+
+Without the Unicode flag in the pinned reference, word characters are only
+ASCII letters, digits and underscore. This also governs word boundaries, but
+not the scope of case-insensitive literal matching. For example k does not
+match the Kelvin sign, s does not match long s, and lowercase ß does not match
+capital ẞ in legacy JavaScript regex mode. Ordinary accents and Greek/Cyrillic
+single-unit uppercase equivalents still match irrespective of case. A Unicode
+case fold is not a substitute for those rules.
+
+The native matcher accepts caller-pinned Unicode tables. Slay supplies the
+ASCII general categories for word membership and an offline-generated BMP
+canonicalization table (Node Unicode 17.0) for case equivalence. The latter
+uses ECMAScript's uppercase-only rule: exclude mappings that expand to more
+than one code unit or map non-ASCII to ASCII. It is not the Unicode simple
+case-fold table. Surrogate halves, supplementary private-use encoding and
+filesystem strings remain untouched. Inside brackets, backslash-b is a
+backspace and backslash-B is a literal B rather than a boundary.
+
+node tools/search-case-fold.mjs --check reproduces the table against the
+pinned runtime version and fails visibly on Unicode table drift. The native
+executable does not invoke Node. The expanded real-terminal differential
+covers 80 expressions across 62 paths, including all 45 earlier expressions.
+On baseline aa36a236, 57 of 80 matched; with the custom table and bracket
+escape fix, all 80 match (4,960 pattern/path decisions). This remains a
+bounded linear matcher; backtracking and executable patterns are not
+introduced.
 
 ## Reproducible dependency
 

@@ -66,6 +66,8 @@ fn search_pattern(text: str) -> Option<str> {
         i += std.text.scalar_len(text.byte(i))
         if escaped {
             match cp {
+                98 => { if in_class { out.push(r#"\x08"#) } else { out.push(r#"\b"#) } },
+                66 => { if in_class { out.push(r#"\x42"#) } else { out.push(r#"\B"#) } },
                 117 => {
                     if search_surrogate(text, i) is .Some(unit) {
                         std.text.push_scalar(mut out, unit); i += 4
@@ -149,7 +151,10 @@ fn update_search(mut search: Search, text: str) {
     if text.is_empty() { search.matcher = .None; return }
     let .Some(pattern) = search_pattern(text) else { search.matcher = .None; return }
     search.matcher = try {
-        let re = regex.Matcher.compile(pattern, regex.CompileOptions {})?
+        // Keep full UTF-8 scalar parsing with caller-pinned ASCII word and
+        // legacy canonicalization tables. Disabling Unicode parsing would
+        // instead operate on raw bytes and lose supplementary unit semantics.
+        let re = regex.Matcher.compile_with_unicode(pattern, search_case_tables(), regex.CompileOptions {})?
         .Some(move re)
     } catch { _ => .None }
 }
@@ -213,4 +218,31 @@ test "literal brackets, empty class and native line terminator filter" {
     assert visible(rows, search).len() == paths.len()
     update_search(mut search, r#"x[a--b]y"#)
     assert visible(rows, search).is_empty()
+}
+
+
+test "legacy word classes and canonicalization use ASCII boundaries and BMP case pairs" {
+    let paths = ["xky", "xKy", "xKy", "xsy", "xſy", "xÉy", "xéy", "xßy", "xẞy", "xσy", "xςy", "x中y", "x😀y", "x\x08y"]
+    let rows = Vec.new<Row>()
+    for path in paths { rows.push(Row {path: path.clone(), reason: ""}) }
+    let search = Search {}
+    update_search(mut search, r#"x\wy"#)
+    let word = visible(rows, search)
+    assert word.len() == 3 && word[0] == 0 && word[1] == 1 && word[2] == 3
+    update_search(mut search, "xky")
+    assert visible(rows, search).len() == 2
+    update_search(mut search, "xsy")
+    assert visible(rows, search).len() == 1
+    update_search(mut search, "xÉy")
+    assert visible(rows, search).len() == 2
+    update_search(mut search, "xßy")
+    assert visible(rows, search).len() == 1
+    update_search(mut search, "xΣy")
+    assert visible(rows, search).len() == 2
+    update_search(mut search, r#"x\b.y"#)
+    assert visible(rows, search).len() == 10
+    update_search(mut search, r#"x\b..y"#)
+    assert visible(rows, search).len() == 1
+    update_search(mut search, r#"x[\b]y"#)
+    assert visible(rows, search).len() == 1
 }
