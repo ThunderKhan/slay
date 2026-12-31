@@ -5,12 +5,19 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
+      extended_benchmark:
+        description: Run the 480-process matched Linux study (not a cold-cache release verdict)
+        type: boolean
+        default: false
       require_all_native_removal:
         description: Require successful guarded native removal on every platform
         type: boolean
         default: true
   workflow_call:
     inputs:
+      extended_benchmark:
+        type: boolean
+        default: false
       require_all_native_removal:
         type: boolean
         default: true
@@ -122,6 +129,23 @@ jobs:
           for mode in full discovery; do
             python tests/distribution/benchmark.py "$SLAY_RELEASE_BINARY" "$RUNNER_TEMP/reference-benchmark" "$RUNNER_TEMP/distribution-evidence/$mode.json" --mode "$mode" --pairs 8 --projects 64
           done
+      - name: Run preregistered read-only paired CLI study
+        if: runner.os == 'Linux' && (inputs.extended_benchmark || github.head_ref == 'edith/slay-release-evidence')
+        shell: bash
+        env:
+          STUDY_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python tests/distribution/test_study.py
+          python tests/distribution/study.py "$SLAY_RELEASE_BINARY" "$RUNNER_TEMP/reference-benchmark" "$RUNNER_TEMP/installed-product.json" "$RUNNER_TEMP/paired-study"
+          cat "$RUNNER_TEMP/paired-study/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain matched observations including failed or partial trials
+        if: always() && runner.os == 'Linux' && (inputs.extended_benchmark || github.head_ref == 'edith/slay-release-evidence')
+        uses: actions/upload-artifact@v4
+        with:
+          name: paired-study-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/paired-study/
+          if-no-files-found: warn
+          retention-days: 30
       - name: Retain benchmark evidence, not distributable packages
         if: runner.os == 'Linux' && success()
         uses: actions/upload-artifact@v4
