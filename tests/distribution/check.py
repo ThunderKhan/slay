@@ -151,6 +151,10 @@ def check(binary, toolchain, policy, evidence_file=None):
                 "installed_product":evidence,"native_console":console,
                 "checksum_and_architecture":"verified","one_command_install":"verified",
                 "one_command_uninstall":"verified","os_native_installer":"verified","unrelated_files":"preserved",
+                "native_archive_rejections":["wrong platform filename","wrong version filename","alternate CPU field",
+                                             "truncated matching header","unexpected member","duplicate member","path escape"],
+                "other_version_record":"synthetic sibling record refused and preserved",
+                "partial_install":"missing-record fixture refused and preserved",
                 "partial_uninstall_retry":"verified from first-member-missing fixture"}
         if evidence_file is not None:
             with evidence_file.open("x",encoding="utf-8") as f:

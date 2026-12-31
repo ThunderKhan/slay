@@ -56,10 +56,15 @@ PATH change, hidden service or overwrite. Only required user-local bin parents
 may be created. Use the absolute executable path to run immediately; add the
 printed directory to **user** PATH only with explicit user approval and remove
 that reference separately if uninstalling. [Run `slay` from any directory](INSTALL_AGENT.md#run-slay-from-any-directory) shows the read-only `bin-dir` check, collision-safe session setup and optional per-user persistence. The installer verifies platform/version
-archive name, exact expected regular members, bounded size, independent SHA-256
-and executable CPU format before creating the dedicated install directory. A
-failed partial write leaves the new directory for inspection, never overwrites
-existing data. Actual `--version` and read-only scan verification follow install.
+archive name, exact expected regular members, archive size and declared expanded
+member/total ZIP sizes, independent SHA-256 and executable CPU format (including
+the minimum native header length) before creating the dedicated install directory.
+These are consistency checks on an independently authenticated release artifact,
+not adversarial archive-parser isolation or a substitute for a trusted digest.
+Header checks do not authenticate an executable or prove that it can run;
+the subsequent actual `--version` and read-only scan verification remain required.
+A failed partial write leaves the new directory for inspection, never overwrites
+existing data.
 
 One-command uninstall, using the matching source and platform installer after
 closing Slay:
@@ -131,7 +136,17 @@ The Distribution rehearsal verifies the exact frozen release executable **after
 checksummed archive extraction** into an isolated user-local install. It checks
 all archive member bytes, package metadata, executable format, version, existing
 destination rejection, a changed-file or unrelated-directory uninstall refusal,
-and leaves unrelated data untouched during one-command uninstall. It also exercises a custom install path with spaces. With the first owned file already missing, a modified remaining file blocks the uninstall without any additional changes; after restoration, retry removes only known files. This is a simulated partial-uninstall state, not a live process-interruption or kernel-recovery test. It uses no
+and leaves unrelated data untouched during one-command uninstall. The actual OS
+installer also refuses a wrong-platform or wrong-version ZIP name, an alternate
+CPU header and truncated matching header, and unexpected, duplicate or
+path-escaping ZIP members, without launching any malformed binary or creating an
+install directory. A synthetic sibling-version record and an incomplete install
+without a record remain untouched; this is not an upgrade between two released
+versions. It exercises a custom path with spaces. With the first owned file
+already missing, a modified remaining file blocks uninstall without any
+additional changes; after restoration, retry removes only known files. These
+are simulated on-disk partial-install and partial-uninstall states, not live
+process-interruption or kernel-recovery tests. It uses no
 network for the native install transaction; the earlier compiler and optional
 adapter dependency preparation can use the network. Do not describe that as a
 network-isolated operating-system audit.

@@ -25,9 +25,11 @@ matches the literal spelling. An emoji takes two regex units: `x..y` matches
 internal units. The path shown, the row identity, and the path used by the
 filesystem are never rewritten.
 
-The matcher remains linear; a pattern whose expanded representation exceeds
-the native parser's 4,096-byte input budget is refused. This is not a general
-ECMAScript parser. General lookarounds/backreferences, legacy identity and octal escapes, arbitrary ranges spanning surrogate and non-surrogate characters, and other grammar edge cases are not covered.
+The matcher remains linear; a raw pattern or an expanded representation over
+4,096 bytes is refused. This is not a general ECMAScript parser. General
+lookarounds/backreferences, ambiguous decimal/named escapes with groups,
+class ranges without two known scalar/unit endpoints, active multiline
+anchors, and other grammar edge cases are not covered.
 
 `python3 tests/integration/search_classes.py /absolute/path/to/slay /path/to/pinned-npkill`
 replays the real TUI in a private POSIX terminal and compares which rows appear
@@ -84,6 +86,87 @@ On baseline aa36a236, 57 of 80 matched; with the custom table and bracket
 escape fix, all 80 match (4,960 pattern/path decisions). This remains a
 bounded linear matcher; backtracking and executable patterns are not
 introduced.
+
+## Legacy identity, control and octal escapes
+
+The non-Unicode reference treats escapes such as `\a`, `\A`, `\p` and `\z` as
+legacy identity escapes, not native bell, anchor or Unicode-property syntax.
+A malformed fixed-width `\xHH` or `\uHHHH` escape likewise leaves literal x/u;
+a brace that cannot form a counted bound is a literal, while valid bound
+syntax still goes through the existing bounded compiler. This makes, for
+example, `\p{L}` a literal spelling and `\p{2}` a repetition of p. A literal
+escaped supplementary character uses the same private UTF-16 units as a
+literal unescaped supplementary character.
+
+Control-letter escapes and the legacy digit/underscore control escapes in
+brackets are translated to their explicit code units. Decimal escapes inside
+brackets, zero-prefixed escapes, and nonzero decimal escapes with no
+unquoted group are unambiguous legacy octal or identity 8/9. Octal reads no
+more than three digits (only two when its first digit is 4–7). A conservative
+preflight refuses nonzero decimal escapes outside brackets when any unquoted
+group may capture, even if it turns out to be noncapturing; it also refuses
+`\k` when any group may capture. This is deliberately less permissive than JS.
+The lexer does not resolve capture numbers, named references or lookarounds,
+and uses only the pinned linear matcher. No JavaScript execution in Slay,
+no backtracking or PCRE fallback, and no changes to actual filesystem paths
+or authorization.
+
+The expanded regression fixture compares 131 expressions across 99 private
+generated POSIX paths and separately insists that five unsupported
+expressions which do match the frozen reference return no Slay rows. On
+unmodified integration 720ff8f, the regression-only reference job
+[52957652558](https://github.com/ThunderKhan/slay/actions/runs/52957652558)
+reproduced 84 of 131 matches and 5 of 5 refusals. It verifies exact visible
+rows, marker bytes and terminal restoration without sending cleanup keys.
+The reference job [52958081216](https://github.com/ThunderKhan/slay/actions/runs/52958081216)
+for implementation 25088e5 reported all 131 expressions equal (12,969
+pattern/path decisions) and all 5 unsupported refusals. Its three native
+unit jobs exposed a pure fixture typo (two x characters instead of the
+required three); the correction does not change runtime code. All three
+installed-executable distribution jobs passed on that implementation. The
+corrected exact revision must still pass the full hosted matrix.
+
+## Mixed UTF-16 intervals and multiline assertions
+
+A legacy bracket range is ordered by its original UTF-16 units, not by the
+native private-use representation. A valid ascending interval that crosses
+the surrogate block is split into the BMP-below, surrogate and BMP-above
+intersections. The surrogate intersection alone maps to the reserved
+matching scalars. All pieces remain members of the same positive or
+negated class, with the original case rules and no path rewriting. A
+reversed interval is invalid before mapping and must not become a valid
+range in the native private-use order. A range endpoint that cannot identify
+one original unit (such as a class escape) is refused, including within a
+negated class. Consecutive ranges consume their endpoint; a following
+hyphen can be a literal atom. A supplementary literal contributes its
+original two units; the remaining unit after a range endpoint is still
+a separate class member. This is bounded lexical translation, not a full
+ECMAScript parser.
+
+The native multiline assertions do not recognize U+2028/U+2029 as line
+terminators or the interior of CRLF in the same way as JavaScript.
+Rather than silently present an incorrect subset, Slay refuses patterns with
+an unescaped ^ or $ in an effectively enabled scoped multiline region.
+Scoped modifiers preserve the outer modes across groups; a nested
+disable of m permits ordinary anchors, and m without an active anchor,
+escaped anchors, and anchors inside bracket classes remain usable.
+Only scoped i/m/s modifiers are recognized; the native-only/global
+modifier spellings are not a workaround. This intentionally leaves active
+multiline-anchor parity unsupported. Other unproved grammar cases remain
+outside the supported subset.
+
+The test-only probe [52958984867](https://github.com/ThunderKhan/slay/actions/runs/52958984867)
+on green escape revision f0b0c retained all 131 earlier equalities and five
+refusals, but matched 6 of 15 additional expressions on 22 private UTF-8
+paths. It demonstrated both missing rows and dangerous search-result
+overmatches (an invalid reversed E000–DFFF range became valid after
+mapping). Three active multiline-anchor cases diverged. The follow-up
+candidate now compares 25 additional equality expressions on 28 private
+paths, with seven separately deliberate refusals that must match in the
+pinned reference but yield no Slay rows. The complete candidate native and
+reference checks are pending. No cleanup keys are sent; fixture marker
+bytes and terminal state must remain unchanged. Search results never
+authorize a removal.
 
 ## Reproducible dependency
 

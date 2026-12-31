@@ -100,6 +100,10 @@ try {
       await assert.rejects(firstValueFrom(native.delete$(path,{dryRun:true})),/dot path components/)
       await assert.rejects(firstValueFrom(readOnly.delete$(path)),/dot path components/)
     }
+    for(const path of ['', '   ', '\t', '\u00a0', '\0', ' \0']) {
+      await assert.rejects(firstValueFrom(native.delete$(path,{dryRun:true})),/Invalid path/)
+      await assert.rejects(firstValueFrom(readOnly.delete$(path)),/Invalid path/)
+    }
     for(const path of ['file','a/node_modules','name..suffix',...(process.platform==='win32'?[]:['a\\..\\file'])]) {
       assert.deepEqual(await firstValueFrom(native.delete$(path,{dryRun:true})),{path:join(root,path),success:true})
     }

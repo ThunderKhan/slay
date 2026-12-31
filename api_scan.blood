@@ -26,6 +26,10 @@ fn api_scan_bound(alias: str, config: str, use_defaults: bool) -> bool needs { s
     if !configure(mut a, raw).is_empty() || !valid_patterns(a) { return false }
     let rules = a.profiles.get("api") ?? std.json.Value.Null
     if rules.is_null() || selection(a).is_empty() { return false }
+    // A valid exclusion of the explicit lexical root completes with no rows,
+    // as in the pinned API, but still confirm that the alias is the same tree.
+    let .Some(root_excluded) = api_root_exclusion(flavor, alias, a.exclusions) else { return false }
+    if root_excluded { return scan_root_matches(alias, root, info) }
     let home = std.os.env("HOME") ?? (std.os.env("USERPROFILE") ?? "")
     // If the explicit alias changes during the scan, don't label subsequent
     // observations from the original resolved tree as if they were the new one.
@@ -39,6 +43,103 @@ fn api_scan_bound(alias: str, config: str, use_defaults: bool) -> bool needs { s
         true
     }?
     stable && scan_root_matches(alias, root, info)
+}
+
+// Decode literal POSIX wildcard/backslash escape pairs for the root
+// comparison. Unescaped wildcard characters are invalid; Windows backslashes
+// are separators, not escapes. Shared CLI/child matching remains unchanged.
+fn api_root_literal(flavor: std.path.PathFlavor, pattern: str) -> Option<str> {
+    if flavor is .Windows {
+        if pattern.contains("*") || pattern.contains("?") { return .None }
+        return .Some(pattern.clone())
+    }
+    let out = ""
+    let escaped = false
+    for cp in pattern.chars() {
+        if escaped {
+            if cp != 42 && cp != 63 && cp != 92 { out.push("\\") }
+            std.text.push_scalar(mut out, cp)
+            escaped = false
+        } else if cp == 92 { escaped = true }
+        else if cp == 42 || cp == 63 { return .None }
+        else { std.text.push_scalar(mut out, cp) }
+    }
+    if escaped { out.push("\\") }
+    .Some(out)
+}
+
+fn api_root_trim_separators(flavor: std.path.PathFlavor, raw: str) -> str {
+    let end = raw.len()
+    while end > 0 && std.path.is_sep_in(flavor, raw.byte(end - 1)) { end -= 1 }
+    raw[0..end].clone()
+}
+
+// The root has an empty relative path. Bare names compare to its basename,
+// absolute/anchored paths use lexical normalization, and **/suffix patterns
+// cannot match it. Do not substitute the resolved physical symlink target or
+// pretend the root is one of its children. Validate the root-preflight pattern
+// grammar for every input before an empty result. In particular do not convert
+// Windows backslashes to slashes before identifying/validating a raw **/ suffix.
+// None means an invalid empty/dot/suffix form or unescaped wildcard.
+fn api_root_exclusion(flavor: std.path.PathFlavor, alias: str, patterns: Vec<str>) -> Option<bool> {
+    let lexical = std.path.normalize_in(flavor, alias)
+    let name = std.path.file_name_in(flavor, lexical) ?? ""
+    let skip = false
+    for raw in patterns {
+        if std.path.is_abs_in(flavor, raw) {
+            let .Some(literal) = api_root_literal(flavor, raw) else { return .None }
+            let absolute = std.path.normalize_in(flavor, literal)
+            if absolute == lexical { skip = true }
+            continue
+        }
+        let pattern = api_root_trim_separators(flavor, raw)
+        if pattern.is_empty() || pattern == "." || pattern == "**" { return .None }
+        if pattern.starts_with("**/") {
+            let suffix = pattern[3..pattern.len()].clone()
+            for component in suffix.split("/") {
+                if component.is_empty() || component == "." || component == ".." { return .None }
+            }
+            if api_root_literal(flavor, suffix).is_none() { return .None }
+            continue
+        }
+        let .Some(literal) = api_root_literal(flavor, pattern) else { return .None }
+        if pattern.contains("/") || (flavor is .Windows && pattern.contains("\\")) {
+            let rooted = std.path.normalize_in(flavor, std.path.join_in(flavor, lexical, literal))
+            if rooted == lexical { skip = true }
+        } else if literal == name { skip = true }
+    }
+    .Some(skip)
+}
+
+test "read-only API root exclusion retains lexical names and dot precedence" {
+    let root = "/work/Explicit"
+    for raw in [root.clone(), "/work/unused/../Explicit/", "Explicit///", "unused/..", "././", "../Explicit"] {
+        assert api_root_exclusion(.Posix, root, [raw.clone()]).unwrap_or(false)
+    }
+    for raw in ["/work/Physical", "explicit", "./Explicit", "**/Explicit"] {
+        assert !api_root_exclusion(.Posix, root, [raw.clone()]).unwrap_or(true)
+    }
+    assert api_root_exclusion(.Posix, root, [root.clone(), "./"]).is_none()
+    assert api_root_exclusion(.Posix, root, [".///", root.clone()]).is_none()
+    for raw in ["**/", "**/../x", "**/./x", "**//x", r#"foo\\*"#] {
+        assert api_root_exclusion(.Posix, root, [root.clone(), raw.clone()]).is_none()
+        assert api_root_exclusion(.Posix, root, [raw.clone(), root.clone()]).is_none()
+    }
+    assert !api_root_exclusion(.Posix, root, ["**/valid/"]).unwrap_or(true)
+    assert api_root_exclusion(.Posix, r#"/work/real\?"#, [r#"real\\\?"#]).unwrap_or(false)
+    let win = r#"C:\work\Explicit"#
+    for raw in [win.clone(), "C:/work/Explicit/", r#"Explicit\\"#, r#"unused\.."#, "././", "../Explicit"] {
+        assert api_root_exclusion(.Windows, win, [raw.clone()]).unwrap_or(false)
+    }
+    for raw in [r#"C:\work\Physical"#, r#"C:\work\explicit"#, r#"c:\work\Explicit"#, "explicit", "./Explicit", "**/Explicit"] {
+        assert !api_root_exclusion(.Windows, win, [raw.clone()]).unwrap_or(true)
+    }
+    assert api_root_exclusion(.Windows, win, [win.clone(), r#".\"#]).is_none()
+    for raw in ["**/", "**/../x", "**/./x", "**//x", r#"foo\*"#, r#"**\suffix"#] {
+        assert api_root_exclusion(.Windows, win, [win.clone(), raw.clone()]).is_none()
+        assert api_root_exclusion(.Windows, win, [raw.clone(), win.clone()]).is_none()
+    }
+    assert !api_root_exclusion(.Windows, win, [r#"**/foo\..\bar"#]).unwrap_or(true)
 }
 
 fn scan_root_matches(alias: str, root: str, original: std.sys.Stat) -> bool needs { std.sys.Fs } {
@@ -58,9 +159,10 @@ fn api_join(base: str, relative: str) -> str {
     std.path.join_in(std.path.host_flavor(), base, tail)
 }
 
-// Upstream visits sorted directory entries depth-first and keeps the first
-// file at the newest Date. Compare components only on ties; a flat path
-// comparison would place "a-start" before "a/file" on POSIX.
+// POSIX npkill visits byte-sorted directory entries depth-first and keeps
+// the first file at the newest Date. Compare components only on ties; a flat
+// path comparison would place "a-start" before "a/file". Windows uses actual
+// filesystem enumeration order instead (see api_win_newest_tree).
 fn api_newest_before(candidate: str, previous: str) -> bool {
     let separator = if std.os.windows() { "\\" } else { "/" }
     let left = candidate.split(separator)
@@ -70,6 +172,66 @@ fn api_newest_before(candidate: str, previous: str) -> bool {
         if left[i] != right[i] { return left[i].cmp(right[i]) is .Less }
     }
     left.len() < right.len()
+}
+
+// Node's Windows scandir retains the native enumeration order. SystemFs.list
+// instead sorts UTF-8 names; neither that order nor a UTF-16 sort reproduces
+// mixed-case and supplementary-name time ties on the native Windows fixture.
+// This read-only newest query uses the already supported raw directory cursor.
+fn api_win_read_entries(path: str) -> Vec<std.sys.DirEntry> needs { std.os.Libc } fails { std.sys.IoError } {
+    try {
+        let fd = std.os.DirFd.open_dir_nofollow(path)?
+        defer fd.close_quiet()
+        fd.list_dir()?
+    } catch { std.os.Errno { code } => fail std.sys.io_of(code, path) }
+}
+
+struct ApiNewestFrame {
+    base: str
+    entries: Vec<std.sys.DirEntry>
+    at: u64 = 0
+}
+
+// Iterative depth-first walk in the returned directory-entry order. Retain
+// just pending frame entries, not an open handle per depth or a materialized
+// tree of file stats. On equal dates the first visited file wins. The ordinary
+// CLI traversal/metrics and every removal path retain their existing behavior.
+fn api_win_newest_tree(root: str) -> Row needs { std.sys.Fs, std.os.Libc } fails { std.sys.IoError } {
+    let stack: Vec<ApiNewestFrame> = [ApiNewestFrame { base: root.clone(), entries: api_win_read_entries(root)? }]
+    let newest: Option<i64> = .None
+    let newest_path = ""
+    while !stack.is_empty() {
+        let frame = stack.pop() ?? ApiNewestFrame { base: "", entries: [] }
+        if frame.at >= frame.entries.len() { continue }
+        let entry = frame.entries[frame.at]
+        let path = api_join(frame.base, entry.name)
+        let descend = if entry.kind is .Dir {
+            let name = std.text.lower(entry.name)
+            name != "node_modules" && name != ".git" && name != "coverage" && name != "dist"
+        } else { false }
+        let leaf = entry.kind is .File
+        frame.at += 1
+        if frame.at < frame.entries.len() { stack.push(frame) }
+        if descend {
+            let directory = try { std.sys.Fs.lstat(path)?.kind is .Dir } catch { _ => false }
+            if directory {
+                // Like the existing explicit read, skip denied or vanished
+                // descendants. The raw cursor never follows a final link.
+                let entries = api_win_read_entries(path) ?? []
+                if !entries.is_empty() { stack.push(ApiNewestFrame { base: path, entries }) }
+            }
+        } else if leaf {
+            let found: Option<std.sys.Stat> = try { .Some(std.sys.Fs.lstat(path)?) } catch { _ => .None }
+            let .Some(info) = found else { continue }
+            if !(info.kind is .File) { continue }
+            let ms = file_date_ms(info.modified.ns)
+            if newest.is_none() || ms > newest.unwrap_or(0) {
+                newest = .Some(ms)
+                newest_path = path.clone()
+            }
+        }
+    }
+    Row { path: root.clone(), reason: "", bytes: .Some(0), modified: newest, newest_path }
 }
 
 fn api_newest_directory(alias: str) -> Row needs { std.sys.Fs, std.os.Libc, WinAllocation, std.sys.Stdio } fails { std.sys.IoError } {
@@ -84,7 +246,7 @@ fn api_newest_directory(alias: str) -> Row needs { std.sys.Fs, std.os.Libc, WinA
     // On POSIX read permission can allow listing a directory without search
     // permission. Looking up "." requires search access to the root itself.
     if !std.os.windows() { let _ = std.sys.Fs.lstat("$root/.")? }
-    let row = measure_tree_paths(root, true, true)?
+    let row = if std.os.windows() { api_win_newest_tree(root)? } else { measure_tree_paths(root, true, true)? }
     if !scan_root_matches(alias, root, info) {
         std.sys.Stdio.write_err_bytes(std.bytes.of_str("Read-only newest-file root changed.\n"))?
         fail std.sys.IoError { kind: .Invalid, path: alias.clone() }

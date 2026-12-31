@@ -92,8 +92,10 @@ install() {
   for file in $members; do unzip -p "$archive" "$file" > "$work/$file" || fail "cannot verify ZIP member: $file"; done
   hex=$(od -An -v -tx1 -N20 "$work/slay" | tr -d ' \n')
   case "$target:$hex" in
-    linux-x86_64:7f454c460201????????????????????????3e00) ;;
-    macos-arm64:cffaedfe0c000001*) ;;
+    linux-x86_64:7f454c460201????????????????????????3e00)
+      [ "$(wc -c < "$work/slay")" -ge 64 ] || fail 'truncated executable header' ;;
+    macos-arm64:cffaedfe0c000001*)
+      [ "$(wc -c < "$work/slay")" -ge 32 ] || fail 'truncated executable header' ;;
     *) fail 'executable CPU/format mismatch' ;;
   esac
   dest_path "${3:-}" install
