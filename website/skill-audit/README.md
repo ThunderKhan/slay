@@ -2,14 +2,14 @@
 
 Scope: existing Prized-source SLAY website in `website/`, not a new design or core engine rewrite. Source catalogue: [ThunderKhan/dua-studio @ c2fc3c7](https://github.com/ThunderKhan/dua-studio/tree/c2fc3c756c7ecfb97a51db1412050cfadb475b69/.agents/skills). Six parallel reviewers, one skill each; categories processed sequentially; shared branch only. Each record identifies applicable guidance, actual finding, targeted fix/evidence or reason no change. No external services or unreviewed executable instructions; no forced changes for unrelated technologies.
 
-Current checkpoint: **32 / 256** skills individually reviewed; design category verified on `12a843751c8e740f83eef280dbf505b10b48139c`, anti-slop category independent integrated build and browser pass on `9482ee7988815eada5c7272b714fca473f1ba357`. 320/390/768/1440 normal and 200% reflow, high contrast, no-JS content, keyboard and applicable interactions. Original Prized structure, SLAY identity and truthful product claims remain authoritative. One-command preview is a separately requested product improvement under verified PR #38, not an additional skill.
+Current checkpoint: **40 / 256** skills individually reviewed; design category verified `12a843751c8e740f83eef280dbf505b10b48139c`, anti-slop verified `9482ee7988815eada5c7272b714fca473f1ba357`, typography/color verified `0455379fb1350817963a4bb5c2e242ba2ff885d2`. Exact website blob check, build, 31 integrated cases + smoke on `9e00640`, 12 final typography cases and exact clipboard retests. The original Prized structure, SLAY identity and truthful product claims remain authoritative. Separately requested [one-command preview](one-command-preview.md) and [matched benchmark](install-preview-benchmark-consistency.md) verified; not additional catalog skills.
 
 | Category | Skill count | Review status |
 | --- | ---: | --- |
 | 01-design | 21 | 21 — verified; [individual records](../design-audit/) |
 | 02-anti-slop | 11 | 11 — verified; [individual records](02-anti-slop/) |
-| 03-typography-color | 8 | 0 — in progress |
-| 04-motion | 18 | 0 — queued |
+| 03-typography-color | 8 | 8 — verified; [individual records](03-typography-color/) |
+| 04-motion | 18 | 0 — in progress |
 | 05-ui-ux | 21 | 0 — queued |
 | 06-frontend | 17 | 0 — queued |
 | 07-backend | 16 | 0 — queued |
