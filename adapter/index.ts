@@ -165,6 +165,24 @@ function absolute(path:string) {
   return resolve(path)
 }
 
+// Windows path resolution can erase ambiguous components and reinterpret
+// drive-relative, current-drive-rooted, UNC and device paths. Keep ordinary
+// relative and drive-absolute deletion requests, but never silently rewrite
+// a potentially different target. The native guard validates the resolved
+// path again at the filesystem boundary.
+function validateWindowsDeletionSpelling(path:string) {
+  if(typeof path !== 'string' || /^[\\/]/.test(path)) throw Error('Invalid Windows deletion path')
+  const tail=/^[A-Za-z]:[\\/]/.test(path)?path.slice(3):path
+  const reserved = /^(?:con|prn|aux|nul|clock\$|conin\$|conout\$|(?:com|lpt)[0-9¹²³])$/i
+  for(const name of tail.split(/[\\/]/)) {
+    if(!name.trim() || name==='.' || name==='..' || /[. ]$/.test(name) ||
+       /[\x00-\x1f\x7f"*:<>?|]/.test(name) || /[\uD800-\uDFFF]/u.test(name) ||
+       name.length>255 || reserved.test(name.split('.')[0].trim()) ||
+       /^\.slay-[0-9a-f]{32}$/i.test(name))
+      throw Error('Invalid Windows deletion path component')
+  }
+}
+
 function scanOptions(input: ScanOptions): ScanOptions {
   // Capture only supported options, at subscription time. Unknown properties
   // may contain callbacks and are deliberately ignored.
@@ -406,6 +424,7 @@ export class Npkill implements NpkillInterface {
       const separator=process.platform==='win32'?/[\\/]/:'/'
       if(typeof path==='string' && path.split(separator).some(part=>part==='.' || part==='..'))
         throw Error('Invalid deletion request: dot path components are not allowed')
+      if(process.platform==='win32') validateWindowsDeletionSpelling(path)
       const p=absolute(path)
       if(dirname(p)===p || !o || typeof o!=='object' || Array.isArray(o) ||
          Object.keys(o).some(k=>k!=='dryRun') || (o.dryRun!==undefined && typeof o.dryRun!=='boolean')) throw Error('Invalid deletion request')

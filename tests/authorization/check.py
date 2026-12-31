@@ -47,10 +47,10 @@ with tempfile.TemporaryDirectory(prefix="slay-approval-", dir=os.getenv("RUNNER_
         ]:
             result = run(*denied, answer="yes\n", code=1)
             assert result.stdout == "" and json.loads(result.stderr)["error"] is True
-        # Preview must stay non-mutating even with --dry-run=false. For the
-        # baseline, only Linux has a verified guarded remover; other platforms
-        # refuse. Once a native remover is proven, adjust only this expectation.
-        supported = sys.platform.startswith("linux")
+        # Preview must stay non-mutating even with --dry-run=false. The
+        # ordinary disposable candidate is eligible under both Linux staging
+        # and the practical Windows/macOS path-based policy.
+        supported = sys.platform.startswith("linux") or sys.platform in ("win32", "darwin")
         preview = run(*flags, mode, "-D", "-y", "--dry-run=false", "--no-stats",
                       code=0 if supported else 1)
         results = (json.loads(preview.stdout)["results"] if mode == "--json"

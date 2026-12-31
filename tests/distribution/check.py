@@ -16,11 +16,12 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import distribution as dist
-from installed_product import verify as verify_installed_product
+from installed_product import POLICIES, validate_policy, verify as verify_installed_product
 from native_installer import verify as verify_native_installer
 
 
 def check(binary, toolchain, policy, evidence_file=None):
+    validate_policy(policy)
     with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP")) as tmp:
         root = Path(tmp)
         bundle = dist.pack(binary, root/"one", toolchain)
@@ -167,8 +168,8 @@ if __name__ == "__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("binary",type=Path)
     p.add_argument("toolchain",type=Path)
-    p.add_argument("--removal-policy",choices=("required","refused"),
-                   default="required" if dist.target()=="linux-x86_64" else "refused")
+    p.add_argument("--removal-policy",choices=POLICIES,
+                   default="required" if dist.target()=="linux-x86_64" else "practical")
     p.add_argument("--evidence",type=Path)
     a=p.parse_args()
     # A stuck macOS job previously consumed the entire runner timeout without

@@ -5,6 +5,9 @@ namespace slay
 struct Panels {
     request: Invocation
     base: str
+    // Retain the original unverified spelling, not the physical path used
+    // for browsing. Re-saving this unchanged option cannot enable removal.
+    unverified_root: str = ""
     view: str = "results"
     option: u64 = 0
     edit: bool = false
@@ -50,7 +53,7 @@ fn option_value(p: Panels, index: u64) -> str {
         return std.text.join(items, ",")
     }
     if index == 4 { return if a.value("--size-unit").is_empty() { "auto" } else { a.value("--size-unit") } }
-    if index == 5 { return p.base.clone() }
+    if index == 5 { return if p.unverified_root.is_empty() { p.base.clone() } else { p.unverified_root.clone() } }
     let items = Vec.new<str>()
     for rule in selection(a) {
         let name = target_label(rule)
@@ -87,8 +90,8 @@ fn panel_error(mut p: Panels, message: str) {
     p.logs.push(message.clone())
 }
 
-fn apply_edit(mut p: Panels) needs { std.sys.Fs } {
-    let text = p.buffer.trim()
+fn apply_edit(mut p: Panels) needs { std.sys.Fs, std.os.Libc, WinPathRemoval, DarwinMountRead, WinIdentityRead } {
+    let text = if p.option == 5 && path_based_removal() { p.buffer.clone() } else { p.buffer.trim() }
     let parts = Vec.new<str>()
     for part in text.split(",") {
         let name = part.trim()
@@ -100,13 +103,16 @@ fn apply_edit(mut p: Panels) needs { std.sys.Fs } {
         p.request.exclusions = parts.clone()
         let _ = p.request.flags.remove("--exclude")
     } else if p.option == 5 {
-        // Match CLI root validation: do not let canonicalization turn a supplied
-        // final symlink into an accepted directory. Ancestor semantics match main.
+        // Same raw-root preflight as main. An alias is available only for
+        // browsing; keep its original spelling in the editor for any retry.
         let valid = !text.is_empty() && (try { std.sys.Fs.lstat(text)?.kind is .Dir } catch { _ => false })
         if !valid { panel_error(mut p, "Expected an accessible directory as scan root"); return }
-        let path = std.path.resolve(text) ?? ""
+        let verified = if path_based_removal() { verified_practical_root(text) } else { .None }
+        let unverified = if path_based_removal() && verified.is_none() { text.clone() } else { "" }
+        let path = if verified is .Some(exact) { exact } else { std.path.resolve(text) ?? "" }
         if path.is_empty() { panel_error(mut p, "Expected an accessible directory as scan root"); return }
         p.base = path
+        p.unverified_root = unverified
     } else if p.option == 6 {
         if !write_targets(mut p.request, parts) { panel_error(mut p, "Expected at least one valid target directory name"); return }
     }
@@ -149,7 +155,7 @@ fn log_page(p: Panels, height: u64) -> u64 {
     if p.page > last { last } else { p.page }
 }
 
-fn panel_key(mut p: Panels, key: str, height: u64) needs { std.sys.Fs } {
+fn panel_key(mut p: Panels, key: str, height: u64) needs { std.sys.Fs, std.os.Libc, WinPathRemoval, DarwinMountRead, WinIdentityRead } {
     if p.view == "logs" {
         p.page = log_page(p, height)
         if key == "\x1b" { p.view = "results" }

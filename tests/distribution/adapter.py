@@ -1,4 +1,5 @@
 """Install the staged tgz into a new npm consumer, not the adapter source folder."""
+import argparse
 import base64
 import hashlib
 import json
@@ -13,6 +14,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/"tools"))
 import distribution as dist
+from installed_product import POLICIES, SUCCESS_POLICIES, validate_policy, snapshot, directory_link, identity, native_path
 
 
 def prepare_consumer(consumer, archive, package):
@@ -41,10 +43,123 @@ def prepare_consumer(consumer, archive, package):
     }), encoding="utf-8")
 
 
-def run(binary,toolchain):
+def verify_deletion(consumer, root, env, policy):
+    # The installed tarball, not the adapter source tree, invokes its
+    # matching extracted native executable. All paths are generated here.
+    fixture = root/'adapter deletion fixtures'
+    target = fixture/'approved'/'node_modules'
+    target.mkdir(parents=True)
+    (target/'nested').mkdir()
+    (target/'nested'/'marker').write_bytes(b'approved disposable target')
+    outside = fixture/'outside'
+    outside_candidate = outside/'node_modules'
+    outside_candidate.mkdir(parents=True)
+    marker = outside_candidate/'marker'
+    marker.write_bytes(b'outside preserved')
+    sibling = fixture/'ordinary.txt'
+    sibling.write_bytes(b'non-target preserved')
+    reserved = fixture/('.slay-'+'ab'*16)/'node_modules'
+    reserved.mkdir(parents=True)
+    (reserved/'marker').write_bytes(b'recovery name protected')
+    protected = fixture/'synthetic home'/'node_modules'
+    (protected/'nested').mkdir(parents=True)
+    (protected/'nested'/'marker').write_bytes(b'protected generated home')
+    alias = fixture/'ancestor shortcut'
+    link_kind = directory_link(alias,outside,env)
+    initial = snapshot(fixture)
+    marker_id = identity(marker)
+    sibling_id = identity(sibling)
+    protected_ids = {p:identity(p) for p in (reserved,reserved/'marker',protected,protected/'nested'/'marker',alias)}
+    target_id = identity(target)
+    leaf_id = identity(target/'nested'/'marker')
+
+    script = consumer/'delete-probe.mjs'
+    script.write_text("""
+import assert from 'node:assert/strict';
+import {lastValueFrom,toArray} from 'rxjs';
+import {Npkill} from 'slay-npkill-adapter';
+const [mode,path] = process.argv.slice(2);
+assert.ok(['preview','live','lexical-preview','lexical-live'].includes(mode));
+const lexical = mode.startsWith('lexical-');
+const deletion = lastValueFrom(new Npkill().delete$(path,{dryRun:mode.endsWith('preview')}).pipe(toArray()));
+if (lexical) {
+  const message = 'Invalid Windows deletion path component';
+  await assert.rejects(deletion,error => error instanceof Error && error.message === message);
+  console.log(JSON.stringify({validationError:message}));
+} else {
+  const results = await deletion;
+  assert.equal(results.length,1);
+  console.log(JSON.stringify(results[0]));
+}
+""", encoding='utf-8')
+
+    def call(path, expected, preview=False, child_env=env):
+        result = subprocess.run(['node',script,'preview' if preview else 'live',path],
+                                cwd=consumer,env=child_env,check=True,capture_output=True,
+                                encoding='utf-8',timeout=30)
+        row = json.loads(result.stdout)
+        assert native_path(row['path']) == native_path(path) and row['success'] is expected, row
+        if expected:
+            assert 'error' not in row,row
+        else:
+            assert isinstance(row.get('error',{}).get('message'),str) and row['error']['message'],row
+        return row
+
+    # Public adapter dry-run is simulated: it must not dispatch the native
+    # removal. Check the real installed consumer against the complete tree.
+    call(target,True,preview=True)
+    assert snapshot(fixture) == initial and identity(marker) == marker_id
+    assert identity(target) == target_id and identity(target/'nested'/'marker') == leaf_id
+    supported = policy in SUCCESS_POLICIES
+    call(target,supported)
+    expected = initial
+    if supported:
+        prefix = target.relative_to(fixture).as_posix()
+        expected = {k:v for k,v in initial.items() if k!=prefix and not k.startswith(prefix+'/')}
+    assert snapshot(fixture) == expected
+    if not supported:
+        assert identity(target) == target_id and identity(target/'nested'/'marker') == leaf_id
+    # An explicitly absent path is a no-op on supported policies. On an
+    # unsupported host, it is not evidence of a functioning native remover.
+    missing = target if supported else fixture/'missing target'
+    call(missing,supported)
+    assert snapshot(fixture) == expected
+    if os.name == 'nt':
+        # Exact raw Windows recovery component validation rejects via the
+        # Observable before simulation, normalization or a native dispatch.
+        # A nonexistent executable makes an accidental dispatch incapable of
+        # mutation; it would emit a failed DeleteResult, not the exact error.
+        absent_exe = fixture/'absent native executable.exe'
+        assert not absent_exe.exists()
+        lexical_env = dict(env,SLAY_BIN=str(absent_exe))
+        for mode in ('lexical-preview','lexical-live'):
+            result = subprocess.run(['node',script,mode,reserved],cwd=consumer,
+                                    env=lexical_env,check=True,capture_output=True,
+                                    encoding='utf-8',timeout=30)
+            assert json.loads(result.stdout)=={'validationError':'Invalid Windows deletion path component'},result
+            assert snapshot(fixture) == expected and identity(marker) == marker_id
+            assert all(identity(p)==original for p,original in protected_ids.items())
+    else:
+        call(reserved,False)
+        assert snapshot(fixture) == expected and identity(marker) == marker_id
+        assert all(identity(p)==original for p,original in protected_ids.items())
+    call(alias/'node_modules',False)
+    assert snapshot(fixture) == expected and identity(marker) == marker_id
+    assert all(identity(p)==original for p,original in protected_ids.items())
+    if policy == 'practical':
+        for home in (protected,protected/'nested'):
+            call(protected,False,child_env=dict(env,HOME=str(home),USERPROFILE=str(home)))
+            assert snapshot(fixture) == expected
+            assert all(identity(p)==original for p,original in protected_ids.items())
+    assert identity(sibling) == sibling_id and identity(marker) == marker_id
+    print(f'PASS installed adapter delete$ {policy}: simulated dry run, exact live outcome, absent path, reserved/ancestor-{link_kind} refusal and sentinels')
+
+
+def run(binary,toolchain,policy):
+    validate_policy(policy)
     npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
     with tempfile.TemporaryDirectory(dir=os.environ.get("RUNNER_TEMP")) as tmp:
-        root = Path(tmp)
+        root = Path(tmp).resolve()
         bundle = dist.pack(binary, root/"native", toolchain)
         installed = root/"native install"
         dist.install(bundle, dist.sha(bundle.read_bytes()), installed)
@@ -71,9 +186,10 @@ def run(binary,toolchain):
         types = consumer/"api.mts"
         types.write_text("""
 import type {Observable} from 'rxjs';
-import {Npkill, type ScanOptions, type ScanResult} from 'slay-npkill-adapter';
+import {Npkill, type ScanOptions, type ScanResult, type DeleteResult} from 'slay-npkill-adapter';
 const opts: ScanOptions = {targets: ['node_modules']};
 const result: Observable<ScanResult> = new Npkill().startScan$('unused', opts);
+const deletion: Observable<DeleteResult> = new Npkill().delete$('unused',{dryRun:true});
 """)
         tsc = ROOT/"adapter/node_modules/typescript/bin/tsc"
         subprocess.run(["node", tsc, "--strict", "--module", "nodenext", "--target", "es2022", "--noEmit", types],
@@ -93,8 +209,10 @@ assert.deepEqual(rows.map(row => resolve(row.path)), [resolve(process.argv[2], '
 """)
         home = root/"home"
         home.mkdir()
-        subprocess.run(["node",probe,target.parent,dist.VERSION], env=dict(os.environ,SLAY_BIN=str(binary), HOME=str(home), USERPROFILE=str(home), XDG_CONFIG_HOME=str(home)),
+        env=dict(os.environ,SLAY_BIN=str(binary),HOME=str(home),USERPROFILE=str(home),XDG_CONFIG_HOME=str(home))
+        subprocess.run(["node",probe,target.parent,dist.VERSION],env=env,
                        cwd=consumer,check=True,timeout=20)
+        verify_deletion(consumer,root,env,policy)
         subprocess.run([npm,"uninstall","--offline","--ignore-scripts","--no-audit","--no-fund", "slay-npkill-adapter"],
                        cwd=consumer,check=True,timeout=30)
         assert not (consumer/"node_modules"/"slay-npkill-adapter").exists()
@@ -105,5 +223,11 @@ assert.deepEqual(rows.map(row => resolve(row.path)), [resolve(process.argv[2], '
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]).resolve(),Path(sys.argv[2]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('binary',type=Path)
+    parser.add_argument('toolchain',type=Path)
+    parser.add_argument('--removal-policy',choices=POLICIES,
+                        default='required' if dist.target()=='linux-x86_64' else 'practical')
+    args = parser.parse_args()
+    run(args.binary.resolve(strict=True),args.toolchain.resolve(strict=True),args.removal_policy)
     print("PASS local npm adapter tarball install, real scan, and uninstall")

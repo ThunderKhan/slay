@@ -20,7 +20,7 @@ fn json_error(message: str) needs { std.sys.Stdio, std.sys.Clock } fails { std.s
     std.sys.Stdio.write_err_bytes(std.bytes.of_str(line))?
 }
 
-fn json_result(row: Row, a: Invocation, base: str, mut failed: bool) -> str needs { LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio } {
+fn json_result(row: Row, a: Invocation, base: str, mut failed: bool) -> str needs { LinuxRename, WinPathRemoval, DarwinMountRead, WinIdentityRead, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
     if !a.has("--delete-all") { return json_row(row, .None) }
     let ok = apply_scanned_removal(base, row, batch_approval(a, false))
     if !ok { failed = true }

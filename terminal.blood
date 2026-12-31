@@ -38,12 +38,15 @@ fn draw(preview: bool, rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64,
         for path in ui.selection.requested { screen.push("\r\n  \"${safe_label(path)}\"") }
         let action = if preview { "Dry run" } else { "Delete permanently" }
         screen.push("\r\n${paint(ui.theme, .Warning, "$action: ${ui.selection.requested.len()} requested · y confirm / n cancel")}\r\n")
+        if !preview && path_based_removal() {
+            for warning in practical_warning() { screen.push(paint_line(ui.theme, .Warning, warning, "\r\n")) }
+        }
         return screen
     }
     results_view(preview, rows, hits, ui, height, width, lines, unit, scanning)
 }
 
-fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool needs { WinConsole, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool needs { std.sys.Env, WinConsole, LinuxRename, WinPathRemoval, DarwinMountRead, WinIdentityRead, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
 
         let base = ui.panels.base.clone()
         let preview = ui.panels.request.has("--dry-run")
@@ -81,7 +84,7 @@ fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool
         if ui.cursor > last { ui.cursor = last }
         if key.contains("\x03") { return false }
         if !ui.selection.requested.is_empty() {
-            let approval = terminal_approval(key, awaiting, scanning, true, preview)
+            let approval = terminal_approval(key, awaiting, scanning, ui.panels.unverified_root.is_empty(), preview)
             if key == "n" || key == "\x1b" {
                 ui.selection.requested = []
                 ui.status = "Cancelled"
@@ -110,7 +113,7 @@ fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool
             if preview != ui.panels.request.has("--dry-run") {
                 ui.selection = Selection {}
                 ui.simulated = Set.new<str>()
-                ui.status = ""
+                ui.status = if ui.panels.unverified_root.is_empty() { "" } else { unverified_root_message() }
                 break
             }
             // A mode transition is an input boundary. Never interpret trailing
@@ -174,13 +177,12 @@ fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool
         }
         if ui.cursor > last { ui.cursor = last }
         terminal_select(mut ui, key, rows, hits)
-        // remove_checked is currently Linux-only. Do not present a
-        // confirmation (even for preview) on a scan-only host. Discard any
-        // trailing input as at other interaction boundaries; the native
-        // removal guard remains the authority for all actual operations.
-        if !std.os.linux() && !ui.selection.requested.is_empty() {
+        // An unsupported platform cannot create a removal review. On the
+        // supported platforms the native guard remains the authority, and
+        // the already-displayed review must be confirmed in a later packet.
+        if !ui.selection.requested.is_empty() && (!removal_platform_supported() || !ui.panels.unverified_root.is_empty()) {
             ui.selection.requested = []
-            ui.status = "Could not remove: scan-only on this platform"
+            ui.status = if !removal_platform_supported() { "Could not remove: scan-only on this platform" } else { unverified_root_message() }
             break
         }
         }
@@ -210,7 +212,7 @@ fn snapshot(a: Invocation) -> Invocation {
     Invocation { flags: a.flags.clone(), profiles: a.profiles.clone(), exclusions: a.exclusions.clone(), defaults: a.defaults.clone() }
 }
 
-fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) needs { std.sys.Env, WinConsole, WinAllocation, WinIdentityRead, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+fn terminal(base: str, unverified: str, request: Invocation, home: str, now: i64, days: u64) needs { std.sys.Env, WinConsole, WinAllocation, WinIdentityRead, WinPathRemoval, DarwinMountRead, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
     let fd = std.sys.Fs.open(if std.os.windows() { "CONIN$" } else { "/dev/tty" }, .Read)?
     let native: Option<NativeConsole> = if std.os.windows() { win_console_begin() } else { .None }
     if std.os.windows() && native.is_none() {
@@ -227,14 +229,14 @@ fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) need
     let ok = try {
         std.sys.Stdio.write_out("\x1b[?1049h\x1b[?25l")?
         let locale = std.text.lower(std.os.env("LC_ALL") ?? std.os.env("LC_CTYPE") ?? std.os.env("LANG") ?? "")
-        let ui = Browser { unicode: locale.contains("utf-8") || locale.contains("utf8"), now, home: home.clone(), theme: output_theme(1, true), panels: Panels { request: snapshot(request), base: base.clone() } }
+        let ui = Browser { unicode: locale.contains("utf-8") || locale.contains("utf8"), now, home: home.clone(), theme: output_theme(1, true), panels: Panels { request: snapshot(request), base: base.clone(), unverified_root: unverified.clone() } }
         let running = true
         while running {
             ui.scan_failed = false
             ui.total_bytes = 0
             ui.known_rows = 0
             ui.panels.rescan = false
-            ui.status = ""
+            ui.status = if ui.panels.unverified_root.is_empty() { "" } else { unverified_root_message() }
             ui.deleted = Set.new<str>()
             ui.simulated = Set.new<str>()
             ui.selection = Selection {}

@@ -207,15 +207,21 @@ def run_instance(binary, root, out_vt, interrupt, log, policy, real=False):
 
         try:
             if real:
-                assert policy == "required" and not interrupt
+                assert policy=="practical" and not interrupt
                 expect("enter real confirmed-removal fixture", lambda s: "3 matches" in s and "Scanning..." not in s)
                 assert (mode(ih) & 7) == 0
                 send(ih,"/beta\r")
                 expect("filter exact single disposable target",lambda s: "1 matches" in s and "beta" in s)
-                key(" ","review actual removal", "Delete permanently: 1 requested")
+                def live_review(s):
+                    return ("Delete permanently: 1 requested" in s and
+                            "Path-based deletion: no guaranteed recovery." in s and
+                            "Failure may leave partial changes." in s)
+                send(ih," ")
+                expect("review actual removal",live_review)
                 key("n","cancel actual removal", "Cancelled")
                 assert (root/"beta/node_modules/marker").read_text()=="untouched"
-                key(" ","review actual removal again", "Delete permanently: 1 requested")
+                send(ih," ")
+                expect("review actual removal again",live_review)
                 key("y","confirm actual selected removal", "Done: deleted 1 folder")
                 assert not (root/"beta/node_modules").exists()
                 assert not list((root/"beta").iterdir()), "cleanup left residual entries"
@@ -267,11 +273,13 @@ def run_instance(binary, root, out_vt, interrupt, log, policy, real=False):
                 # The caller declares the expected native support. On a
                 # scan-only host, selecting rows is fine but submitting a
                 # removal request must not present a confirmation.
-                if policy == "required":
-                    key("\r", "review selected", "Dry run: 1 requested")
+                if policy=="practical":
+                    seen=key("\r", "review selected", "Dry run: 1 requested")
+                    assert "Path-based deletion:" not in seen and "Failure may leave partial changes." not in seen,seen
                     key("n", "cancel", "Cancelled")
                     key(" ", "select preview", "Selected: 1")
-                    key("\r", "review preview", "Dry run: 1 requested")
+                    seen=key("\r", "review preview", "Dry run: 1 requested")
+                    assert "Path-based deletion:" not in seen and "Failure may leave partial changes." not in seen,seen
                     key("y","confirmed nonmutating preview","Dry run: would delete 1 folder")
                 else:
                     refused = key("\r","refuse before confirmation","Could not remove: scan-only on this platform")
@@ -302,10 +310,10 @@ def run_instance(binary, root, out_vt, interrupt, log, policy, real=False):
 def worker(binary, root, report, out_vt, interrupt, policy, real):
     # Direct worker invocation cannot target an arbitrary project path. The
     # generated parent carries a random permit and exact fixed fixture layout.
-    assert policy in ("required","refused")
+    assert policy in ("practical","refused")
     assert root.parent.name.startswith("slay-native-console-")
     assert root.name in {"fixture0", "fixture1", "fixture2", "fixture3"}
-    assert (root.name=="fixture3")==real and (not real or policy=="required")
+    assert (root.name=="fixture3")==real and (not real or policy=="practical")
     assert report.parent==root.parent and report.name==f"result{root.name[-1]}.json" and not report.exists()
     permit=root.parent/".fixture-permit"
     paths=[root.parent,root,permit]
@@ -332,6 +340,8 @@ def worker(binary, root, report, out_vt, interrupt, policy, real):
 
 
 def main():
+    if not __debug__:
+        raise RuntimeError("Do not run the disposable console fixture harness with Python -O")
     binary = Path(sys.argv[1]).resolve()
     if len(sys.argv) > 2 and sys.argv[2] == "--worker":
         assert len(sys.argv)==9
@@ -339,7 +349,7 @@ def main():
         return
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary",type=Path)
-    parser.add_argument("--removal-policy",choices=("required","refused"),default="refused")
+    parser.add_argument("--removal-policy",choices=("practical","refused"),default="practical")
     policy=parser.parse_args().removal_policy
     assert binary.is_file()
     outcomes = []
@@ -349,7 +359,7 @@ def main():
         token=os.urandom(32).hex()
         (root/".fixture-permit").write_text(token)
         scenarios=[(False,False,False),(True,False,False),(False,True,False)]
-        if policy=="required":
+        if policy=="practical":
             scenarios.append((False,False,True))
         for i,(vt,interrupt,real) in enumerate(scenarios):
             workspace = root / f"fixture{i}"

@@ -42,6 +42,7 @@ jobs:
         run: |
           npm ci --ignore-scripts
           SLAY_BIN="$RUNNER_TEMP/slay" npm test
+          node ../tests/integration/native_remove_consumer.mjs "$RUNNER_TEMP/slay" --policy guarded
   native:
     strategy:
       fail-fast: false
@@ -57,7 +58,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Verify native toolchain and run read-only checks
+      - name: Verify native toolchain and scoped platform checks
         shell: bash
         run: |
           archive="${{ matrix.archive }}"
@@ -84,25 +85,28 @@ jobs:
           python tests/integration/recovery_namespace.py ./slay.exe
           if [[ "$RUNNER_OS" == Windows ]]; then
             python tests/identity/windows.py
+          else
+            python tests/removal/darwin_path.py ./slay.exe
           fi
       - name: Verify isolated Windows console sessions
         if: runner.os == 'Windows'
         shell: pwsh
-        run: python tests/terminal/windows_console.py ./slay.exe
+        run: python tests/terminal/windows_console.py ./slay.exe --removal-policy practical
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Verify read-only native Node consumer
+      - name: Verify native Node consumer and practical removal
         working-directory: adapter
         shell: bash
         run: |
           npm ci --ignore-scripts
           npm run build
           node ../tests/integration/native_consumer.mjs ../slay.exe
-      - name: Verify explicitly unsupported Windows removal boundary
+          node ../tests/integration/native_remove_consumer.mjs ../slay.exe --policy practical
+      - name: Verify practical Windows removal boundary
         if: runner.os == 'Windows'
         shell: pwsh
-        run: python tests/integration/windows_removal_acceptance.py ./slay.exe --profile readonly
+        run: python tests/integration/windows_removal_acceptance.py ./slay.exe --profile practical
       - name: Check out pinned npkill for native profile parity
         uses: actions/checkout@v4
         with:

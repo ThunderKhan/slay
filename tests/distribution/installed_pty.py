@@ -12,7 +12,7 @@ from pathlib import Path
 import termios
 import time
 
-from installed_product import Fixture, snapshot
+from installed_product import Fixture, snapshot, SUCCESS_POLICIES, PRACTICAL_WARNING, PARTIAL_WARNING
 
 
 def session(binary,fixture,policy,preview,env):
@@ -77,12 +77,17 @@ def session(binary,fixture,policy,preview,env):
         expect(b'',lambda s:b'2 matches' in s and b'Scanning...' not in s)
         assert termios.tcgetattr(slave)!=before,'interactive mode never entered'
         expect(b'/zeta\r',lambda s:b'1 matches' in s and b'zeta' in s)
-        if policy=='required':
+        if policy in SUCCESS_POLICIES:
             review=b'Dry run: 1 requested' if preview else b'Delete permanently: 1 requested'
-            expect(b' ',lambda s:review in s and b'zeta' in s)
+            def review_ready(s):
+                if review not in s or b'zeta' not in s: return False
+                if policy == 'practical' and not preview:
+                    return PRACTICAL_WARNING.encode() in s and PARTIAL_WARNING.encode() in s
+                return PRACTICAL_WARNING.encode() not in s and PARTIAL_WARNING.encode() not in s
+            expect(b' ',review_ready)
             expect(b'n',lambda s:b'Cancelled' in s)
             fixture.intact()
-            expect(b' ',lambda s:review in s and b'zeta' in s)
+            expect(b' ',review_ready)
             outcome=b'Dry run: would delete 1 folder' if preview else b'Done: deleted 1 folder'
             expect(b'y',lambda s:outcome in s)
         else:
@@ -91,7 +96,7 @@ def session(binary,fixture,policy,preview,env):
             # a confirmation in the unsupported fixture.
             refused=expect(b' ',lambda s:b'Could not remove: scan-only on this platform' in s and b'zeta' in s)
             assert b'Removal review' not in refused and b'y confirm' not in refused, refused
-        if policy=='required' and not preview:
+        if policy in SUCCESS_POLICIES and not preview:
             prefix=fixture.targets[1].relative_to(fixture.base).as_posix()
             expected={k:v for k,v in fixture.before.items() if k!=prefix and not k.startswith(prefix+'/')}
             assert snapshot(fixture.base)==expected,'interactive selected scope changed'
@@ -147,12 +152,13 @@ def session(binary,fixture,policy,preview,env):
 
 
 def verify(binary,parent,policy,env):
+    parent = parent.resolve()
     parent.mkdir()
     for preview in (True,False):
         fixture=Fixture(parent,'pty-preview' if preview else 'pty-real')
         session(binary,fixture,policy,preview,env)
-    if policy=='required':
-        print('PASS installed POSIX PTY cancellation, explicit confirmation and terminal restoration')
+    if policy in SUCCESS_POLICIES:
+        print(f'PASS installed POSIX PTY {policy} cancellation, explicit confirmation and terminal restoration')
     else:
         print('PASS installed POSIX PTY scan-only refusal in preview/live, fixture preservation and terminal restoration')
     if sys.platform == "darwin":

@@ -25,7 +25,54 @@ fn terminal_approval(key: str, awaiting: bool, scanning: bool, requested: bool, 
     approved_removal(preview)
 }
 
-fn apply_scanned_removal(root: str, row: Row, approval: RemovalApproval) -> bool needs { LinuxRename, std.os.Libc, std.sys.Random, std.sys.Stdio } {
+// This is platform availability, not permission for any particular path.
+fn path_based_removal() -> bool { std.os.windows() || std.os.macos() }
+fn removal_platform_supported() -> bool { std.os.linux() || path_based_removal() }
+
+// Resolve only the process's current directory when anchoring an ordinary
+// relative spelling (or the default "."). Do not resolve the user-supplied
+// path: the standard filesystem resolver follows links and folds components.
+// Return the exact verified absolute spelling to scan and pass to the guard.
+fn verified_practical_root(raw: str) -> Option<str> needs { WinPathRemoval, DarwinMountRead, WinIdentityRead, std.os.Libc, std.sys.Fs } {
+    if raw.is_empty() { return .None }
+    let full = raw.clone()
+    if std.os.windows() {
+        if raw == "." {
+            full = std.path.resolve(".") ?? ""
+        } else if win_drive_path(raw).is_none() {
+            // Reject rooted/current-drive and prefix-like relative forms
+            // before the host join can reinterpret them.
+            for name in raw.replace("\\", "/").split("/") {
+                if !win_exact_component(name) || recovery_name(name) { return .None }
+            }
+            let cwd = std.path.resolve(".") ?? ""
+            if cwd.is_empty() { return .None }
+            full = std.path.join_in(std.path.host_flavor(), cwd, raw)
+        }
+        if win_verify_removal_root(full) { return .Some(full) }
+    } else if std.os.macos() {
+        if raw == "." {
+            full = std.path.resolve(".") ?? ""
+        } else if !raw.starts_with("/") {
+            for name in raw.split("/") {
+                if !component(name) || recovery_name(name) { return .None }
+            }
+            let cwd = std.path.resolve(".") ?? ""
+            if cwd.is_empty() { return .None }
+            full = std.path.join(cwd, raw)
+        }
+        if darwin_verify_removal_root(full) { return .Some(full) }
+    }
+    .None
+}
+
+fn unverified_root_message() -> str { "Could not remove: unverified scan root; choose another Cwd." }
+
+fn practical_warning() -> Vec<str> {
+    ["Path-based deletion: no guaranteed recovery.", "Failure may leave partial changes."]
+}
+
+fn apply_scanned_removal(root: str, row: Row, approval: RemovalApproval) -> bool needs { LinuxRename, WinPathRemoval, DarwinMountRead, WinIdentityRead, std.os.Libc, std.sys.Random, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
     match approval {
         .Refused => false,
         .Preview => remove_checked(root, row.path, row.identity_at_scan, true),

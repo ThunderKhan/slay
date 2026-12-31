@@ -3,7 +3,11 @@
 There is no published release implied by these instructions. Use trusted source and an
 exact verified revision. The CLI is a native Blood executable, not an npm wrapper.
 Build natively for Linux x86-64, macOS arm64 or Windows x86-64. Removal is supported
-only where the integration tests verify containment; macOS and Windows currently refuse it.
+only where the integration tests verify the declared native guard contract. The
+last verified combined candidate 335d463 refuses macOS/Windows cleanup. The
+owner-approved [ADR 002](12_PRACTICAL_REMOVAL_CONTRACT.md) establishes practical
+trusted idle local-workspace permanent cleanup as the next macOS/Windows target;
+no successful native practical support is claimed before exact integration.
 
 ## Stage and verify a binary
 
@@ -106,8 +110,11 @@ in that consumer workspace to remove it. No automatic downloads or package publi
 
 ## Rehearsal and benchmarks
 
-Run `python tests/distribution/check.py <release-binary> <extracted-blood-0.0.26> --removal-policy required|refused` on
-each native OS; explicitly choose the promised policy, not a fallback based on observed failures. With dependencies installed in `adapter/`, run
+Run `python tests/distribution/check.py <release-binary> <extracted-blood-0.0.26> --removal-policy required|practical|refused` on
+each native OS using the matching revised rehearsal implementation. Choose the
+promised policy before the run, not a fallback based on observed failures. The
+historical 335d463 script supports only required/refused; the practical policy
+is a pending implementation requirement, not a passing current check. With dependencies installed in `adapter/`, run
 `python tests/distribution/adapter.py <release-binary> <extracted-blood-0.0.26>` to exercise npm tarball install,
 an actual public API scan through a freshly installed native bundle, package declaration typecheck, and uninstall in a temporary consumer project. The rehearsal builds a temporary consumer lockfile from the verified local tarball and the runtime entries of `adapter/package-lock.json`. It runs `npm ci --offline` against the same cache used by dependency preparation. No installed modules are copied and no registry metadata or network access is needed during the consumer install.
 
@@ -152,43 +159,61 @@ adapter dependency preparation can use the network. Do not describe that as a
 network-isolated operating-system audit.
 
 A policy selected before the run discriminates supported removal from deliberate
-unsupported-platform refusal:
+unsupported-platform refusal. The owner-approved ADR 002 target preserves the
+Linux stronger guard and adds separate practical host success:
 
-| Platform | Current rehearsal expectation | Full release expectation |
+| Platform | Verified 335d463 rehearsal (historical) | Revised strict release expectation (pending) |
 | --- | --- | --- |
-| Linux x86-64 | `required` (guarded fixtures) | `required` |
-| macOS arm64 | `refused` (no mutation) | `required` only when safe native support is proven |
-| Windows x86-64 | `refused` (no mutation) | `required` only when safe native support is proven |
+| Linux x86-64 | `required` (guarded fixtures) | `required` (guarded successful removal) |
+| macOS arm64 | `refused` (no mutation) | `practical` (trusted-workspace successful removal) |
+| Windows x86-64 | `refused` (no mutation) | `practical` (trusted-workspace successful removal) |
 
-`required` demands successful ordinary fixture removal, preserved non-target and
-outside markers, real human confirmation/cancellation, dry-run nonmutation,
-JSON and JSON-stream authorization/outcomes, and private-console selected-folder
-confirmation plus mode restoration. `refused` demands non-success on a valid
-candidate after actual confirmation, no staged or removed fixture bytes, and
-clear failure output; it cannot count as supported deletion. Installed required
-mode also requires a failure on an obstruction (disposable FIFO on POSIX; retained
-no-delete-sharing and read-only marker on Windows). If the operation actually
-quarantines data, the test checks that the real stage is identified in the
-recovery diagnostic and the marker remains recoverable inside the generated
-fixture. If the operation refuses before staging, it records that outcome, **not**
-a successful staged-recovery proof. Separate adversarial and deterministically
-interrupted guard tests on the exact native candidate are still required.
+`required` (Linux) and `practical` (macOS/Windows) both demand successful ordinary
+fixture removal, preserved non-target and outside markers, real human
+confirmation/cancellation, dry-run nonmutation, JSON and JSON-stream
+authorization/outcomes and private-console selected-folder confirmation plus
+mode restoration. Practical success is the new explicit evidence outcome
+`practical-removal-fixtures-passed`; Linux retains
+`guarded-removal-fixtures-passed`. `refused` demands non-success on a valid
+candidate after actual confirmation, no staged or removed bytes, and clear
+failure output; it never qualifies as successful native deletion.
 
-The normal PR/push matrix uses the current rehearsal policies above. A draft
-branch named `release/acceptance-<revision>` triggers strict all-platform `required`
-checks via its PR; a manual or reusable workflow call can set
-`require_all_native_removal: true` (the default for those entry points). Strict
-mode must fail rather than accept a still-disabled host. This is a reusable gate,
-not a request to change product support solely to satisfy a test. Update ordinary
-platform expectations only after native guard and independent acceptance evidence
-justify the change. Native kernel/ancestry/identity/reparse/race and interrupted
-recovery tests are separate gates; an ordinary fixture pass is not their replacement.
+Linux retains its original obstruction/stage/recovery and adversarial tests.
+If an operation actually quarantines data, test the real stage identified in
+the recovery diagnostic and the remaining recoverable marker. An obstruction
+refused before staging is recorded as such, **not** a staged-recovery proof.
+Practical macOS/Windows require actual obstruction failure (for example generated
+FIFO preflight refusal on macOS, or locked/read-only fixture entries on
+Windows), protected/descendant link/identity refusals and outside preservation;
+record `recovery_observed: false` and truthful incomplete/possibly partial
+results. Practical operations do not guarantee private staging, rollback or
+recovery; a preflight refusal does not demonstrate physical interruption within
+a cleanup. See ADR 002 for exact acceptance cases and constraints. No failed,
+refused, interrupted or simulated item can be counted as deleted.
+
+The revised release matrix must require actual policy-specific success, not
+convert one failure into a refusal pass. A draft branch named
+`release/acceptance-<revision>` triggers strict all-platform success via its PR;
+a manual or reusable workflow call can set `require_all_native_removal: true`
+(the default for those entry points). The revised strict gate must select
+Linux `required` and macOS/Windows `practical`, while the historical 335d463
+gate used all-native `required`; its ordinary refusal-only receipts did not
+satisfy that stronger criterion.
+Update ordinary platform expectations only after native guard and independent
+acceptance evidence justify the change. Linux's original race and recovery
+checks remain mandatory; practical platforms have the documented residual
+race/partial-failure boundary rather than a waived ordinary identity or
+containment check. This is a target gate, not permission to change reported
+product support solely to satisfy a test.
 
 All three jobs retain per-host JSON evidence (actual source revision/tree, archive
 and binary hashes, policy and observed cases), and Linux additionally retains
 verified benchmark JSON. The workflow has read-only repository permissions and
 no package/registry/release publication or executable artifact upload. A green
 rehearsal while any required platform is refused is not a complete release. A
-future strict pass also needs independent review, the exact T013/T014 parity gate,
-actual cold-cache benchmark evidence on a suitable machine and explicit release
-approval. Do not publish an incomplete user-downloadable preview.
+future strict pass also needs independent review, the exact T013/T014 gate,
+matched benchmark evidence for the exact final executable using the established
+warm/first-touch and dedicated mounted-filesystem protocols (not physical-device
+coldness), and explicit release approval. The [335d463 study](https://github.com/ThunderKhan/slay/blob/259ac62861f2a2004af17d464658c7147f7509c4/docs/evidence/T014_335D463_RESULTS.md)
+remains prior-executable evidence. Do not publish an incomplete user-downloadable
+preview.

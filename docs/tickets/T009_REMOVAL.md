@@ -19,7 +19,7 @@ Remove only authorized candidates.
 
 ## Scope and explicit non-goals
 
-Single shared guard for CLI and library, --dry-run simulation including delay, errors and per-item results. Exclude unrelated enhancements and publication.
+Single shared guard policy for CLI and library, --dry-run simulation including delay, errors and per-item results. Exclude unrelated enhancements and publication. The original DONE slice below describes Linux. The owner-approved [ADR 002](../12_PRACTICAL_REMOVAL_CONTRACT.md) amends only macOS/Windows native acceptance; that implementation and integration evidence are still pending under T013.
 
 ## Independence / ownership contract
 
@@ -32,7 +32,7 @@ Compare the pinned source with observed behavior for removal. Document any ambig
 ## Acceptance criteria
 
 - [ ] Remove a disposable candidate once. Compare dry-run tree hashes and verify the outside sentinel.
-- [ ] Reject roots, dot paths, swapped ancestors, links and junction escapes. Retry cannot delete a recreated entry.
+- [ ] Reject roots, dot paths, swapped ancestors, links and junction escapes. Preserve the existing Linux staged protection for replaced entries. For practical macOS/Windows, require observed stale identity/type/ancestor refusal before the final recheck, no-follow links and no automatic retry or reuse of stale approval; no atomic post-recheck race or guaranteed recovery claim.
 - [ ] Repeated runs on fresh fixtures agree after allowed normalization.
 
 ## Verification plan
@@ -47,3 +47,7 @@ Record inputs and expected outcomes first. Run the above cases independently and
 - tests/removal/check.py injects swaps immediately before the outer and leaf renames in separate disposable builds. Both replacement objects survived. Diagnostics locate the staging directory. An interrupted removal can be partial. Inspect item and pending before any manual recovery. Never retry automatically.
 - Scope assumes a trusted account and private staging. No defense claimed against a process with the same privileges intentionally modifying that staging area. No production CLI wiring in this ticket. Non-Linux operations fail closed.
 - Linux renameat2 with RENAME_NOREPLACE prevents overwriting staging entries. Fixture includes two hard links to the same inode.
+
+## ADR 002 follow-up (pending)
+
+The historical Linux acceptance remains unchanged. Run the actual practical-platform guard cases PR.A1–PR.API in ADR 002 on Windows/macOS, including successful native cleanup, protected path refusals, truthful failure, partial/cancellation boundaries and separate adapter authorization. Do not mark the new scope implemented or supported from research probes, mocks or old refusal-only CI. T013 owns combined sign-off.

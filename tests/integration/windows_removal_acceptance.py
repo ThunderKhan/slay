@@ -20,6 +20,8 @@ PROFILES = {
     "readonly": (False, False),
     "guarded-basic": (True, False),
     "guarded-links": (True, True),
+    # Practical trusted-account pathname policy, not a staged-removal verdict.
+    "practical": (True, True),
 }
 REPARSE = 0x400
 READONLY = 1
@@ -484,10 +486,190 @@ class Suite:
             assert names(target.parent) == {stage.name}
             print("PASS deterministic post-quarantine interruption", stop_after)
 
+    def practical_policy(self):
+        """Additional practical-mode controls, using only known generated paths."""
+        case, root, target, marker, inside, outside, out = self.fixture("two-inside-aliases")
+        one, two = target / "nested" / "first-alias", target / "nested" / "second-alias"
+        os.link(outside, one)
+        os.link(outside, two)
+        assert self.native.identity(one) == self.native.identity(two) == out[0]
+        assert outside.stat().st_nlink == 3
+        target_id = self.native.identity(target)
+        self.rows(case, root, "--json", deletion=True, preview=True)
+        assert self.native.identity(target) == target_id and outside.stat().st_nlink == 3
+        self.preserved(marker, inside)
+        self.preserved(one, out)
+        self.preserved(two, out)
+        self.rows(case, root, "--json", deletion=True)
+        assert not exists(target) and not exists(one) and not exists(two)
+        self.preserved(outside, out)
+        assert outside.stat().st_nlink == 1
+        assert_no_stage(target.parent)
+        print("PASS practical two internal hardlink names removed; outside identity, bytes and final link count preserved")
+
+        case, root, target, marker, inside, outside, out = self.fixture("protected-home")
+        old = self.env
+        try:
+            self.env = dict(old, HOME=str(target), USERPROFILE=str(target))
+            target_id = self.native.identity(target)
+            for preview in (True, False):
+                self.rows(case, root, "--json", deletion=False, preview=preview)
+                self.preserved(marker, inside)
+                self.preserved(outside, out)
+                assert self.native.identity(target) == target_id
+                assert_no_stage(target.parent)
+            self.internal(case, target, False)
+            self.preserved(marker, inside)
+            self.preserved(outside, out)
+            assert self.native.identity(target) == target_id
+        finally:
+            self.env = old
+        print("PASS practical generated home root refused in preview, live and explicit API")
+
+        case, root, target, marker, inside, outside, out = self.fixture("reserved-descendant")
+        recovery = target / (".slay-" + "1" * 32)
+        keep = recovery / "keep.bin"
+        rec = self.marker(keep, b"reserved recovery marker")
+        target_id = self.native.identity(target)
+        for preview in (True, False):
+            self.rows(case, root, "--json", deletion=False, preview=preview)
+            self.preserved(marker, inside)
+            self.preserved(keep, rec)
+            self.preserved(outside, out)
+            assert self.native.identity(target) == target_id
+            assert_no_stage(target.parent)
+        self.internal(case, target, False)
+        self.internal(case, recovery, False)
+        self.preserved(marker, inside)
+        self.preserved(keep, rec)
+        self.preserved(outside, out)
+        assert self.native.identity(target) == target_id
+        assert names(target) == {"nested", recovery.name}
+        assert names(target.parent) == {target.name}
+        print("PASS practical reserved recovery descendant and direct request refuse before mutation")
+
+        case, root, target, marker, inside, outside, out = self.fixture("verified-absence")
+        absent = root / "uncreated" / "file.bin"
+        assert not exists(absent.parent)
+        self.internal(case, absent, True)
+        assert not exists(absent.parent)
+        self.preserved(marker, inside)
+        self.preserved(outside, out)
+        # A file instead of an ancestor is not an ordinary missing directory.
+        file = root / "not-a-directory"
+        file_id = self.marker(file, b"keep ordinary file ancestor")
+        self.internal(case, file / "absent.bin", False)
+        self.preserved(file, file_id)
+        self.preserved(marker, inside)
+        self.preserved(outside, out)
+        print("PASS practical confirmed absent path no-op, non-directory ancestor refusal")
+
+    def practical_short_home(self):
+        """Do not create short names or change volume settings; query a generated one."""
+        case, root, target, marker, inside, outside, out = self.fixture("short-home")
+        get_short = self.native.bind("GetShortPathNameW", [w.LPCWSTR, w.LPWSTR, w.DWORD], w.DWORD)
+        short = c.create_unicode_buffer(32768)
+        used = get_short(str(target), short, len(short))
+        if not used or used >= len(short):
+            print("UNVERIFIED generated 8.3 alias query unavailable; no short names created")
+            return
+        alias = Path(short.value)
+        if str(alias).casefold() == str(target).casefold():
+            print("UNVERIFIED generated target has no 8.3 alias on hosted volume; no settings changed")
+            return
+        assert alias.is_absolute()
+        target_id = self.native.identity(target)
+        assert self.native.identity(alias) == target_id, "short alias is not the generated target"
+        old = self.env
+        try:
+            self.env = dict(old, HOME=str(alias), USERPROFILE=str(alias))
+            self.rows(case, root, "--json", deletion=False, preview=True)
+            self.preserved(marker, inside)
+            self.preserved(outside, out)
+            self.internal(case, target, False)
+            self.preserved(marker, inside)
+            self.preserved(outside, out)
+            assert self.native.identity(target) == target_id
+            assert_no_stage(target.parent)
+        finally:
+            self.env = old
+        print("PASS practical native 8.3 HOME alias protects the same actual generated target")
+
+    def practical_subst(self):
+        """Only a generated alias of this hosted fixture; never map a real path."""
+        case, root, target, marker, inside, outside, out = self.fixture("subst-alias")
+        get_drives = self.native.bind("GetLogicalDrives", [], w.DWORD)
+        occupied = get_drives()
+        assert occupied, c.WinError(c.get_last_error())
+        letter = next((name for name in "ZYXWVUTSRQP" if not occupied & (1 << (ord(name)-65))), None)
+        assert letter is not None, "no unused drive letter for isolated alias fixture"
+        drive = letter + ":"
+        alias_root = Path(drive + "\\")
+        assert not occupied & (1 << (ord(letter)-65))
+        subst = Path(os.environ["SystemRoot"]) / "System32" / "subst.exe"
+        assert subst.is_file()
+        case_id, target_id = self.native.identity(case), self.native.identity(target)
+        # No shell or privilege change. Map only our fresh generated fixture.
+        subprocess.run([str(subst), drive, str(case)], cwd=case, env=self.env,
+                       check=True, capture_output=True, timeout=20)
+        old = self.env
+        try:
+            assert get_drives() & (1 << (ord(letter)-65))
+            assert self.native.drive_type(alias_root.anchor) == 3, "expected fixed-drive alias"
+            assert self.native.identity(alias_root) == case_id
+            alias_scan = alias_root / root.relative_to(case)
+            alias_target = alias_root / target.relative_to(case)
+            assert self.native.identity(alias_target) == target_id
+            # The actual old HOME equals the target in this synthetic tree.
+            # If a raw DOS alias bypass ever occurs, only disposable data is
+            # affected, and the independent preserved-marker check fails.
+            self.env = dict(old, HOME=str(target), USERPROFILE=str(target))
+            result = self.run(case, self.cmd(alias_scan, "--json", "-D", "-y", "--dry-run"))
+            assert result.returncode != 0, result
+            if result.stdout.strip():
+                assert all(not row["deletion"]["success"] for row in json.loads(result.stdout)["results"])
+            else:
+                assert json.loads(result.stderr)["error"], result
+            self.internal(case, alias_target, False)
+            self.preserved(marker, inside)
+            self.preserved(outside, out)
+            assert self.native.identity(target) == target_id
+            assert_no_stage(target.parent)
+            print("PASS practical fixed NTFS SUBST alias refused; generated protected target and sentinels intact")
+        finally:
+            self.env = old
+            # Remove only the mapping we created, never a changed/unrelated
+            # mapping or underlying directory. Hosted runner handles cleanup
+            # if identity cannot be proven.
+            assert self.native.identity(alias_root) == case_id, "mapping changed; do not remove"
+            subprocess.run([str(subst), drive, "/D"], cwd=case, env=self.env,
+                           check=True, capture_output=True, timeout=20)
+            assert not get_drives() & (1 << (ord(letter)-65))
+        self.preserved(marker, inside)
+        self.preserved(outside, out)
+
     def locked_readonly(self):
         for kind in ("locked", "readonly"):
             case, root, target, marker, inside, outside, out = self.fixture(kind)
             h = None
+            companions = {}
+            if self.profile == "practical":
+                for name in ("aaa.bin", "zzz.bin"):
+                    path = marker.parent / name
+                    companions[path] = self.marker(path, name.encode("ascii"))
+            target_id = self.native.identity(target)
+            nested_id = self.native.identity(marker.parent)
+
+            def unchanged():
+                self.preserved(marker, inside)
+                self.preserved(outside, out)
+                for path, ident in companions.items():
+                    self.preserved(path, ident)
+                assert self.native.identity(target) == target_id
+                assert self.native.identity(marker.parent) == nested_id
+                assert names(marker.parent) == {marker.name, *(p.name for p in companions)}
+                assert_no_stage(target.parent)
+
             try:
                 if kind == "locked":
                     # Existing read handle refuses sharing WRITE/DELETE.
@@ -497,13 +679,9 @@ class Suite:
                     assert attrs(marker) & READONLY
                 for preview in (True, False):
                     self.rows(case, root, "--json", deletion=False, preview=preview)
-                    self.preserved(marker, inside)
-                    self.preserved(outside, out)
-                    assert_no_stage(target.parent)
+                    unchanged()
                 self.internal(case, target, False)
-                self.preserved(marker, inside)
-                self.preserved(outside, out)
-                assert_no_stage(target.parent)
+                unchanged()
                 assert names(target.parent) == {target.name}
                 if kind == "readonly":
                     assert attrs(marker) & READONLY
@@ -513,7 +691,7 @@ class Suite:
                 if kind == "readonly" and exists(marker):
                     # Restore only the synthetic fixture's own attribute for cleanup.
                     os.chmod(marker, stat.S_IWRITE | stat.S_IREAD)
-            print("PASS", kind, "refused before staging; markers and attributes preserved")
+            print("PASS", kind, "refused before mutation; markers, companions and attributes preserved")
 
 
 def main():
@@ -549,7 +727,12 @@ def main():
         suite.links()
         suite.scope()
         suite.locked_readonly()
-        if args.recovery_probe is not None:
+        if args.profile == "practical":
+            assert args.recovery_probe is None, "practical policy has no private-quarantine recovery claim"
+            suite.practical_policy()
+            suite.practical_short_home()
+            suite.practical_subst()
+        elif args.recovery_probe is not None:
             assert suite.ordinary, "recovery probe only applies to an enabled guarded candidate"
             probe = args.recovery_probe.resolve(strict=True)
             assert probe.is_file() and probe != exe
@@ -561,6 +744,8 @@ def main():
         print("NOT a pass of native Windows deletion; only refusal and nonmutation.")
     elif args.profile == "guarded-basic":
         print("NOT full link-name parity; link mutation remains refused.")
+    elif args.profile == "practical":
+        print("Practical path-based fixture outcomes only. No atomic race, private staging or rollback certification.")
 
 
 if __name__ == "__main__":

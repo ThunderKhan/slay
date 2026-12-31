@@ -17,15 +17,12 @@ rehearsal](docs/DISTRIBUTION.md) for scope and known gaps.
   do not authorize removal. Interrupted recovery directories are reserved:
   see [recovery guidance](README.md).
 - **Windows and macOS:** native discovery and read-only fixtures run on their
-  own hosts. Production cleanup is disabled. Separate guarded-removal research
-  is not a substitute for verified native product behavior.
+  own hosts. Production cleanup was disabled in the verified combined 335d463 candidate. The owner has now approved the [practical trusted-workspace cleanup contract](docs/12_PRACTICAL_REMOVAL_CONTRACT.md), with permanent deletion, identity/type and no-follow rechecks, truthful possible partial failure, and no mandatory staging/guaranteed recovery or hostile-concurrency claim on these hosts. Native implementation and exact integrated practical acceptance are still pending. Separate stronger research is not proof of product mutation.
 - **Reference parity:** all 69 pinned built-in rules have hand-labeled fixtures
   for both JSON formats. The new [profile matrix](https://github.com/ThunderKhan/slay/actions/runs/52839079647)
   passed on Linux, Windows and macOS. This does not establish full library,
   terminal or removal parity.
-- **Release:** no packages, tags or published binaries. A verified archive or
-  a warm/first-touch benchmark is not a release or a cold-cache performance
-  claim.
+- **Release:** no packages, tags or published binaries. The [exact 335d463 scientific warm and mounted-fixture report](https://github.com/ThunderKhan/slay/blob/259ac62861f2a2004af17d464658c7147f7509c4/docs/evidence/T014_335D463_RESULTS.md) is scoped to that earlier executable and not physical-device-cold evidence. Rerun on the final integrated native cleanup executable after it freezes. T013 and T014 remain open; no published capability claim from the scope decision alone.
 
 Work only in disposable test trees. Keep independent research and release
 claims separate from the behavior shipped by the product.

@@ -10,7 +10,7 @@ on:
         type: boolean
         default: false
       require_all_native_removal:
-        description: Require successful guarded native removal on every platform
+        description: Require declared Linux guarded and macOS/Windows practical native removal on every platform
         type: boolean
         default: true
   workflow_call:
@@ -37,21 +37,24 @@ jobs:
             archive: blood-0.0.26-linux-x86_64.tar.gz
             checksum: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
           - runner: macos-15
-            removal_policy: refused
+            removal_policy: practical
             archive: blood-0.0.26-macos-arm64.tar.gz
             checksum: d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
           - runner: windows-2022
-            removal_policy: refused
+            removal_policy: practical
             archive: blood-0.0.26-windows-x86_64.zip
             checksum: 99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb
-    # Ordinary rehearsals enforce the explicit currently-supported contract.
-    # A release/acceptance-* PR or a strict manual/reusable call demands actual
-    # native guarded removal on every host. It must not silently downgrade.
+    # Both ordinary and strict rehearsals use the declared native policy:
+    # Linux's existing staged guard; macOS/Windows's trusted-account path
+    # policy. A strict release/acceptance-* PR or manual/reusable invocation
+    # cannot pass with a refused/unsupported host. It does not demand that
+    # the path-based platforms claim staged recovery.
     env:
       # A clean cache catches reliance on registry metadata from previous jobs.
       # Both npm ci steps use it; the second may read only the locked tarballs.
       NPM_CONFIG_CACHE: ${{ github.workspace }}/.slay-rehearsal-npm-cache
-      SLAY_REMOVAL_POLICY: ${{ (inputs.require_all_native_removal || startsWith(github.head_ref, 'release/acceptance-')) && 'required' || matrix.removal_policy }}
+      SLAY_REMOVAL_POLICY: ${{ matrix.removal_policy }}
+      SLAY_REQUIRE_ALL_NATIVE_REMOVAL: ${{ inputs.require_all_native_removal || startsWith(github.head_ref, 'release/acceptance-') }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -94,6 +97,12 @@ jobs:
       - name: Build native release binary and rehearse clean install
         shell: bash
         run: |
+          if [[ "$SLAY_REQUIRE_ALL_NATIVE_REMOVAL" == true ]]; then
+            case "$SLAY_REMOVAL_POLICY" in
+              required|practical) ;;
+              *) echo "Strict native acceptance cannot use a refused policy." >&2; exit 1 ;;
+            esac
+          fi
           if [[ "$RUNNER_OS" == Windows ]]; then
             binary="$RUNNER_TEMP/slay.exe"
           else
@@ -110,7 +119,7 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Rehearse adapter install, public API, types and uninstall
         shell: bash
-        run: python tests/distribution/adapter.py "$SLAY_RELEASE_BINARY" "$SLAY_TOOLCHAIN"
+        run: python tests/distribution/adapter.py "$SLAY_RELEASE_BINARY" "$SLAY_TOOLCHAIN" --removal-policy "$SLAY_REMOVAL_POLICY"
       - name: Check out pinned reference for a read-only benchmark
         if: runner.os == 'Linux'
         uses: actions/checkout@v4

@@ -39,8 +39,12 @@ fn confirm(count: u64, base: str, theme: ThemeMode) -> bool needs { std.sys.Stdi
     answer == "y" || answer == "yes"
 }
 
-fn batch(rows: Vec<Row>, a: Invocation, base: str, out_theme: ThemeMode, err_theme: ThemeMode) -> u8 needs { std.os.Libc, std.sys.Random, std.sys.Stdio, LinuxRename } fails { std.sys.IoError } {
+fn batch(rows: Vec<Row>, a: Invocation, base: str, out_theme: ThemeMode, err_theme: ThemeMode) -> u8 needs { std.os.Libc, std.sys.Random, std.sys.Stdio, LinuxRename, WinPathRemoval, DarwinMountRead, WinIdentityRead, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
     if !a.has("--targets") || !a.has("--delete-all") { return 1 }
+    if !rows.is_empty() && !a.has("--dry-run") && path_based_removal() {
+        let warning = std.text.join(practical_warning(), " ")
+        std.sys.Stdio.write_err_bytes(std.bytes.of_str(paint_line(err_theme, .Warning, warning, "\n")))?
+    }
     // A positive text prompt is the only alternative to an explicit -y.
     // An empty result set never requests confirmation or touches the guard.
     let text_confirmed = if !rows.is_empty() && !a.has("-y") { confirm(rows.len(), base, out_theme)? } else { false }

@@ -19,7 +19,7 @@ Verify complete rewrite.
 
 ## Scope and explicit non-goals
 
-Connect all slices through one entry point. Reconcile reference cases, user documentation and platform results. Exclude unrelated enhancements and publication.
+Connect all slices through one entry point. Reconcile reference cases, user documentation and platform results. Exclude unrelated enhancements and publication. The owner-approved [ADR 002](../12_PRACTICAL_REMOVAL_CONTRACT.md) replaces mandatory atomic staging/guaranteed recovery with trusted idle local-workspace practical removal on macOS/Windows. Linux's stronger guard and tests remain required. This is a scoped contract amendment, not a passing implementation result.
 
 ## Independence / ownership contract
 
@@ -32,7 +32,8 @@ Compare the pinned source with observed behavior for integration. Document any a
 ## Acceptance criteria
 
 - [ ] Run real binary, TUI, machine output and consumer comparisons on the platform matrix. Attach evidence by case ID.
-- [ ] Any dropped feature, changed sentinel, unresolved discrepancy or missing required platform blocks sign-off.
+- [ ] Any dropped required feature, changed sentinel, unexplained/unaccepted discrepancy or missing required platform blocks sign-off. Explicitly distinguish the ADR 002 waiver from other documented unsupported cases; do not claim full upstream parity.
+- [ ] Verify Linux guarded and macOS/Windows practical successful native removal in real CLI/TUI, JSON/JSON-stream, batch and typed public API operation plus all mandatory refusals/dry-run/sentinel checks. Attach ADR 002 case evidence, observed failures/partial states and independent guard review, including permitted link behavior, protected roots and stale pre-operation identities.
 - [ ] Repeated runs on fresh fixtures agree after allowed normalization.
 
 ## Verification plan
@@ -43,4 +44,4 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - [Case-by-case evidence, CI revisions, and known gaps](../evidence/T013.md).
 - Draft PR [#17](https://github.com/ThunderKhan/slay/pull/17) integrates Linux CLI, terminal, public adapter and pinned-reference checks with macOS/Windows discovery and refusal checks.
-- Keep this ticket open: native guarded removal is unavailable outside Linux. Cross-platform interactive and consumer parity remain unproved.
+- Historical baseline 335d463 still refuses native macOS/Windows cleanup; this is not practical support. The stronger native no-go research is retained in ADR 002, not silently reclassified as passing. Keep this ticket open until the revised native platforms and all required integration cases pass on the exact combined tree and remaining unsupported behavior is reconciled. Independent review is required.

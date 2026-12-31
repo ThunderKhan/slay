@@ -2,7 +2,7 @@ namespace slay
 
 // The explicit API remove operation is the only bridge entry with deletion
 // capability. The TS API handles dry-run without invoking this entry.
-fn bridge_remove(path: str) needs { std.sys.Stdio, std.sys.Random, std.os.Libc, LinuxRename } fails { std.sys.IoError } {
+fn bridge_remove(path: str) needs { std.sys.Stdio, std.sys.Random, std.os.Libc, LinuxRename, WinPathRemoval, DarwinMountRead, WinIdentityRead, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
     let ok = adapter_remove(path)
     std.sys.Stdio.write_out(std.json.encode(ok))?
 }

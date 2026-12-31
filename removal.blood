@@ -12,7 +12,7 @@ fn move_new(src: std.os.DirFd, name: str, dst: std.os.DirFd, slot: str) needs { 
     let _ = LinuxRename.move_new(src.raw_fd(), from, dst.raw_fd(), to, 1)?
 }
 
-// Linux AT_SYMLINK_NOFOLLOW and AT_REMOVEDIR. Other platforms fail closed.
+// Linux AT_SYMLINK_NOFOLLOW and AT_REMOVEDIR. This staged guard is Linux-only.
 fn mount_id(fd: std.os.DirFd) -> u64 needs { LinuxRename, std.os.Libc } fails { std.os.Errno } {
     let st = std.os.zero_statx()
     fd.statx_self(4096, mut st)?
@@ -169,7 +169,7 @@ fn descend(fd: std.os.DirFd, parts: Vec<str>, at: u64, id: Identity, preview: bo
     true
 }
 
-fn remove_checked(root: str, path: str, expected: Option<Identity>, preview: bool) -> bool needs { LinuxRename, std.os.Libc, std.sys.Random, std.sys.Stdio } {
+fn linux_remove_checked(root: str, path: str, expected: Option<Identity>, preview: bool) -> bool needs { LinuxRename, std.os.Libc, std.sys.Random, std.sys.Stdio } {
     let .Some(id) = expected else { return false }
     if !std.os.linux() || !(id.platform is .Linux) || id.win.is_some() || !root.starts_with("/") || root == "/" || !path.starts_with("$root/") { return false }
     let parts = path[1..path.len()].clone().split("/")
@@ -179,4 +179,14 @@ fn remove_checked(root: str, path: str, expected: Option<Identity>, preview: boo
     let ok = descend(fd, parts, 0, id, preview) ?? false
     fd.close_quiet()
     ok
+}
+
+// The caller must supply explicit approval and a scan-time identity. Only the
+// native platform guard can authorize mutation; path-based platforms retain
+// revalidation but do not promise identity-bound atomic staging or recovery.
+fn remove_checked(root: str, path: str, expected: Option<Identity>, preview: bool) -> bool needs { LinuxRename, WinPathRemoval, DarwinMountRead, WinIdentityRead, std.os.Libc, std.sys.Random, std.sys.Stdio, std.sys.Fs, std.sys.Env } {
+    if std.os.linux() { return linux_remove_checked(root, path, expected, preview) }
+    if std.os.windows() { return win_remove_checked(root, path, expected, preview) }
+    if std.os.macos() { return darwin_remove_checked(root, path, expected, preview) }
+    false
 }

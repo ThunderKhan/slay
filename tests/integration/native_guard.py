@@ -62,15 +62,63 @@ def verify(binary, base):
     assert json.loads(rejected.stderr)["error"] is True, rejected
 
     if os.name == "nt" or sys.platform == "darwin":
-        # Until a native guarded remover exists these targets must be reported,
-        # not silently skipped or marked deleted (including in dry-run mode).
+        # A normal candidate now passes the path-based preflight, but neither
+        # JSON mode may mutate its tree in dry-run. Explicit live success and
+        # failure cases are covered by the platform removal suites separately.
+        # A raw root with a link ancestor has an ordinary final component.
+        # Read-only discovery still accepts this alias; the practical removal
+        # path must refuse *before* resolving the alias to its physical target.
+        alias_target = outside.parent / "nested" / "node_modules"
+        alias_target.mkdir(parents=True)
+        alias_marker = alias_target / "marker"
+        alias_marker.write_bytes(b"keep aliased fixture")
+        alias_root = link / "nested"
         for mode in ("--json", "--json-stream"):
-            for extra in (("--dry-run",), ()):
-                row = sole_row(run(str(root), mode, "-D", "-y", *extra), mode, 1)
-                assert row["deletion"]["success"] is False, row
-                assert row["deletion"]["error"], row
+            for directory in dict.fromkeys((str(root), root.as_posix(), root.name)):
+                row = sole_row(run(directory, mode, "-D", "-y", "--dry-run"), mode, 0)
+                assert row["deletion"]["success"] is True, row
+                assert "error" not in row["deletion"], row
                 assert list(target.parent.iterdir()) == [target], target.parent
                 assert (target / "marker").read_bytes() == b"preserve"
+            # No dry-run deletion may follow even a final root link.
+            denied = run(str(link), mode, "-D", "-y", "--dry-run")
+            assert denied.returncode != 0 and not denied.stdout.strip(), denied
+            assert json.loads(denied.stderr)["error"] is True, denied
+            alias_scan = run(str(alias_root), mode)
+            assert alias_scan.returncode == 0, alias_scan
+            alias_rows = (json.loads(alias_scan.stdout)["results"] if mode == "--json"
+                          else [json.loads(line)["result"] for line in alias_scan.stdout.splitlines()])
+            assert len(alias_rows) == 1 and Path(alias_rows[0]["path"]).samefile(alias_target), alias_rows
+            assert "deletion" not in alias_rows[0], alias_rows
+            # An explicit -y is not approval of a normalized alias or dot
+            # spelling. Negative live cases can only affect generated files.
+            for unsafe in (str(alias_root), str(root) + os.sep + "."):
+                for extra in (("--dry-run",), ()):
+                    denied = run(unsafe, mode, "-D", "-y", *extra)
+                    assert denied.returncode == 1 and not denied.stdout.strip(), denied
+                    error = json.loads(denied.stderr)
+                    assert error["error"] is True and "unverified scan root" in error["message"], error
+                    assert alias_marker.read_bytes() == b"keep aliased fixture"
+                    assert (target / "marker").read_bytes() == b"preserve"
+
+        # The hidden single-path API is an explicit authorization, not a
+        # route around raw path validation or protected roots. Everything it
+        # could affect here is inside the disposable fixture, even if the
+        # implementation regresses. Never use the real user's HOME or drive.
+        home_marker = home / "marker"
+        home_marker.write_bytes(b"keep home")
+        for raw in (str(link / "node_modules"),
+                    str(target.parent) + os.sep + "." + os.sep + target.name,
+                    str(home)):
+            denied = subprocess.run(
+                [binary, "--internal-v1", "remove", raw], cwd=base, env=env,
+                capture_output=True, encoding="utf-8", timeout=15,
+            )
+            assert denied.returncode == 0 and json.loads(denied.stdout) is False, (raw, denied)
+            assert (target / "marker").read_bytes() == b"preserve"
+            assert (outside / "marker").read_bytes() == b"preserve"
+            assert home_marker.read_bytes() == b"keep home"
+            assert link.is_dir(), link
     assert (outside / "marker").read_bytes() == b"preserve"
 
 
