@@ -1,16 +1,16 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Mark } from "./marks";
 import Image from "next/image";
-const agents = [
+const outputModes = [
   ["Terminal", "Review candidates locally", "terminal", "slay --dry-run"],
   ["JSON", "Read structured results in a script", "json", "slay --dry-run --no-stats --json"],
   ["JSON stream", "Read matches one at a time", "ndjson", "slay --dry-run --no-stats --json-stream"],
 ];
-function Sales() {
+function TerminalOutput() {
   return <div className="flex h-full items-center justify-center bg-site-graphite p-2"><Image src="/assets/terminal.svg" alt="Actual SLAY dry-run capture on disposable developer folders" width={1368} height={674} unoptimized className="h-full w-full object-contain"/></div>;
 }
-function Api() {
+function JsonOutput() {
   return (
     <div className="h-full bg-white px-[18px] py-4 text-[12px]/[20px] text-site-ink-2">
       <p className="mb-[10px] flex gap-3">
@@ -31,7 +31,7 @@ function Api() {
     </div>
   );
 }
-function Signup() {
+function JsonStreamOutput() {
   return (
     <div className="h-full bg-white px-[18px] py-4 text-[12px]/[20px] text-site-ink-2">
       <p className="mb-[10px] flex gap-3">
@@ -44,6 +44,7 @@ function Signup() {
 }
 export function Ports() {
   const [index, select] = useState(0);
+  const tabsId = useId();
   return (
     <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-10 lg:gap-y-6">
       <div>
@@ -52,7 +53,7 @@ export function Ports() {
           <b className="font-semibold text-white">SLAY</b> output modes
         </p>
         <ul className="border-t border-site-rule-dark">
-          {agents.map(([agent, label], i) => (
+          {outputModes.map(([agent, label], i) => (
             <li className="border-b border-site-rule-dark" key={agent}>
               <button
                 aria-pressed={index === i}
@@ -89,24 +90,28 @@ export function Ports() {
             aria-label="Example output modes"
             className="flex min-w-0 flex-1 gap-0.5"
           >
-            {agents.map(([name], i) => (
+            {outputModes.map(([name], i) => (
               <button
                 key={name}
                 role="tab"
+                id={`${tabsId}-tab-${i}`}
+                aria-controls={`${tabsId}-panel`}
                 aria-selected={i === index}
+                tabIndex={i === index ? 0 : -1}
                 onClick={() => select(i)}
                 onKeyDown={(e) => {
-                  if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
-                    const next = (i + (e.key === "ArrowRight" ? 1 : 2)) % 3;
+                  if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) {
+                    e.preventDefault();
+                    const next = e.key === "Home" ? 0 : e.key === "End" ? 2 : (i + (e.key === "ArrowRight" ? 1 : 2)) % 3;
                     select(next);
                     e.currentTarget.parentElement
                       ?.querySelectorAll("button")
                       [next].focus();
                   }
                 }}
-                className="group flex h-[34px] min-w-0 flex-[0_1_180px] items-center gap-2 rounded-t-[8px] px-3 text-[13px] text-site-ink-2 hover:text-site-ink aria-selected:bg-white aria-selected:text-site-ink"
+                className="group flex h-[34px] min-w-0 flex-[0_1_180px] items-center gap-2 rounded-t-[8px] px-3 text-[13px] text-site-ink-2 hover:text-site-ink aria-selected:bg-white aria-selected:text-site-ink max-[540px]:min-w-max max-[540px]:flex-[1_1_auto] max-[540px]:gap-1 max-[540px]:px-1.5"
               >
-                <i className="size-[9px] flex-none bg-site-pale-3 group-aria-selected:bg-site-cobalt" />
+                <i className="size-[9px] flex-none bg-site-pale-3 group-aria-selected:bg-site-cobalt max-[540px]:size-2" />
                 <span className="truncate">
                   {name}
                 </span>
@@ -116,15 +121,17 @@ export function Ports() {
         </div>
         <p className="flex h-[46px] items-center border-b border-site-rule px-2.5">
           <span className="flex h-[30px] w-full items-center rounded-[7px] bg-[#f1f2f4] px-3 text-[13px] font-medium min-w-0 break-all leading-none">
-            {agents[index][3]}
+            {outputModes[index][3]}
           </span>
         </p>
         <div
           role="tabpanel"
+          id={`${tabsId}-panel`}
+          aria-labelledby={`${tabsId}-tab-${index}`}
           className="@container h-[288px] overflow-clip lg:h-[320px]"
         >
           {
-            [<Sales key="sales" />, <Api key="api" />, <Signup key="signup" />][
+            [<TerminalOutput key="terminal" />, <JsonOutput key="json" />, <JsonStreamOutput key="json-stream" />][
               index
             ]
           }
@@ -133,7 +140,7 @@ export function Ports() {
       <p className="flex flex-wrap items-center gap-x-3 gap-y-2.5 self-start text-[14px]/[20px] text-site-grey lg:col-start-1 lg:row-start-2">
         <span className="w-full">Try this on a disposable project</span>
         <code className="inline-flex items-center gap-2 rounded-[7px] bg-site-graphite-3 px-3 py-[7px] font-site-mono tracking-normal text-white">
-          <span className="text-site-dim">$</span>{agents[index][3]}
+          <span className="text-site-dim">$</span>{outputModes[index][3]}
         </code>
         <span className="font-site-mono text-[13px] tracking-normal wrap-anywhere text-white underline decoration-site-mark-dark underline-offset-4">
           Local output only · no filesystem access from this website
