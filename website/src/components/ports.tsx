@@ -155,8 +155,16 @@ export function Ports() {
       </div>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-2.5 self-start text-[14px]/[20px] text-site-grey lg:col-start-1 lg:row-start-2">
         <span className="w-full">Try this on a disposable project</span>
-        <code className="inline-flex items-center gap-2 rounded-[7px] bg-site-graphite-3 px-3 py-[7px] font-site-mono tracking-normal text-white">
-          <span className="text-site-dim">$</span>{outputModes[index][3]}
+        <code translate="no" className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-[7px] bg-site-graphite-3 px-3 py-[7px] font-site-mono tracking-normal text-white">
+          <span className="text-site-dim">$</span>
+          <span className="min-w-0">
+            {outputModes[index][3].split(" ").map((argument, i) => (
+              <Fragment key={i}>
+                {i > 0 && " "}
+                <span className="inline-block whitespace-nowrap">{argument}</span>
+              </Fragment>
+            ))}
+          </span>
         </code>
         <span className="font-site-mono text-[13px] tracking-normal wrap-anywhere text-white">
           Local output only · no filesystem access from this website
