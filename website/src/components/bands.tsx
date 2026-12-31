@@ -83,7 +83,7 @@ export function Band({
 }
 const boot = [
   ["Native binary", "Blood; no Node runtime"],
-  ["20 profiles", "Built-in ecosystem rules"],
+  ["20 profiles", "Built-in folder rules"],
   ["Custom targets", "Specify names and exclusions"],
   ["Machine output", "JSON and NDJSON"],
 ];
@@ -127,7 +127,7 @@ $ slay --dry-run
             <p>
               $ slay --dry-run -p node,python
               <br />
-              <span className="text-site-ink-2">Use matching ecosystem rules.</span>
+              <span className="text-site-ink-2">Scan using Node and Python folder rules.</span>
             </p>
             <div className="mt-0.5 w-full min-w-0 max-w-64">
               <div className="flex gap-[4px]">
@@ -454,14 +454,14 @@ java
         <div className="min-w-0 bg-white p-[clamp(22px,1rem+1.12vw,32px)]">
           <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h3 className="text-site-h4">Search by ecosystem</h3>
+              <h3 className="text-site-h4">Choose which folders to scan</h3>
               <p className="mt-2 text-[16px]/[23px] text-site-ink-2">
-                Choose a profile from SLAY’s built-in rules.
+                Built-in profiles match dependency, build and cache folders for tools like Node.js, Python and Java.
               </p>
             </div>
             <Command value="slay -p" light />
           </div>
-          {["Languages and build tools", "Other ecosystems"].map(
+          {["Languages and build tools", "Other tools and platforms"].map(
             (title, group) => (
               <div key={title} className={group ? "pt-[18px]" : ""}>
                 <h4 className="pb-2 text-[13px]/[18px] font-medium text-site-ink-2">

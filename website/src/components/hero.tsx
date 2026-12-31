@@ -80,7 +80,7 @@ export function Hero() {
         </p>
         <div className="mt-[clamp(56px,2rem+2.92vw,104px)] flex w-full flex-col items-center gap-6">
           <p className="text-[14px]/[19px] text-site-ink-2">
-            Support for development ecosystems you already use
+            Find common development folders
           </p>
           <ul className="grid w-[min(1100px,100%)] grid-cols-[repeat(5,minmax(0,44px))] justify-center gap-x-[clamp(4px,3vw,28px)] gap-y-[18px] lg:flex lg:justify-between">
             {tools.map((name, i) => (
