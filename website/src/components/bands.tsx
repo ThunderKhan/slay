@@ -94,7 +94,7 @@ export function Setup() {
           <h3 className="text-site-h3 text-balance">
             Start with a dry run.
           </h3>
-          <pre className="rounded-[10px] bg-site-graphite-2 px-(--pad) py-[18px] font-site-mono text-[length:min(14.5px,calc((100cqw-2*var(--pad))/27))] leading-[1.5] tracking-normal [--pad:14px] sm:[--pad:20px]">
+          <pre className="rounded-[10px] bg-site-graphite-2 px-(--pad) py-[18px] font-site-mono text-[length:clamp(13px,calc((100cqw-2*var(--pad))/27),14.5px)] leading-[1.5] tracking-normal whitespace-pre-wrap wrap-anywhere [--pad:14px] sm:[--pad:20px]">
             {`$ slay --version
 v0.1.0
 
