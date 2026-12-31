@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Menu, X } from "lucide-react";
 import Image from "next/image";
@@ -21,7 +21,8 @@ export function Brand({ size = 32, onClick }: { size?: number; onClick?: () => v
 export function Header({ path = "/" }) {
   const [open, toggle] = useState(false),
     menu = useRef<HTMLButtonElement>(null),
-    head = useRef<HTMLElement>(null);
+    head = useRef<HTMLElement>(null),
+    menuPanel = useRef<HTMLDivElement>(null);
   const signin = "https://github.com/ThunderKhan/slay";
   const links = [
     ["Preview", "#preview"],
@@ -59,6 +60,36 @@ export function Header({ path = "/" }) {
       window.removeEventListener("hashchange", closeOnNavigation);
       document.removeEventListener("pointerdown", close);
       document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const header = head.current;
+    const panel = menuPanel.current;
+    if (!header || !panel) return;
+    const viewport = window.visualViewport;
+    // The announcement can still be above the sticky header, and text zoom
+    // changes its height. Fit the open panel to the actual remaining viewport.
+    function fit() {
+      if (!header || !panel) return;
+      const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+      const height = Math.max(0, bottom - header.getBoundingClientRect().bottom);
+      const cap = `${height}px`;
+      if (panel.style.maxHeight !== cap) panel.style.maxHeight = cap;
+    }
+    fit();
+    window.addEventListener("scroll", fit, { passive: true });
+    window.addEventListener("resize", fit);
+    viewport?.addEventListener("resize", fit);
+    viewport?.addEventListener("scroll", fit, { passive: true });
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    observer?.observe(header);
+    return () => {
+      window.removeEventListener("scroll", fit);
+      window.removeEventListener("resize", fit);
+      viewport?.removeEventListener("resize", fit);
+      viewport?.removeEventListener("scroll", fit);
+      observer?.disconnect();
     };
   }, [open]);
   return (
@@ -144,7 +175,7 @@ export function Header({ path = "/" }) {
           </div>
         </div>
         {open && (
-          <div className="absolute inset-x-0 top-full max-h-[calc(100dvh-56px)] overflow-auto border-y border-site-rule bg-white min-[960px]:hidden">
+          <div ref={menuPanel} className="absolute inset-x-0 top-full max-h-[calc(100dvh-100%)] overflow-auto scroll-py-[6px] border-y border-site-rule bg-white min-[960px]:hidden">
             <nav
               aria-label="Mobile"
               className="site-wrap divide-y divide-site-rule py-[10px]"
