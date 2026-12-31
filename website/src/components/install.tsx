@@ -12,13 +12,14 @@ import {
 } from "lucide-react";
 const systems = ["macOS", "Linux", "Windows"];
 const compilerMegabytes = [140, 144, 128];
-const previewPlatforms = ["macOS arm64", "Linux x86-64", "Windows x86-64 (PowerShell 5.1+)"];
-// Literal paste strings from the native CI command generator at wrapper
-// 89542cf5135508de3d549ef7f9f05c87b7416a5e. The wrapper builds pinned 720ff8f
-// locally; no Slay release binary exists. Keep these exact, including quoting.
-const POSIX_INSTALL = "slay_dir=$(p=$(mktemp) && trap 'rm -f \"$p\"' EXIT && curl --fail --silent --show-error --location --proto \"=https\" --proto-redir \"=https\" --max-time 60 --max-filesize 1048576 \"https://raw.githubusercontent.com/ThunderKhan/slay/89542cf5135508de3d549ef7f9f05c87b7416a5e/tools/preview_install.py\" -o \"$p\" && python3 -I -c 'import hashlib,sys;sys.exit(0 if hashlib.sha256(open(sys.argv[1],\"rb\").read()).hexdigest()==sys.argv[2] else \"Bootstrap checksum mismatch\")' \"$p\" \"4919378788398ebdca8067fd2e09434b05aad93ffe4dc1b0d7dd8013730be5f5\" && python3 -I \"$p\" install) && if command -v slay >/dev/null 2>&1; then printf \"Installed at %s; existing slay left unchanged.\\n\" \"$slay_dir\"; else old_path=${PATH-}; export PATH=\"${PATH:+$PATH:}$slay_dir\"; if [ \"$(command -v slay)\" = \"$slay_dir/slay\" ]; then slay --version; else export PATH=\"$old_path\"; printf \"Could not resolve installed slay; PATH unchanged.\\n\" >&2; false; fi; fi";
-const WINDOWS_INSTALL = "& { $p=Join-Path ([IO.Path]::GetTempPath()) ('slay-bootstrap-'+[Guid]::NewGuid()+'.py'); [IO.File]::Open($p,[IO.FileMode]::CreateNew).Dispose(); try { curl.exe --fail --silent --show-error --location --proto \"=https\" --proto-redir \"=https\" --max-time 60 --max-filesize 1048576 \"https://raw.githubusercontent.com/ThunderKhan/slay/89542cf5135508de3d549ef7f9f05c87b7416a5e/tools/preview_install.py\" -o $p; if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $p -Algorithm SHA256 -ErrorAction Stop).Hash -ine '4919378788398ebdca8067fd2e09434b05aad93ffe4dc1b0d7dd8013730be5f5') {throw 'Bootstrap checksum/download mismatch'}; $encoded=& python -I $p install --base64; if ($LASTEXITCODE -ne 0 -or -not $encoded) {throw 'SLAY preview installation failed'}; $dir=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([string]$encoded)); if (Get-Command slay -ErrorAction SilentlyContinue) { Write-Output ('Installed at '+$dir+'; existing slay left unchanged.') } else { $oldPath=$env:Path; $env:Path=if ($env:Path) {$env:Path+';'+$dir} else {$dir}; $resolved=Get-Command slay -CommandType Application -ErrorAction SilentlyContinue; if (-not $resolved -or $resolved.Source -ine (Join-Path $dir 'slay.exe')) { $env:Path=$oldPath; throw 'Could not resolve installed slay; PATH unchanged' }; slay --version; if ($LASTEXITCODE -ne 0) {throw 'Installed slay version check failed'} } } finally { Remove-Item -LiteralPath $p -ErrorAction Stop } }";
-const installGuide = "https://github.com/ThunderKhan/slay/blob/89542cf5135508de3d549ef7f9f05c87b7416a5e/docs/PREVIEW_INSTALL.md";
+const previewPlatforms = ["macOS arm64 (zsh or Bash)", "Linux x86-64 (Bash or zsh)", "Windows x86-64 (PowerShell 5.1+)"];
+// Exact native-tested compact launcher commands from e11d7ff4e1547a4ffd420acd47073a9a4308ab8a.
+// The reviewed public Git prefix is resolved to that full commit in native CI.
+// Launchers authenticate the pinned Python bootstrap; runtime remains 720ff8f.
+const POSIX_INSTALL = ". <(s=$(curl -fsSL --max-redirs 0 -m60 https://raw.githubusercontent.com/ThunderKhan/slay/e11d7ff4e1547a4f/i.sh)&&[ -n \"$s\" ]&&printf '%s\\n' \"$s\"||echo 'return 1')";
+const WINDOWS_INSTALL = "&{$s=irm https://raw.githubusercontent.com/ThunderKhan/slay/e11d7ff4e1547a4f/i.ps1 -EA Stop -MaximumRedirection 0;if(!$s){throw 'Empty'};&([scriptblock]::Create($s))}";
+const launcherSource = "https://github.com/ThunderKhan/slay/blob/e11d7ff4e1547a4ffd420acd47073a9a4308ab8a/";
+const installGuide = launcherSource + "docs/PREVIEW_INSTALL.md";
 function detected() {
   return /Windows/i.test(navigator.userAgent)
     ? 2
@@ -284,7 +285,7 @@ export function Install({ large = false }) {
       </div>
       <InstallerCommandPanel key={systems[index]} cmd={cmd} index={index} large={large} tabsId={tabsId} />
       <p className="px-3 py-2 text-[13px] text-site-grey">
-        Source preview · {previewPlatforms[index]}. Requires Git, Python 3.12+, {index === 2 ? "curl.exe" : "curl"} and Clang 16+{index !== 2 ? ", plus unzip and sha256sum or shasum" : ""}. Downloads about {compilerMegabytes[index]} MB (Blood compiler). Builds and installs locally; enables <code translate="no" className="font-site-mono">slay</code> in this shell unless the name is taken. {index === 1 ? "Linux: guarded cleanup." : systems[index] + ": discovery only; removal disabled."} No published binary yet. <a className="text-white underline" href={installGuide}>Install and removal guide</a>.
+        Source preview · {previewPlatforms[index]}. Requires Git, Python 3.12+, {index === 2 ? "curl.exe" : "curl"} and Clang 16+{index !== 2 ? ", plus unzip and sha256sum or shasum" : ""}. Downloads about {compilerMegabytes[index]} MB (Blood compiler). Builds locally; enables <code translate="no" className="font-site-mono">slay</code> in this shell unless the name is taken. {index === 1 ? "Linux: guarded cleanup." : systems[index] + ": discovery only; removal disabled."} No published binary yet. <a className="text-white underline" href={launcherSource + (index === 2 ? "i.ps1" : "i.sh")}>Review pinned launcher</a> (GitHub HTTPS trust; bootstrap and compiler checksummed). <a className="text-white underline" href={installGuide}>Install, removal and checksum guide</a>.
       </p>
       {large && (
         <div className="@container pt-4 pr-[30px] pb-11 pl-[31px]">

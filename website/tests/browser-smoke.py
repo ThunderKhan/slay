@@ -25,8 +25,10 @@ with sync_playwright() as pw:
    panel=page.get_by_role('tabpanel').first
    expected=panel.locator('code').text_content()
    assert expected and '\n' not in expected
-   verified_digest=('8f931e877ba73b299b6c8fcb9b6bc5e3845ccce8983a2230e4cb273bce687680' if os=="Windows" else
-                    'bee9d6795ca804e7a0d03995a6646ab27f5b43a09f5939d4fdef728e68f4c01a')
+   assert len(expected)==(166 if os=="Windows" else 163)
+   assert panel.locator('pre').get_attribute('translate')=='no'
+   verified_digest=('977ee59d1b71c517e2a47cecd79512b45be33a5724f25262eb1a8d790cd0690c' if os=="Windows" else
+                    '4ccf4f00619e7fb0168614f9d4ddb8ebbd04a0dbe8fccd9b18b71c8cfc0ae176')
    assert hashlib.sha256(expected.encode()).hexdigest()==verified_digest
    panel.get_by_role("button",name="Copy install command").click()
    assert page.evaluate("navigator.clipboard.readText()")==expected
