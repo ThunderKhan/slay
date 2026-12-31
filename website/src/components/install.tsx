@@ -257,7 +257,7 @@ export function Install({ large = false }) {
       </p>
       {large && (
         <div className="@container pt-4 pr-[30px] pb-11 pl-[31px]">
-          <pre className="font-site-mono text-[length:min(15px,3.26cqw)] leading-[1.25] tracking-normal text-site-grey whitespace-pre-wrap">
+          <pre className="font-site-mono text-[length:clamp(0.8125rem,3.26cqw,0.9375rem)] leading-[1.25] tracking-normal text-site-grey whitespace-pre-wrap wrap-anywhere">
             <span className="text-white">{`# After install, if slay is on this shell's PATH
 ${index === 2 ? ">" : "$"} slay --version
 v0.1.0
