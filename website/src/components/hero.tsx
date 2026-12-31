@@ -1,4 +1,5 @@
 import { Install } from "./install";
+import { Wings } from "./wings";
 import Link from "next/link";
 import { tools, Mark } from "./marks";
 function Skyline() {
@@ -60,7 +61,7 @@ function Skyline() {
 export function Hero() {
   return (
     <section className="relative flex flex-col bg-white pt-[clamp(56px,2rem+6.95vw,132px)]">
-      <div className="wings" aria-hidden />
+      <Wings />
       <div className="site-wrap flex flex-col items-center text-center">
         <h1 className="text-site-hero text-balance">
           <span className="inline-block">Find what takes up space.</span>{" "}

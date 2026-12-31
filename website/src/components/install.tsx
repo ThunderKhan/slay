@@ -1,5 +1,6 @@
 "use client";
 import { useState, useRef, useEffect, useSyncExternalStore, useId } from "react";
+import { Wings } from "./wings";
 import {
   Apple,
   Check,
@@ -276,7 +277,7 @@ ${index === 2 ? ">" : "$"} slay --dry-run
 export function Closing() {
   return (
     <section className="relative overflow-clip bg-site-cobalt pt-[clamp(72px,3rem+5vw,112px)] pb-[clamp(64px,3rem+3.34vw,96px)] text-white">
-      <div aria-hidden className="wings closing" />
+      <Wings closing />
       <div className="site-wrap flex flex-col items-center text-center">
         <h2 className="text-site-close text-balance">
           Ready to reclaim your disk?

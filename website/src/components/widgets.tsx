@@ -95,40 +95,28 @@ export function Estimate() {
           </p>
         </div>
         <div className="flex flex-col gap-2.5">
-          {[true, false].map((line) => (
-            <div
-              key={String(line)}
-              className="flex gap-1 text-[14px]/[19px] text-site-ink-2"
-            >
-              {[slayMs, npkillMs].map((cost, i) => (
-                <span
-                  key={i}
-                  className={
-                    "min-w-0 motion-safe:transition-[flex-grow] duration-300 ease-out " +
-                    (line ? "h-7 bg-site-cobalt" : "")
-                  }
-                  style={{
-                    flexBasis: 0,
-                    flexGrow: line ? (100 * cost) / (slayMs + npkillMs) : 1,
-                    backgroundSize: "3px 3px",
-                    backgroundImage:
-                      line && i
-                        ? "radial-gradient(white 1px,transparent 1px)"
-                        : undefined,
-                  }}
-                >
-                  {!line && (
-                    <>
-                      {i ? "npkill" : "SLAY"}{" "}
-                      <b className="ml-1 font-semibold text-site-ink">
-                        {cost.toFixed(2)} ms
-                      </b>
-                    </>
-                  )}
-                </span>
-              ))}
-            </div>
-          ))}
+          <div aria-hidden="true" className="relative h-7 overflow-hidden bg-site-cobalt">
+            <span
+              className="absolute inset-0 border-l-[0.25rem] border-white bg-site-cobalt bg-clip-padding motion-safe:transition-transform duration-300 ease-out"
+              style={{
+                // The separator sits at the same share of the drawable width
+                // (total width minus the original 0.25rem gap).
+                transform: `translateX(calc(${(100 * slayMs) / (slayMs + npkillMs)}% - ${(0.25 * slayMs) / (slayMs + npkillMs)}rem))`,
+                backgroundSize: "3px 3px",
+                backgroundImage: "radial-gradient(white 1px,transparent 1px)",
+              }}
+            />
+          </div>
+          <div className="flex gap-1 text-[14px]/[19px] text-site-ink-2">
+            {[slayMs, npkillMs].map((cost, i) => (
+              <span key={i} className="min-w-0 flex-1">
+                {i ? "npkill" : "SLAY"}{" "}
+                <b className="ml-1 font-semibold text-site-ink">
+                  {cost.toFixed(2)} ms
+                </b>
+              </span>
+            ))}
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
           <p className="max-w-[26rem] text-site-ink-2">
