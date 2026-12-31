@@ -105,4 +105,25 @@ strict descriptors, identity and no-overwrite policy. Before and after any
 native refusal it independently compares all exact directory-handle census
 names/object IDs, every known fixture payload and identity, and explicit vacancy
 where appropriate. It records failure without attempting an alternate path or
-loosening sharing. Native acceptance is pending.
+loosening sharing. [Run 52958228906](https://github.com/ThunderKhan/slay/actions/runs/52958228906)
+at exact `72e17768e718ee74852518723986aacb03fe7566` passed the prior native
+read-only observers, the new strict fixture census, stale identity and
+external-link refusals, pre-existing deny-delete reader refusal, and competing
+DELETE/data-write refusal on the intended mutation handle. The confirmed vacant
+relative stage name still failed with STATUS_SHARING_VIOLATION (0xc0000043).
+After that native refusal, the fixture successfully rechecked the complete
+directory-handle name/identity inventory, original and outside marker identities
+and bytes, exact held source object and confirmed destination vacancy. The gate
+reported failure (exit 1), then the hosted runner released the fixture. No
+stage, rollback or disposition was reached and no fixture file was deleted.
+
+**NO-GO under this exact retention/share configuration.** The occupied and
+vacant native target observations rule out ordinary name collision as the sole
+explanation. The Win32 wrapper and direct native API failures cannot be counted
+as successful stage/recovery operations. The result does not isolate which
+kernel sharing check prevented the operation, nor does it establish the
+impossibility of every Windows mutation design. A substantially different
+design would need an independent explicit authority argument and new native
+tests proving every safety invariant; merely broadening sharing or substituting
+a pathname is not an accepted repair. This research is stopped at the bounded
+diagnostic, with Windows product removal unchanged and T013/T014 still open.
