@@ -6,13 +6,13 @@ export function DashboardDemo() {
       aria-label="Native dry-run capture"
       className="relative flex flex-col overflow-clip rounded-[12px] border border-site-line-dark bg-site-graphite font-[family-name:var(--font-app),ui-sans-serif,system-ui,sans-serif] tracking-normal text-white"
     >
-      <div className="flex h-[38px] flex-none items-center gap-3 bg-site-graphite-2 px-3.5">
-        <span className="flex flex-none gap-1.5">
+      <div className="grid min-h-[38px] flex-none grid-cols-[45px_minmax(0,1fr)] items-center gap-[12px] bg-site-graphite-2 px-[14px] py-[4px] min-[640px]:grid-cols-[45px_minmax(0,1fr)_45px]">
+        <span className="flex flex-none gap-[6px]" aria-hidden="true">
           {[0, 1, 2].map((n) => (
             <i key={n} className="size-[11px] rounded-full bg-site-mark-dark" />
           ))}
         </span>
-        <span className="mx-auto max-w-[min(70%,460px)] -translate-x-6 truncate rounded-[6px] bg-site-graphite px-[clamp(16px,4vw,60px)] py-1 text-[12px]/[17px] text-site-grey">
+        <span className="min-w-0 max-w-full justify-self-center rounded-[6px] bg-site-graphite px-[clamp(16px,4vw,60px)] py-[4px] text-center text-[0.75rem]/[1.416667] text-site-grey wrap-anywhere max-[639px]:px-[8px]">
           SLAY — dry run on disposable projects
         </span>
       </div>

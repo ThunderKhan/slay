@@ -78,7 +78,7 @@ export function Estimate() {
         </ul>
       </div>
       <div className="flex flex-col justify-between gap-6 border-t border-site-pale-2 px-8 py-6 max-sm:px-4 max-sm:py-5 lg:border-t-0 lg:outline lg:-outline-offset-1 lg:outline-site-pale-2">
-        <div aria-live="polite">
+        <div aria-live="polite" aria-atomic="true">
           <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             <b className="font-semibold">
               {run.label} ({run.revision}): 64 projects, full-stat warm scan
@@ -88,11 +88,12 @@ export function Estimate() {
             </span>
           </p>
           <p className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-            <b className="text-[length:clamp(3rem,2.4rem+1.78vw,4rem)] leading-none font-medium tracking-[-.04em]">
+            <b className="text-[length:clamp(3rem,2.4rem+1.78vw,4rem)] leading-none font-medium tracking-[-.04em] tabular-nums">
               {slayMs.toFixed(2)}
             </b>
             <span className="text-xl text-site-ink-2 max-[360px]:text-base">ms SLAY median</span>
           </p>
+          <p className="sr-only">npkill median {npkillMs.toFixed(2)} ms</p>
         </div>
         <div className="flex flex-col gap-2.5">
           <div aria-hidden="true" className="relative h-7 overflow-hidden bg-site-cobalt">
@@ -107,11 +108,11 @@ export function Estimate() {
               }}
             />
           </div>
-          <div className="flex gap-1 text-[14px]/[19px] text-site-ink-2">
+          <div aria-hidden="true" className="flex gap-1 text-[14px]/[19px] text-site-ink-2">
             {[slayMs, npkillMs].map((cost, i) => (
               <span key={i} className="min-w-0 flex-1">
                 {i ? "npkill" : "SLAY"}{" "}
-                <b className="ml-1 font-semibold text-site-ink">
+                <b className="ml-1 font-semibold text-site-ink tabular-nums">
                   {cost.toFixed(2)} ms
                 </b>
               </span>

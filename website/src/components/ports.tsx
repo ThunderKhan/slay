@@ -13,9 +13,12 @@ function TerminalOutput() {
 function JsonOutput() {
   return (
     <div className="h-full min-w-max bg-white px-[18px] py-4 text-[12px]/[20px] text-site-ink-2">
-      <p className="mb-[10px] flex gap-3">
-        <b className="font-semibold text-site-ok">Read-only example</b> JSON · version 1
-      </p>
+      <div className="mb-[10px]">
+        <p className="flex gap-3">
+          <b className="font-semibold text-site-ok">Read-only example</b> JSON · version 1
+        </p>
+        <p>Size and age not calculated (<code className="font-site-mono">--no-stats</code>).</p>
+      </div>
       <pre className="font-site-mono text-[13px] tracking-normal text-site-dim">
         <span className="text-site-ink">{`{
   "version": 1,
