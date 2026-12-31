@@ -117,7 +117,7 @@ export function Copy({
         ) : command ? (
           <>
             <span className="text-site-dim">$</span>
-            {value}
+            <span translate="no">{value}</span>
             {icon}
           </>
         ) : copied ? (
@@ -141,6 +141,7 @@ export function Copy({
           {failed && (
             <input
               aria-label="Command to copy manually"
+              translate="no"
               type="text"
               readOnly
               value={value}
@@ -191,6 +192,7 @@ function InstallerCommandPanel({ cmd, index, large, tabsId }: { cmd: string; ind
         <div className="flex min-w-0 flex-1 items-baseline gap-[clamp(10px,2vw,14px)] font-site-mono text-[length:clamp(12.5px,0.6rem+0.9vw,17px)]/[1.55] tracking-normal">
           <span className="text-site-grey select-none" aria-hidden>{index === 2 ? ">" : "$"}</span>
           <pre
+            translate="no"
             id={commandId}
             tabIndex={0}
             role="region"
@@ -282,13 +284,12 @@ export function Install({ large = false }) {
       </div>
       <InstallerCommandPanel key={systems[index]} cmd={cmd} index={index} large={large} tabsId={tabsId} />
       <p className="px-3 py-2 text-[13px] text-site-grey">
-        Source preview · {previewPlatforms[index]}. Requires Git, Python 3.12+, {index === 2 ? "curl.exe" : "curl"} and Clang 16+{index !== 2 ? ", plus unzip and sha256sum or shasum" : ""}. Downloads about {compilerMegabytes[index]} MB (Blood compiler). Builds and installs locally; enables <code className="font-site-mono">slay</code> in this shell unless the name is taken. {index === 1 ? "Linux: guarded cleanup." : systems[index] + ": discovery only; removal disabled."} No published binary yet. <a className="text-white underline" href={installGuide}>Install and removal guide</a>.
+        Source preview · {previewPlatforms[index]}. Requires Git, Python 3.12+, {index === 2 ? "curl.exe" : "curl"} and Clang 16+{index !== 2 ? ", plus unzip and sha256sum or shasum" : ""}. Downloads about {compilerMegabytes[index]} MB (Blood compiler). Builds and installs locally; enables <code translate="no" className="font-site-mono">slay</code> in this shell unless the name is taken. {index === 1 ? "Linux: guarded cleanup." : systems[index] + ": discovery only; removal disabled."} No published binary yet. <a className="text-white underline" href={installGuide}>Install and removal guide</a>.
       </p>
       {large && (
         <div className="@container pt-4 pr-[30px] pb-11 pl-[31px]">
           <pre className="font-site-mono text-[length:clamp(0.8125rem,3.26cqw,0.9375rem)] leading-[1.25] tracking-normal text-site-grey whitespace-pre-wrap wrap-anywhere">
-            <span className="text-white">{`# After install, if slay is on this shell's PATH
-${index === 2 ? ">" : "$"} slay --version
+            <span className="text-white">{`# After install, if slay is on this shell's PATH\n`}</span><span translate="no" className="text-white">{`${index === 2 ? ">" : "$"} slay --version
 v0.1.0
 
 ${index === 2 ? ">" : "$"} slay --dry-run

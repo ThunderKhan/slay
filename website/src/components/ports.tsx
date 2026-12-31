@@ -17,9 +17,9 @@ function JsonOutput() {
         <p className="flex gap-3">
           <b className="font-semibold text-site-ok">Read-only example</b> JSON · version 1
         </p>
-        <p>Size and age not calculated (<code className="font-site-mono">--no-stats</code>).</p>
+        <p>Size and age not calculated (<code translate="no" className="font-site-mono">--no-stats</code>).</p>
       </div>
-      <pre className="font-site-mono text-[13px] tracking-normal text-site-dim">
+      <pre translate="no" className="font-site-mono text-[13px] tracking-normal text-site-dim">
         <span className="text-site-ink">{`{
   "version": 1,
   "results": [{
@@ -40,7 +40,7 @@ function JsonStreamOutput() {
       <p className="mb-[10px] flex gap-3">
         <b className="font-semibold text-site-ok">Read-only example</b> NDJSON · version 1
       </p>
-      <pre className="font-site-mono text-[13px] tracking-normal text-site-ink whitespace-pre-wrap break-all">{'{"version":1,"result":{"path":"/tmp/demo/project/node_modules","size":null,"projectModificationTime":null,"riskAnalysis":{"isSensitive":false}}}'}</pre>
+      <pre translate="no" className="font-site-mono text-[13px] tracking-normal text-site-ink whitespace-pre-wrap break-all">{'{"version":1,"result":{"path":"/tmp/demo/project/node_modules","size":null,"projectModificationTime":null,"riskAnalysis":{"isSensitive":false}}}'}</pre>
       <p className="mt-3">One record per output line, wrapped here to fit. This example skips size and age calculations.</p>
     </div>
   );
@@ -129,7 +129,7 @@ export function Ports() {
         </div>
         <p className="flex h-[46px] items-center border-b border-site-rule px-2.5">
           <span className="flex h-[30px] w-full items-center rounded-[7px] bg-[#f1f2f4] px-3 text-[13px] font-medium min-w-0 leading-none">
-            <span className="min-w-0">
+            <span translate="no" className="min-w-0">
               {outputModes[index][3].split(" ").map((argument, i) => (
                 <Fragment key={i}>
                   {i > 0 && " "}

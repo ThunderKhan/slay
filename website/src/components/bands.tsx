@@ -96,11 +96,11 @@ export function Setup() {
             Start with a dry run.
           </h3>
           <pre className="rounded-[10px] bg-site-graphite-2 px-(--pad) py-[18px] font-site-mono text-[length:clamp(13px,calc((100cqw-2*var(--pad))/27),14.5px)] leading-[1.5] tracking-normal whitespace-pre-wrap wrap-anywhere [--pad:14px] sm:[--pad:20px]">
-            {`$ slay --version
+            <span translate="no">{`$ slay --version
 v0.1.0
 
 $ slay --dry-run
-`}
+`}</span>
             <span className="text-site-grey"># Inspect matches in your terminal.</span>
             {`
 # Navigate with arrows or j / k.
@@ -120,12 +120,12 @@ $ slay --dry-run
           <h3 className="text-site-h4">Choose your search scope.</h3>
           <div className="flex flex-col gap-3 rounded-[8px] border border-site-rule px-[18px] py-4 font-site-mono text-[14px]/[21px] tracking-normal whitespace-pre-wrap break-words">
             <p>
-              $ slay --dry-run -d ./demo
+              <span translate="no">$ slay --dry-run -d ./demo</span>
               <br />
               <span className="text-site-ink-2">Search only the chosen directory.</span>
             </p>
             <p>
-              $ slay --dry-run -p node,python
+              <span translate="no">$ slay --dry-run -p node,python</span>
               <br />
               <span className="text-site-ink-2">Scan using Node and Python folder rules.</span>
             </p>
@@ -170,7 +170,7 @@ $ slay --dry-run
               </p>
             </div>
             <p className="mt-1 font-site-mono text-[14px]/[21px] tracking-normal">
-              $ slay --dry-run --older-than 90
+              <span translate="no">$ slay --dry-run --older-than 90</span>
               <br />
               Review projects inactive over 90 days.
             </p>
@@ -186,7 +186,7 @@ $ slay --dry-run
             Skip directories you want to keep.
           </h3>
           <div className="font-site-mono text-[13.5px]/5 tracking-normal">
-            <p className="whitespace-pre">
+            <p translate="no" className="whitespace-pre">
               $ slay --dry-run
               <br /> --exclude &quot;./keep&quot;
             </p>
@@ -439,7 +439,7 @@ export function Agents() {
               </li>
             ))}
           </ul>
-          <pre className="overflow-x-auto rounded-[8px] bg-site-graphite-2 px-4 py-3 font-site-mono text-[12.5px]/[19px] tracking-normal">{`$ slay --profiles
+          <pre translate="no" className="overflow-x-auto rounded-[8px] bg-site-graphite-2 px-4 py-3 font-site-mono text-[12.5px]/[19px] tracking-normal">{`$ slay --profiles
 Available profiles
 node   (default)
 python
@@ -519,8 +519,7 @@ export function Security() {
               slay: ./demo
             </p>
             <pre className="overflow-x-auto px-[22px] py-5 font-site-mono text-[14px]/[22px] tracking-normal">
-              {`$ slay --dry-run --directory ./demo
-
+              <span translate="no">{`$ slay --dry-run --directory ./demo\n`}</span>{`
 # Review the selected project.
 # Preview a cleanup action.
 # An uncertain destination is refused.
