@@ -58,7 +58,7 @@ export function Band({
             }}
           >
             <h2
-              className="text-site-h2 text-balance"
+              className="min-w-0 text-site-h2 text-balance wrap-anywhere"
               style={{ maxWidth: headingWidth }}
             >
               {title}
@@ -496,7 +496,7 @@ export function Security() {
     <Band bottom={1.0714}>
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,440fr)_minmax(0,640fr)] lg:gap-x-20">
         <div>
-          <h2 className="text-site-h2 text-balance">
+          <h2 className="min-w-0 text-site-h2 text-balance wrap-anywhere">
             A match is not permission to remove.
           </h2>
           <p className="mt-7 text-site-lede text-pretty text-site-ink-2">

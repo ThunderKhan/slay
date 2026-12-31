@@ -52,7 +52,7 @@ export function Estimate() {
               {cpu} · {ram}
             </span>
           </p>
-          <p className="mt-2 flex items-baseline gap-2.5">
+          <p className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
             <b className="text-[length:clamp(3rem,2.4rem+1.78vw,4rem)] leading-none font-medium tracking-[-.04em]">
               {price}
             </b>
