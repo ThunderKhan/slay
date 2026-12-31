@@ -83,6 +83,31 @@ def check(ref,checksum):
             assert (result.returncode==0)==success,result
             return result
 
+        # Missing tools must fail before any source fetch or native install.
+        empty_path=base/"empty-path"
+        empty_path.mkdir()
+        missing=subprocess.run([sys.executable,"-I",SCRIPT,"install"],cwd=working,
+                               env=dict(env,PATH=str(empty_path)),capture_output=True,
+                               encoding="utf-8",errors="replace",timeout=30)
+        assert missing.returncode!=0 and "git is required" in missing.stderr,missing
+        assert not dest.exists(),"Missing prerequisite created an install"
+        print("PASS missing Git fails clearly before any install",flush=True)
+        # Exercise Clang's distinct prerequisite branch without rewriting or
+        # impersonating any system executables on the native runner.
+        import importlib.util
+        from unittest.mock import patch
+        spec=importlib.util.spec_from_file_location("preview_prereq",SCRIPT)
+        module=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        with patch.dict(os.environ,{"ProgramFiles":str(base/"no-llvm"),"PATH":str(empty_path)}), patch.object(module.shutil,"which",side_effect=lambda name,path=None: str(base/"mock-curl") if name in ("curl","curl.exe") else None):
+            try:
+                module.build_prerequisites()
+            except RuntimeError as error:
+                assert "clang is required" in str(error),error
+            else:
+                raise AssertionError("Missing Clang was not refused")
+        print("PASS mocked missing Clang requires the prerequisite",flush=True)
+
         run(wrong[platform_key],False)
         assert not dest.exists(),"Rejected bootstrap created an install"
         good=expected[platform_key]
