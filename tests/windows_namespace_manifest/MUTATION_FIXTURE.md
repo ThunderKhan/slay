@@ -39,7 +39,7 @@ Only ordinary disposable leaves in the source and stage directories can move.
 [NtSetInformationFile](https://learn.microsoft.com/windows-hardware/drivers/ddi/ntifs/nf-ntifs-ntsetinformationfile)
 with [FILE_RENAME_INFORMATION](https://learn.microsoft.com/windows-hardware/drivers/ddi/content/ntifs/ns-ntifs-_file_rename_information)
 uses the retained destination directory handle and a single generated relative
-name. The replacement flag is always false. The occupied staging name must
+name. The replacement flag is always false. The vacant destination must stage first, then the occupied staging name must
 fail, with the exact original and destination markers left intact. A successful
 stage and a successful vacant-name rollback must retain object identity, bytes
 and exactly one name link. After a separate successful stage, a newly created
@@ -92,4 +92,17 @@ The follow-up switches only the rename API to the documented native
 `NtSetInformationFile(FileRenameInformation)` relative directory form.
 All other checks, sharing, exact handles, no-replace flags and failure boundaries
 remain unchanged. A native name collision must be observed; any other native
-failure still stops the test. Follow-up CI acceptance is pending.
+failure still stops the test. [Run 52957912229](https://github.com/ThunderKhan/slay/actions/runs/52957912229)
+at `bd4eb594d85ada2b6af705e44ca4238a71ac1275` passed the same prior native
+observers and new refusals. The first attempted rename using the documented
+native class failed with STATUS_SHARING_VIOLATION (0xc0000043) on the occupied
+stage name. No stage, rollback or disposition was reached. It remains unknown
+whether the sharing conflict depends on the occupied destination.
+
+The next diagnostic checks a confirmed vacant relative destination before the
+occupied name, with precisely the same access/share masks, retained handles,
+strict descriptors, identity and no-overwrite policy. Before and after any
+native refusal it independently compares all exact directory-handle census
+names/object IDs, every known fixture payload and identity, and explicit vacancy
+where appropriate. It records failure without attempting an alternate path or
+loosening sharing. Native acceptance is pending.

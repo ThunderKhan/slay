@@ -11,6 +11,7 @@ import sys
 from fixture import (Native, hosted_root, private_root, private_directory,
                      create_private_file, user_sid, chain_baseline,
                      private_chain, independently_compare_tree)
+from inventory import read_directory
 
 # All names, contents and the fixture root are created here. There is no
 # path/handle argument, user configuration, product or recursive cleanup.
@@ -289,6 +290,12 @@ class Fixture:
         assert source != dest and {source, dest} == {self.source, self.stage}
         assert source_name in RETAINED and dest_name in RETAINED + ("already-there.bin",)
         before = self.confirm_attachment(source, source_name, h, expected, payload)
+        target = dest / dest_name
+        target_is_occupied = target in self.files
+        self.check_markers()
+        self.check_namespace()
+        if not target_is_occupied:
+            self.absent(dest, dest_name)
         text = dest_name.encode("utf-16-le")
         count = RenameInfo.filename.offset + len(text) + 2
         buf = c.create_string_buffer(count)
@@ -304,14 +311,30 @@ class Fixture:
         if status != 0:
             # Collision must be established explicitly. Unknown native failure
             # is a failed positive gate, not a successful safety certificate.
-            if status != NAME_COLLISION:
-                raise Refused(f"native relative no-replace rename: {status:08x}")
             assert self.confirm_attachment(source, source_name, h, before, payload) == before
+            self.check_markers()
+            self.check_namespace()
+            if not target_is_occupied:
+                self.absent(dest, dest_name)
+            print(f"PASS: refused rename {status:08x}; exact complete namespace, all original and outside markers unchanged", flush=True)
+            if status != NAME_COLLISION or not target_is_occupied:
+                raise Refused(f"native relative no-replace rename (occupied={target_is_occupied}): {status:08x}")
             return False
         after = self.confirm_attachment(dest, dest_name, h, before, payload)
         self.absent(source, source_name)
         assert after.identity == before.identity and after.links == 1
         return True
+
+    def check_namespace(self):
+        for folder in (self.base, self.source, self.stage, self.outside):
+            ident, inventory, pages = read_directory(self.n, self.parents[folder])
+            assert ident == self.directory_ids[folder] and pages > 0
+            if folder == self.base:
+                expected = {p.name.encode("utf-16-le"): self.directory_ids[p] for p in
+                            (self.source, self.stage, self.outside)}
+            else:
+                expected = {p.name.encode("utf-16-le"): f[0] for p, f in self.files.items() if p.parent == folder}
+            assert {name: val[0] for name, val in inventory.items()} == expected
 
     def check_markers(self, exclude=()):
         # Files in the expected stage/source namespace are read relatively.
@@ -412,10 +435,10 @@ def run():
                 if competing:
                     api.close(competing)
                 assert status == SHARING_VIOLATION and competing is None
-            assert not f.rename(h, f.source, rollback.name, f.stage, "already-there.bin",
-                                original, f.payload[rollback.name])
-            f.check_markers()
-            print("PASS: retained mutation handle denies second delete/write open, occupied stage name refuses", flush=True)
+            print("PASS: retained mutation handle denies second delete/write open", flush=True)
+            # Diagnose whether the earlier native sharing refusal is specific
+            # to an occupied destination by testing a vacant name first;
+            # retain the identical access/share/descriptor/identity gates.
             assert f.rename(h, f.source, rollback.name, f.stage, rollback.name,
                             original, f.payload[rollback.name])
             stage_file = f.stage / rollback.name
@@ -424,6 +447,13 @@ def run():
             assert f.rename(h, f.stage, stage_file.name, f.source, rollback.name,
                             original, f.payload[rollback.name])
             f.files[rollback] = f.files.pop(stage_file)
+            f.check_markers()
+            f.check_namespace()
+            assert not f.rename(h, f.source, rollback.name, f.stage, "already-there.bin",
+                                original, f.payload[rollback.name])
+            f.check_markers()
+            f.check_namespace()
+            print("PASS: occupied staging name refuses; current source and occupied marker intact", flush=True)
         finally:
             api.close(h)
         f.check_markers()
