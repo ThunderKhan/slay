@@ -89,7 +89,7 @@ const boot = [
 export function Setup() {
   return (
     <Band id="workflow" title="Scan. Review. Keep control." bottom={1.0714}>
-      <Reveal className="setup-grid grid grid-cols-1 gap-px border border-site-rule bg-site-rule min-[760px]:grid-cols-2 min-[1100px]:-mx-px min-[1100px]:grid-cols-6 min-[1100px]:grid-rows-[minmax(380px,auto)_300px_128px]">
+      <Reveal className="setup-grid grid grid-cols-1 gap-px border border-site-rule bg-site-rule min-[760px]:grid-cols-2 min-[1100px]:-mx-px min-[1100px]:grid-cols-6 min-[1100px]:grid-rows-[minmax(380px,auto)_minmax(300px,auto)_minmax(128px,auto)]">
         <div className="@container bg-site-graphite text-white min-[760px]:col-span-2">
           <h3 className="text-site-h3 text-balance">
             Start with a dry run.
