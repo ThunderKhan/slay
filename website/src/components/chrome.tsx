@@ -11,6 +11,7 @@ export function Brand({ size = 32, onClick }: { size?: number; onClick?: () => v
   return (
     <Link
       href="/"
+      prefetch={false}
       aria-label="SLAY home"
       onClick={onClick}
       className="inline-flex w-fit items-center"
@@ -144,6 +145,7 @@ export function Header({ path = "/" }) {
                 <Link
                   key={l}
                   href={u}
+                  prefetch={u.startsWith("#") ? false : undefined}
                   className={
                     "inline-flex h-8 items-center rounded-[7px] px-2.5 text-[14px]/[19px] hover:bg-site-pale " +
                     (path === u ? "bg-site-pale" : "")
@@ -164,6 +166,7 @@ export function Header({ path = "/" }) {
             <Link
               className="inline-flex h-[34px] items-center rounded-[8px] border border-site-pale-2 px-[13px] hover:bg-site-pale hover:border-site-pale-3"
               href="#install"
+              prefetch={false}
               onClick={() => toggle(false)}
               aria-label="Install preview"
             >
@@ -191,6 +194,7 @@ export function Header({ path = "/" }) {
                 <Link
                   key={l}
                   href={u}
+                  prefetch={u.startsWith("#") ? false : undefined}
                   onClick={() => toggle(false)}
                   className="flex h-12 items-center text-[16px]"
                 >
@@ -250,7 +254,7 @@ export function Footer() {
                     const ResourceLink = u === "#platforms" ? "a" : Link;
                     return (
                       <li key={l}>
-                        <ResourceLink className="hover:text-site-ink max-[900px]:flex max-[900px]:min-h-11 max-[900px]:items-center" href={u}>
+                        <ResourceLink className="hover:text-site-ink max-[900px]:flex max-[900px]:min-h-11 max-[900px]:items-center" href={u} {...(u.startsWith("#") && u !== "#platforms" ? { prefetch: false as const } : {})}>
                           {l}
                         </ResourceLink>
                       </li>
