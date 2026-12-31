@@ -25,9 +25,11 @@ matches the literal spelling. An emoji takes two regex units: `x..y` matches
 internal units. The path shown, the row identity, and the path used by the
 filesystem are never rewritten.
 
-The matcher remains linear; a pattern whose expanded representation exceeds
-the native parser's 4,096-byte input budget is refused. This is not a general
-ECMAScript parser. General lookarounds/backreferences, legacy identity and octal escapes, arbitrary ranges spanning surrogate and non-surrogate characters, and other grammar edge cases are not covered.
+The matcher remains linear; a raw pattern or an expanded representation over
+4,096 bytes is refused. This is not a general ECMAScript parser. General
+lookarounds/backreferences, ambiguous decimal/named escapes with groups,
+arbitrary ranges spanning surrogate and non-surrogate characters, and other
+grammar edge cases are not covered.
 
 `python3 tests/integration/search_classes.py /absolute/path/to/slay /path/to/pinned-npkill`
 replays the real TUI in a private POSIX terminal and compares which rows appear
@@ -84,6 +86,40 @@ On baseline aa36a236, 57 of 80 matched; with the custom table and bracket
 escape fix, all 80 match (4,960 pattern/path decisions). This remains a
 bounded linear matcher; backtracking and executable patterns are not
 introduced.
+
+## Legacy identity, control and octal escapes
+
+The non-Unicode reference treats escapes such as `\a`, `\A`, `\p` and `\z` as
+legacy identity escapes, not native bell, anchor or Unicode-property syntax.
+A malformed fixed-width `\xHH` or `\uHHHH` escape likewise leaves literal x/u;
+a brace that cannot form a counted bound is a literal, while valid bound
+syntax still goes through the existing bounded compiler. This makes, for
+example, `\p{L}` a literal spelling and `\p{2}` a repetition of p. A literal
+escaped supplementary character uses the same private UTF-16 units as a
+literal unescaped supplementary character.
+
+Control-letter escapes and the legacy digit/underscore control escapes in
+brackets are translated to their explicit code units. Decimal escapes inside
+brackets, zero-prefixed escapes, and nonzero decimal escapes with no
+unquoted group are unambiguous legacy octal or identity 8/9. Octal reads no
+more than three digits (only two when its first digit is 4–7). A conservative
+preflight refuses nonzero decimal escapes outside brackets when any unquoted
+group may capture, even if it turns out to be noncapturing; it also refuses
+`\k` when any group may capture. This is deliberately less permissive than JS.
+The lexer does not resolve capture numbers, named references or lookarounds,
+and uses only the pinned linear matcher. No JavaScript execution in Slay,
+no backtracking or PCRE fallback, and no changes to actual filesystem paths
+or authorization.
+
+The expanded regression fixture compares 131 expressions across 99 private
+generated POSIX paths and separately insists that five unsupported
+expressions which do match the frozen reference return no Slay rows. On
+unmodified integration 720ff8f, the regression-only reference job
+[52957652558](https://github.com/ThunderKhan/slay/actions/runs/52957652558)
+reproduced 84 of 131 matches and 5 of 5 refusals. It verifies exact visible
+rows, marker bytes and terminal restoration without sending cleanup keys.
+The follow-up candidate still needs its complete hosted native and reference
+checks before acceptance.
 
 ## Reproducible dependency
 
