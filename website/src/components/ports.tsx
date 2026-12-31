@@ -1,0 +1,144 @@
+"use client";
+import { useState } from "react";
+import { Mark } from "./marks";
+import Image from "next/image";
+const agents = [
+  ["Terminal", "Review candidates locally", "terminal", "slay --dry-run"],
+  ["JSON", "Read structured results in a script", "json", "slay --dry-run --no-stats --json"],
+  ["JSON stream", "Read matches one at a time", "ndjson", "slay --dry-run --no-stats --json-stream"],
+];
+function Sales() {
+  return <div className="flex h-full items-center justify-center bg-site-graphite p-2"><Image src="/assets/terminal.svg" alt="Actual SLAY dry-run capture on disposable developer folders" width={1368} height={674} unoptimized className="h-full w-full object-contain"/></div>;
+}
+function Api() {
+  return (
+    <div className="h-full bg-white px-[18px] py-4 text-[12px]/[20px] text-site-ink-2">
+      <p className="mb-[10px] flex gap-3">
+        <b className="font-semibold text-site-ok">Read-only example</b> JSON · version 1
+      </p>
+      <pre className="font-site-mono text-[13px] tracking-normal text-site-dim overflow-auto">
+        <span className="text-site-ink">{`{
+  "version": 1,
+  "results": [{
+    "path": "/tmp/demo/project/node_modules",
+    "size": null,
+    "projectModificationTime": null,
+    "riskAnalysis": {"isSensitive": false}
+  }],
+  "meta": {"resultsCount": 1, "runDuration": 0}
+}`}</span>
+      </pre>
+    </div>
+  );
+}
+function Signup() {
+  return (
+    <div className="h-full bg-white px-[18px] py-4 text-[12px]/[20px] text-site-ink-2">
+      <p className="mb-[10px] flex gap-3">
+        <b className="font-semibold text-site-ok">Read-only example</b> NDJSON · version 1
+      </p>
+      <pre className="font-site-mono text-[13px] tracking-normal text-site-ink whitespace-pre-wrap break-all">{'{"version":1,"result":{"path":"/tmp/demo/project/node_modules","size":null,"projectModificationTime":null,"riskAnalysis":{"isSensitive":false}}}'}</pre>
+      <p className="mt-3">One record per line. This example skips size and age calculations.</p>
+    </div>
+  );
+}
+export function Ports() {
+  const [index, select] = useState(0);
+  return (
+    <div className="grid grid-cols-1 gap-7 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-[auto_1fr] lg:gap-x-10 lg:gap-y-6">
+      <div>
+        <p className="flex items-center gap-2.5 pb-3.5 text-site-grey">
+          <i className="size-[9px] bg-site-cobalt" />
+          <b className="font-semibold text-white">SLAY</b> output modes
+        </p>
+        <ul className="border-t border-site-rule-dark">
+          {agents.map(([agent, label], i) => (
+            <li className="border-b border-site-rule-dark" key={agent}>
+              <button
+                aria-pressed={index === i}
+                onClick={() => select(i)}
+                className="group grid w-full grid-cols-[18px_1fr_auto] items-center gap-3.5 px-3.5 py-4 text-left text-site-grey hover:text-white aria-pressed:bg-site-graphite-2 aria-pressed:text-white"
+              >
+                <Mark
+                  index={i === 0 ? 13 : i === 1 ? 4 : 11}
+                  className="size-[18px] opacity-60 group-hover:opacity-100 group-aria-pressed:opacity-100 [--surface:#222429]"
+                />
+                <span className="flex flex-col gap-0.5">
+                  <b className="font-semibold leading-5">{agent}</b>
+                  <span className="text-[13.5px]/[18px] text-site-grey">
+                    “{label}”
+                  </span>
+                </span>
+                <span className="text-[26px]/none font-medium tracking-[-.02em] tabular-nums">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="@container min-w-0 self-start overflow-clip rounded-[12px] bg-white text-site-ink lg:col-start-2 lg:row-span-2">
+        <div className="flex items-end gap-0.5 bg-[#ecedef] px-2 pt-2">
+          <span className="flex gap-1.5 self-center px-1.5 pb-2 max-[420px]:hidden">
+            {[1, 2, 3].map((i) => (
+              <i key={i} className="size-2.5 rounded-full bg-site-pale-3" />
+            ))}
+          </span>
+          <div
+            role="tablist"
+            aria-label="Example output modes"
+            className="flex min-w-0 flex-1 gap-0.5"
+          >
+            {agents.map(([name], i) => (
+              <button
+                key={name}
+                role="tab"
+                aria-selected={i === index}
+                onClick={() => select(i)}
+                onKeyDown={(e) => {
+                  if (["ArrowLeft", "ArrowRight"].includes(e.key)) {
+                    const next = (i + (e.key === "ArrowRight" ? 1 : 2)) % 3;
+                    select(next);
+                    e.currentTarget.parentElement
+                      ?.querySelectorAll("button")
+                      [next].focus();
+                  }
+                }}
+                className="group flex h-[34px] min-w-0 flex-[0_1_180px] items-center gap-2 rounded-t-[8px] px-3 text-[13px] text-site-ink-2 hover:text-site-ink aria-selected:bg-white aria-selected:text-site-ink"
+              >
+                <i className="size-[9px] flex-none bg-site-pale-3 group-aria-selected:bg-site-cobalt" />
+                <span className="truncate">
+                  {name}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+        <p className="flex h-[46px] items-center border-b border-site-rule px-2.5">
+          <span className="flex h-[30px] w-full items-center rounded-[7px] bg-[#f1f2f4] px-3 text-[13px] font-medium min-w-0 break-all leading-none">
+            {agents[index][3]}
+          </span>
+        </p>
+        <div
+          role="tabpanel"
+          className="@container h-[288px] overflow-clip lg:h-[320px]"
+        >
+          {
+            [<Sales key="sales" />, <Api key="api" />, <Signup key="signup" />][
+              index
+            ]
+          }
+        </div>
+      </div>
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-2.5 self-start text-[14px]/[20px] text-site-grey lg:col-start-1 lg:row-start-2">
+        <span className="w-full">Try this on a disposable project</span>
+        <code className="inline-flex items-center gap-2 rounded-[7px] bg-site-graphite-3 px-3 py-[7px] font-site-mono tracking-normal text-white">
+          <span className="text-site-dim">$</span>{agents[index][3]}
+        </code>
+        <span className="font-site-mono text-[13px] tracking-normal wrap-anywhere text-white underline decoration-site-mark-dark underline-offset-4">
+          Local output only · no filesystem access from this website
+        </span>
+      </p>
+    </div>
+  );
+}

@@ -1,28 +1,54 @@
 @import "tailwindcss";
 @custom-variant on-dark (&:where(.bg-site-graphite *, .on-dark *));
+@font-face {
+  font-family: zalando;
+  src: url(/fonts/zalando.woff2) format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: ubuntuMono;
+  src: url(/fonts/ubuntu.woff2) format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: appFace;
+  src: url(/fonts/inter.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url(/fonts/jetbrains.woff2) format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
 @theme {
-  --font-site: Arial, Helvetica, system-ui, sans-serif;
-  --font-app: Arial, Helvetica, system-ui, sans-serif;
-  --font-site-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-site: zalando, system-ui, sans-serif;
+  --font-app: appFace, system-ui, sans-serif;
+  --font-site-mono: ubuntuMono, ui-monospace, monospace;
   --font-site-mono--font-feature-settings: "liga" 0, "clig" 0, "calt" 0;
-  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  --font-mono: "JetBrains Mono", monospace;
   --color-site-cobalt: #A51D35;
+  --color-site-crimson: #F04A55;
+  --color-site-cream: #F5E9DE;
   --color-site-ink-2: #685F60;
-  --color-site-pale-3: #E1D3CC;
-  --color-site-graphite-3: #362A30;
+  --color-site-pale-3: #C7B6B2;
+  --color-site-graphite-3: #34292E;
   --color-site-rule: #E3DAD4;
-  --color-site-dim: #817475;
-  --color-site-pale: #F1E9E3;
+  --color-site-dim: #867A7D;
+  --color-site-pale: #F0E8E2;
   --color-site-ink: #171419;
   --color-site-graphite: #171419;
   --color-site-graphite-2: #211B1E;
   --color-site-rule-dark: #493139;
-  --color-site-pale-2: #E6D6CF;
-  --color-site-mark-dark: #6D4853;
+  --color-site-pale-2: #E3DAD4;
+  --color-site-mark-dark: #755960;
   --color-site-grey: #C7B6B2;
   --color-site-cobalt-press: #85182B;
   --color-site-ok: #2f8f5b;
-  --color-site-mark: #BCA9A6;
+  --color-site-mark: #BCABAA;
   --color-site-line-dark: #493139;
   --text-site-hero: clamp(2.5rem, 1.804rem + 2.857vw, 4.375rem);
   --text-site-hero--line-height: 1.015;
@@ -103,7 +129,11 @@
     }
   }
 }
-@keyframes copied { 35% { scale: .975; } }
+@keyframes copied {
+  35% {
+    scale: 0.975;
+  }
+}
 .wings {
   position: absolute;
   inset: 0 0 auto;
@@ -120,7 +150,7 @@
   height: 510px;
   left: 0;
   width: clamp(0px, 50% - 220px, 520px);
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath stroke='%23BB6979' d='M1 6h5M3.5 3.5v5M9 6h4M11 4v4M19 5v2M27 3v5M25 6h5M2 22h3M4 21v3M9 22h5M12 19v5M17 22h5M20 19v5M27 22v1'/%3E%3C/svg%3E");
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32'%3E%3Cpath stroke='%23c2c7ce' d='M1 6h5M3.5 3.5v5M9 6h4M11 4v4M19 5v2M27 3v5M25 6h5M2 22h3M4 21v3M9 22h5M12 19v5M17 22h5M20 19v5M27 22v1'/%3E%3C/svg%3E");
   mask:
     radial-gradient(
       ellipse 650px 530px at 112% 94%,
@@ -210,6 +240,3 @@
     transition: none !important;
   }
 }
-
-@theme { --color-site-paper:#F8F5EF; --color-site-cream:#F5E9DE; --color-site-crimson:#F04A55; }
-html{scroll-behavior:smooth}body{margin:0}.site-page{background:#171419}.site-page .bg-white{background:#F8F5EF}.site-page button:focus-visible,.site-page a:focus-visible{outline:2px solid #A51D35;outline-offset:4px}.on-dark :focus-visible,.bg-site-graphite :focus-visible{outline-color:#F04A55!important}.site-page a:hover{text-underline-offset:4px}.skip{position:absolute;top:-100px;left:12px;z-index:100;padding:10px;background:#171419;color:#F5E9DE}.skip:focus{top:12px}.stat-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid #493139;border-radius:12px;overflow:hidden}.stat-grid>div{padding:22px;border-right:1px solid #493139}.stat-grid>div:last-child{border-right:0}.slay-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:#E3DAD4;border:1px solid #E3DAD4;border-radius:12px;overflow:hidden}.slay-card{padding:clamp(22px,3vw,36px);background:#F8F5EF;min-width:0}.slay-card h3{font-weight:600;letter-spacing:-.025em;font-size:22px;margin:20px 0 8px}.slay-card p{line-height:1.5;color:#685F60;font-size:15px}.shot-wrap{background:#100e11;border:1px solid #493139;border-radius:16px;padding:10px;overflow:hidden}.shot-wrap img{width:100%;height:auto;display:block}.bench-row{display:grid;grid-template-columns:80px 1fr 98px;gap:16px;align-items:center}.bar-track{height:15px;background:#362A30;border-radius:3px}.bar-fill{height:100%;border-radius:3px;min-width:3px}.system-copy{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}.install-instruction{border:1px solid #493139;border-radius:12px;overflow:hidden}.install-note{color:#C7B6B2;font-size:12px;line-height:1.5}.band-rail i{border-radius:1px}.native-pill{display:inline-flex;gap:8px;align-items:center;background:#EEE5DE;border:1px solid #E3DAD4;padding:6px 10px;border-radius:6px;color:#685F60;font-family:var(--font-site-mono);font-size:11px}.native-pill:before{content:"";display:inline-block;width:7px;height:7px;background:#A51D35;border-radius:50%}.install-link{font-weight:600;text-decoration:underline;text-underline-offset:3px}.terminal-label{color:#C7B6B2;font-size:12px;font-family:var(--font-site-mono)}@media(max-width:767px){.slay-card-grid{grid-template-columns:1fr}.stat-grid{grid-template-columns:repeat(2,1fr)}.stat-grid>div{padding:16px}.stat-grid>div:nth-child(2){border-right:0}.stat-grid>div:nth-child(-n+2){border-bottom:1px solid #493139}.bench-row{grid-template-columns:55px 1fr 72px;gap:8px}}@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

@@ -1,1 +1,11 @@
-/node_modules\n/.next\n/out\n/.vercel\n*.tsbuildinfo\nnext-env.d.ts\n
+node_modules/
+.next/
+coverage/
+artifacts/
+playwright-report/
+test-results/
+*.tsbuildinfo
+next-env.d.ts
+.env*
+*.log
+out/

@@ -1,0 +1,183 @@
+"use client";
+import { useState, useEffect, useRef } from "react";
+import { Apple, Terminal, Grid2X2 } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+const plans = [
+  ["Integrated", "AMD EPYC", "4 vCPU", "4.51", 4.51, 227.43],
+  ["Study 1", "Intel", "Linux", "2.81", 2.81, 237.02],
+  ["Study 2", "Intel", "Linux", "2.75", 2.75, 227.12],
+] as const;
+export function Estimate() {
+  const [index, pick] = useState(0);
+  const [size, cpu, ram, price, awake, asleep] = plans[index];
+  return (
+    <div className="grid grid-cols-1 border border-site-pale-2 bg-white text-site-ink lg:grid-cols-[460fr_700fr] lg:border-0">
+      <div className="px-[26px] pt-5 pb-4 max-sm:px-4 max-sm:py-5 lg:outline lg:-outline-offset-1 lg:outline-site-pale-2">
+        <p className="flex justify-between gap-3 text-[14px]/[19px] font-medium text-site-ink-2">
+          Run<span>SLAY median</span>
+        </p>
+        <ul className="-mx-2.5 mt-3 divide-y divide-site-rule">
+          {plans.map(([label, c, r, amount], i) => (
+            <li key={label}>
+              <button
+                aria-pressed={index === i}
+                onClick={() => pick(i)}
+                className="grid h-10 w-full grid-cols-[112px_1fr_auto] content-center items-baseline px-2.5 text-left hover:bg-site-pale aria-pressed:bg-site-graphite aria-pressed:text-white"
+              >
+                <b className="font-medium">{label}</b>
+                <span
+                  className={
+                    "text-[13px]/[18px] " +
+                    (index === i ? "text-site-pale-3" : "text-site-ink-2")
+                  }
+                >
+                  {c} · {r}
+                </span>
+                <strong className="text-[16px] font-semibold tabular-nums">
+                  {amount} ms
+                </strong>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="flex flex-col justify-between gap-6 border-t border-site-pale-2 px-8 py-6 max-sm:px-4 max-sm:py-5 lg:border-t-0 lg:outline lg:-outline-offset-1 lg:outline-site-pale-2">
+        <div aria-live="polite">
+          <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+            <b className="font-semibold">
+              {size}: 64 projects, full-stat warm scan
+            </b>
+            <span className="text-[14px] text-site-ink-2">
+              {cpu} · {ram}
+            </span>
+          </p>
+          <p className="mt-2 flex items-baseline gap-2.5">
+            <b className="text-[length:clamp(3rem,2.4rem+1.78vw,4rem)] leading-none font-medium tracking-[-.04em]">
+              {price}
+            </b>
+            <span className="text-xl text-site-ink-2">ms SLAY median</span>
+          </p>
+        </div>
+        <div className="flex flex-col gap-2.5">
+          {[true, false].map((line) => (
+            <div
+              key={String(line)}
+              className="flex gap-1 text-[14px]/[19px] text-site-ink-2"
+            >
+              {[awake, asleep].map((cost, i) => (
+                <span
+                  key={i}
+                  className={
+                    "min-w-0 motion-safe:transition-[flex-grow] duration-300 ease-out " +
+                    (line ? "h-7 bg-site-cobalt" : "")
+                  }
+                  style={{
+                    flexBasis: 0,
+                    flexGrow: line ? (100 * cost) / (awake + asleep) : 1,
+                    backgroundSize: "3px 3px",
+                    backgroundImage:
+                      line && i
+                        ? "radial-gradient(white 1px,transparent 1px)"
+                        : undefined,
+                  }}
+                >
+                  {!line && (
+                    <>
+                      {i ? "npkill" : "SLAY"}{" "}
+                      <b className="ml-1 font-semibold text-site-ink">
+                        {cost.toFixed(2)} ms
+                      </b>
+                    </>
+                  )}
+                </span>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+          <p className="max-w-[26rem] text-site-ink-2">
+            Linux paired full-stat warm scans of 64 disposable projects, including process startup. Not a universal or cold-device claim.
+          </p>
+          <Link
+            href={index === 0 ? "https://github.com/ThunderKhan/slay/blob/1ac3ad12e51cd686d436b60c7e9c1498ebb7f07d/docs/evidence/T014_STUDY_INTEGRATED.md" : "https://github.com/ThunderKhan/slay/blob/a491fd4b7fbc7973a43972bf1c0298813acc130d/docs/evidence/T014_STUDY_RESULTS.md"}
+            className="group inline-flex min-h-11 items-center gap-2.5 border border-transparent bg-site-cobalt pr-3.5 pl-[18px] font-medium text-white hover:bg-site-cobalt-press"
+          >
+            See measured results
+            <ArrowRight
+              size={30}
+              strokeWidth={1.35}
+              className="motion-safe:transition-transform duration-200 group-hover:translate-x-[3px]"
+            />
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const regions = [
+  ["Linux", "x86-64", "Guarded cleanup", Terminal],
+  ["macOS", "arm64", "Read-only", Apple],
+  ["Windows", "x86-64", "Read-only", Grid2X2],
+] as const;
+export function Regions() {
+  const [selected, set] = useState([true, true, true]);
+  return (
+    <>
+      <div id="platforms" className="grid grid-cols-3 gap-2 w-[min(480px,100%)] items-center py-5" aria-hidden>
+        {regions.map(([name,,,Icon],i)=><div key={name} className={"flex min-h-[80px] items-center justify-center motion-safe:transition-colors duration-200 ease-out rounded-[9px] " + (selected[i] ? "bg-site-pale text-site-cobalt" : "bg-site-pale text-site-dim")}><Icon size={32} strokeWidth={1.3}/></div>)}
+      </div>
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-x-2 gap-y-3 border-t border-site-rule pt-3 min-[1100px]:-mt-2 min-[1100px]:flex min-[1100px]:justify-between">
+        {regions.map(([name, code, support], i) => (
+          <li className="min-[1100px]:w-[100px]" key={name}>
+            <label className="group flex cursor-pointer flex-col gap-[3px] text-[13px]/[18px] text-site-ink-2">
+              <span className="flex items-center gap-1.5 font-semibold text-site-ink">
+                <input
+                  className="size-2 cursor-pointer appearance-none border border-current checked:border-site-cobalt checked:bg-site-cobalt"
+                  aria-label={"Highlight " + name}
+                  type="checkbox"
+                  checked={selected[i]}
+                  onChange={() =>
+                    set((list) => list.map((v, j) => (i === j ? !v : v)))
+                  }
+                />
+                <span className="underline-offset-3 group-hover:underline">
+                  {name}
+                </span>
+              </span>
+              {code}
+              <code className="font-site-mono tracking-normal text-site-ink">{support}</code>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+export function Reveal({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className: string;
+}) {
+  const grid = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const observer = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) {
+          e.target.setAttribute("data-shown", "");
+          observer.unobserve(e.target);
+        }
+      });
+    });
+    for (const child of grid.current!.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={grid} className={className}>
+      {children}
+    </div>
+  );
+}
