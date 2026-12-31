@@ -12,11 +12,11 @@ function TerminalOutput() {
 }
 function JsonOutput() {
   return (
-    <div className="h-full bg-white px-[18px] py-4 text-[12px]/[20px] text-site-ink-2">
+    <div className="h-full min-w-max bg-white px-[18px] py-4 text-[12px]/[20px] text-site-ink-2">
       <p className="mb-[10px] flex gap-3">
         <b className="font-semibold text-site-ok">Read-only example</b> JSON · version 1
       </p>
-      <pre className="font-site-mono text-[13px] tracking-normal text-site-dim overflow-auto">
+      <pre className="font-site-mono text-[13px] tracking-normal text-site-dim">
         <span className="text-site-ink">{`{
   "version": 1,
   "results": [{
@@ -135,7 +135,8 @@ export function Ports() {
           role="tabpanel"
           id={`${tabsId}-panel`}
           aria-labelledby={`${tabsId}-tab-${index}`}
-          className="@container h-[288px] overflow-clip lg:h-[320px]"
+          tabIndex={0}
+          className={"@container h-[288px] focus-visible:outline-offset-[-4px] lg:h-[320px] " + (index === 1 ? "overflow-auto" : "overflow-clip") + (index === 0 ? " [--site-focus-ring:var(--site-focus-on-dark)]" : "")}
         >
           {
             [<TerminalOutput key="terminal" />, <JsonOutput key="json" />, <JsonStreamOutput key="json-stream" />][

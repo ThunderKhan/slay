@@ -4,11 +4,12 @@ import Link from "next/link";
 import { ArrowRight, ArrowUpRight, Menu, X } from "lucide-react";
 import Image from "next/image";
 
-export function Brand({ size = 32 }: { size?: number }) {
+export function Brand({ size = 32, onClick }: { size?: number; onClick?: () => void }) {
   return (
     <Link
       href="/"
       aria-label="SLAY home"
+      onClick={onClick}
       className="inline-flex w-fit items-center"
       style={{ gap: size * 0.26 }}
     >
@@ -39,9 +40,15 @@ export function Header({ path = "/" }) {
         menu.current?.focus();
       }
     }
+    const desktop = window.matchMedia("(min-width: 960px)");
+    function closeOnDesktop() {
+      if (desktop.matches) toggle(false);
+    }
+    desktop.addEventListener("change", closeOnDesktop);
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", esc);
     return () => {
+      desktop.removeEventListener("change", closeOnDesktop);
       document.removeEventListener("pointerdown", close);
       document.removeEventListener("keydown", esc);
     };
@@ -64,17 +71,24 @@ export function Header({ path = "/" }) {
               Follow progress
               <ArrowRight
                 size={13}
-                className="motion-safe:transition-transform duration-200 ease-out group-hover:translate-x-0.5"
+                className="motion-safe:transition-transform duration-200 ease-out motion-safe:group-hover:translate-x-0.5"
               />
             </span>
           </Link>
         </div>
       )}
-      <header ref={head} className="sticky top-0 z-50 bg-white">
+      <header
+        ref={head}
+        className="sticky top-0 z-50 bg-white"
+        onBlur={(e) => {
+          // A non-modal disclosure must not stay over another focused control.
+          if (open && !e.currentTarget.contains(e.relatedTarget)) toggle(false);
+        }}
+      >
         <div className="site-wrap flex h-14 items-center justify-between gap-4 md:h-12">
           <div className="flex items-center gap-8">
             <div className="h-[34px]">
-              <Brand />
+              <Brand onClick={() => toggle(false)} />
             </div>
             <nav
               aria-label="Main"
@@ -104,6 +118,7 @@ export function Header({ path = "/" }) {
             <Link
               className="inline-flex h-[34px] items-center rounded-[8px] border border-site-pale-2 px-[13px] hover:bg-site-pale hover:border-site-pale-3"
               href="#install"
+              onClick={() => toggle(false)}
               aria-label="Install preview"
             >
               <span className="max-[374px]:hidden">Install preview</span>
