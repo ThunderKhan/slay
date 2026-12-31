@@ -129,7 +129,17 @@ fn win_protected_prefix(parent:WinDrivePath, child:WinDrivePath)->Option<bool> n
     .Some(true)
 }
 
+// The protected namespace cannot be established without a known account
+// home and system root. Windows HOME is optional when USERPROFILE is known.
+fn win_protected_env_known(home:str, profile:str, system:str)->bool {
+    (!home.is_empty() || !profile.is_empty()) && !system.is_empty()
+}
+
 fn win_protected_request(parsed: WinDrivePath) -> bool needs { std.sys.Env, WinPathRemoval } {
+    let home=std.os.env("HOME") ?? ""
+    let profile=std.os.env("USERPROFILE") ?? ""
+    let system=std.os.env("SystemRoot") ?? ""
+    if !win_protected_env_known(home,profile,system) { return true }
     if parsed.parts.len() < 2 { return true }
     for name in parsed.parts { if recovery_name(name) { return true } }
     let top = std.text.lower(parsed.parts[0])
@@ -138,13 +148,13 @@ fn win_protected_request(parsed: WinDrivePath) -> bool needs { std.sys.Env, WinP
         if top == protected { return true }
     }
     if top == "users" && parsed.parts.len() == 2 { return true }
-    for variable in ["HOME", "USERPROFILE"] {
-        if win_env_path(std.os.env(variable) ?? "") is .Some(home) {
-            if win_protected_prefix(parsed, home).unwrap_or(true) { return true }
+    for raw in [home,profile] {
+        if win_env_path(raw) is .Some(protected) {
+            if win_protected_prefix(parsed, protected).unwrap_or(true) { return true }
         }
     }
-    if win_env_path(std.os.env("SystemRoot") ?? "") is .Some(system) {
-        if win_protected_prefix(parsed, system).unwrap_or(true) || win_protected_prefix(system, parsed).unwrap_or(true) { return true }
+    if win_env_path(system) is .Some(protected) {
+        if win_protected_prefix(parsed, protected).unwrap_or(true) || win_protected_prefix(protected, parsed).unwrap_or(true) { return true }
     }
     false
 }
@@ -394,14 +404,17 @@ fn win_chain_prefix(parent:Vec<WinFileId>,child:Vec<WinFileId>)->bool {
 }
 
 fn win_protected_identity_chain(chain:Vec<WinFileId>)->bool needs { WinPathRemoval, WinIdentityRead, std.os.Libc, std.sys.Env } {
-    for variable in ["HOME","USERPROFILE","SystemRoot"] {
-        let raw=std.os.env(variable) ?? ""
+    let home=std.os.env("HOME") ?? ""
+    let profile=std.os.env("USERPROFILE") ?? ""
+    let system=std.os.env("SystemRoot") ?? ""
+    if !win_protected_env_known(home,profile,system) { return true }
+    for raw in [home,profile] {
         if raw.is_empty() { continue }
         let .Some(protected)=win_protected_dir_chain(raw) else { return true }
-        if win_chain_prefix(chain,protected) ||
-            (variable=="SystemRoot" && win_chain_prefix(protected,chain)) { return true }
+        if win_chain_prefix(chain,protected) { return true }
     }
-    false
+    let .Some(protected)=win_protected_dir_chain(system) else { return true }
+    win_chain_prefix(chain,protected) || win_chain_prefix(protected,chain)
 }
 
 fn win_id_key(id: WinFileId) -> str { "${id.volume}:${id.low}:${id.high}" }
@@ -664,4 +677,13 @@ test "Windows practical identity prefix ignores alias spelling but preserves ful
     assert win_chain_prefix([volume,ancestor,home],[volume,ancestor,home])
     assert !win_chain_prefix([volume,ancestor,home],[volume,ancestor])
     assert !win_chain_prefix([volume,ancestor,different],[volume,ancestor,home])
+}
+
+test "Windows practical protected namespace requires account home and system root" {
+    assert !win_protected_env_known("","",r#"C:\Windows"#)
+    assert !win_protected_env_known(r#"D:\Some Home"#,r#"D:\Profile"#,"")
+    assert !win_protected_env_known("","","")
+    assert win_protected_env_known("",r#"D:\Profile"#,r#"C:\Windows"#)
+    assert win_protected_env_known(r#"D:\Some Home"#,"",r#"C:\Windows"#)
+    assert win_protected_env_known(r#"D:\Some Home"#,r#"D:\Profile"#,r#"C:\Windows"#)
 }

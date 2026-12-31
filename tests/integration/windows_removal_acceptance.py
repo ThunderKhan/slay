@@ -564,6 +564,38 @@ class Suite:
         self.preserved(outside, out)
         print("PASS practical confirmed absent path no-op, non-directory ancestor refusal")
 
+    def practical_protected_env(self):
+        """Unknown protected namespaces must refuse even a generated ordinary target."""
+        case, root, target, marker, inside, outside, out = self.fixture("unknown-protected-env")
+        old = self.env
+        target_id = self.native.identity(target)
+        try:
+            # A Windows child may use USERPROFILE without HOME, or vice versa.
+            # Keep the actual SystemRoot and disposable account root for positives.
+            for missing in ({"home"}, {"userprofile"}):
+                self.env = {k: v for k, v in old.items() if k.casefold() not in missing}
+                self.rows(case, root, "--json", deletion=True, preview=True)
+                self.preserved(marker, inside)
+                self.preserved(outside, out)
+                assert self.native.identity(target) == target_id
+            for missing in ({"home", "userprofile"}, {"systemroot"}):
+                self.env = {k: v for k, v in old.items() if k.casefold() not in missing}
+                for preview in (True, False):
+                    self.rows(case, root, "--json", deletion=False, preview=preview)
+                    self.preserved(marker, inside)
+                    self.preserved(outside, out)
+                    assert self.native.identity(target) == target_id
+                    assert_no_stage(target.parent)
+                self.internal(case, target, False)
+                self.preserved(marker, inside)
+                self.preserved(outside, out)
+                assert self.native.identity(target) == target_id
+                assert names(target) == {"nested"}
+                assert names(target.parent) == {target.name}
+        finally:
+            self.env = old
+        print("PASS practical unknown home/system namespace refused; either known home variable works")
+
     def practical_short_home(self):
         """Do not create short names or change volume settings; query a generated one."""
         case, root, target, marker, inside, outside, out = self.fixture("short-home")
@@ -730,6 +762,7 @@ def main():
         if args.profile == "practical":
             assert args.recovery_probe is None, "practical policy has no private-quarantine recovery claim"
             suite.practical_policy()
+            suite.practical_protected_env()
             suite.practical_short_home()
             suite.practical_subst()
         elif args.recovery_probe is not None:

@@ -107,7 +107,7 @@ fn apply_edit(mut p: Panels) needs { std.sys.Fs, std.os.Libc, WinPathRemoval, Da
         // browsing; keep its original spelling in the editor for any retry.
         let valid = !text.is_empty() && (try { std.sys.Fs.lstat(text)?.kind is .Dir } catch { _ => false })
         if !valid { panel_error(mut p, "Expected an accessible directory as scan root"); return }
-        let verified = if path_based_removal() { verified_practical_root(text) } else { .None }
+        let verified: Option<str> = if path_based_removal() { verified_practical_root(text) } else { .None }
         let unverified = if path_based_removal() && verified.is_none() { text.clone() } else { "" }
         let path = if verified is .Some(exact) { exact } else { std.path.resolve(text) ?? "" }
         if path.is_empty() { panel_error(mut p, "Expected an accessible directory as scan root"); return }
