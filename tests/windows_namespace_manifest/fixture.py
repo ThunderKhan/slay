@@ -60,6 +60,8 @@ def run_reader(exe, handle, args=()):
         info = subprocess.STARTUPINFO(lpAttributeList={"handle_list": [handle]})
         process = subprocess.run([str(exe), str(handle), *args], startupinfo=info, close_fds=True,
                                  check=True, capture_output=True, text=True, timeout=20)
+        if args == ["--tree"] and process.stderr:
+            print(process.stderr.strip())
         return process.stdout.splitlines()
     finally:
         os.set_handle_inheritable(handle, False)
@@ -179,7 +181,7 @@ def native_links(n, path):
 def independently_compare_tree(lines, n, root, dir_paths, file_paths):
     root_id = n.identity(root)
     vol, lo, hi = struct.unpack("<QQQ", root_id)
-    assert lines[0] == f"parent:{vol}:{lo}:{hi}"
+    assert lines[0] == f"parent:{vol}:{lo}:{hi}", lines
     all_entries = dir_paths + file_paths
     expected = {}
     for p in all_entries:
