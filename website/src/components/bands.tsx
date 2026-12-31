@@ -381,7 +381,7 @@ function Command({ value, light = false }: { value: string; light?: boolean }) {
       command
       className={
         "inline-flex min-h-[34px] items-center gap-2 rounded-[7px] px-3 py-1.5 font-site-mono text-[14px]/5 tracking-normal [&_svg]:opacity-45 hover:[&_svg]:opacity-100 " +
-        (light ? "bg-[#f3f4f6]" : "bg-[#2a2d33]")
+        (light ? "bg-site-pale" : "bg-site-graphite-3")
       }
     />
   );
@@ -525,7 +525,7 @@ export function Security() {
             <i className="mt-1 size-3 shrink-0 bg-site-cobalt" />
             <div>
               Local filesystem, local decision
-              <p className="mt-1.5 mb-[5px] flex flex-wrap gap-x-2.5 rounded-[7px] bg-[#f3f4f6] px-3 py-2">
+              <p className="mt-1.5 mb-[5px] flex flex-wrap gap-x-2.5 rounded-[7px] bg-site-pale px-3 py-2">
                 <span className="text-site-ink-2">
                   Discovery → review → explicit approval
                 </span>
