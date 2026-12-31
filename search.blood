@@ -565,7 +565,7 @@ test "mixed UTF16 ranges split before remapping and ambiguous anchors refuse" {
         Row {path: "x😀y", reason: ""},
         Row {path: "x\nAy", reason: ""},
         Row {path: "x^y", reason: ""},
-        Row {path: "x$y", reason: ""},
+        Row {path: r#"x$y"#, reason: ""},
         Row {path: "xay", reason: ""}
     ]
     let s = Search {}
