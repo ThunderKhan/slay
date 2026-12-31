@@ -48,13 +48,12 @@ function Skyline() {
       preserveAspectRatio="xMidYMax slice"
       className="mt-[clamp(40px,4.9vw,70px)] h-[max(96px,10vw)] w-full"
     >
-      {ridge.map((height, x) => (
-        <path
-          key={x}
-          fill="currentColor"
-          d={`M${x * 8} ${144 - 8 * height}h6v6h-6ZM${x * 8} ${152 - 8 * height}h8.1V144h-8.1Z`}
-        />
-      ))}
+      {/* All columns share the same paint; a single deterministic compound path
+          keeps the imported ridge geometry without 180 SVG elements. */}
+      <path
+        fill="currentColor"
+        d={ridge.map((height, x) => `M${x * 8} ${144 - 8 * height}h6v6h-6ZM${x * 8} ${152 - 8 * height}h8.1V144h-8.1Z`).join("")}
+      />
     </svg>
   );
 }
