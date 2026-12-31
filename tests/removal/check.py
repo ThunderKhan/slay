@@ -115,37 +115,37 @@ pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } f
     std.sys.Fs.rename(root, "$root-old")?
     std.sys.Fs.rename("$root-alt", root)?
     std.sys.Fs.rename("$root-old/node_modules", target)?
-    assert !remove_checked(root, target, old, false)
+    assert !linux_remove_checked(root, target, old, false)
     fixture_checkpoint("ancestor-swap-refused")?
     std.sys.Fs.rename(target, "$root-old/node_modules")?
     std.sys.Fs.rename(root, "$root-alt")?
     std.sys.Fs.rename("$root-old", root)?
     fixture_checkpoint("ancestor-restored")?
     let fresh = identity(target)
-    assert remove_checked(root, target, fresh, true)
+    assert linux_remove_checked(root, target, fresh, true)
     assert std.sys.Fs.exists("$target/nested/item")?
     fixture_checkpoint("dry-run")?
-    assert !remove_checked(root, root, identity(root), false)
+    assert !linux_remove_checked(root, root, identity(root), false)
     fixture_checkpoint("root-refused")?
-    assert !remove_checked(root, "$root/../work/node_modules", old, false)
+    assert !linux_remove_checked(root, "$root/../work/node_modules", old, false)
     fixture_checkpoint("dot-refused")?
-    assert !remove_checked(root, "$root/link", identity("$root/link"), false)
+    assert !linux_remove_checked(root, "$root/link", identity("$root/link"), false)
     fixture_checkpoint("link-refused")?
     std.sys.Fs.rename(target, "$root/saved")?
     std.sys.Fs.rename("$root/replacement", target)?
-    assert !remove_checked(root, target, old, false)
+    assert !linux_remove_checked(root, target, old, false)
     fixture_checkpoint("stale-target-refused")?
     let current = identity("$root/saved")
-    assert remove_checked(root, "$root/saved", current, false)
+    assert linux_remove_checked(root, "$root/saved", current, false)
     assert !std.sys.Fs.exists("$root/saved")?
     fixture_checkpoint("approved-removal")?
-    assert !remove_checked(root, "$root/saved", current, false)
+    assert !linux_remove_checked(root, "$root/saved", current, false)
     fixture_checkpoint("absent-retry-refused")?
     // A new object was allocated while the old directory still existed.
     // Recreate its name, then retry with the old approval identity.
     std.sys.Fs.rename("$root/retry", "$root/saved")?
     fixture_checkpoint("recreated-name")?
-    assert !remove_checked(root, "$root/saved", current, false)
+    assert !linux_remove_checked(root, "$root/saved", current, false)
     assert std.sys.Fs.exists("$root/saved/retry-marker")?
     fixture_checkpoint("stale-recreated-refused")?
     std.sys.Stdio.write_out("ok\n")?
@@ -242,7 +242,7 @@ pub fn main() needs { std.sys.Fs, std.os.Libc, std.sys.Random, std.sys.Stdio } f
     provide { LinuxRename } {
     let root = std.path.resolve("work")?
     let target = "$root/cache"
-    assert !remove_checked(root, target, identity(target), false)
+    assert !linux_remove_checked(root, target, identity(target), false)
     }
 }
 ''')
