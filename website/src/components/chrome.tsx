@@ -183,10 +183,10 @@ export function Footer() {
             {Object.entries(columns).map(([title, links]) => (
               <div key={title}>
                 <h2 className="font-semibold">{title}</h2>
-                <ul className="mt-3 flex flex-col gap-3 text-site-ink-2">
+                <ul className="mt-3 flex flex-col gap-3 text-site-ink-2 max-[900px]:mt-0 max-[900px]:gap-0">
                   {Object.entries(links).map(([l, u]) => (
                     <li key={l}>
-                      <Link className="hover:text-site-ink" href={u}>
+                      <Link className="hover:text-site-ink max-[900px]:flex max-[900px]:min-h-11 max-[900px]:items-center" href={u}>
                         {l}
                       </Link>
                     </li>
