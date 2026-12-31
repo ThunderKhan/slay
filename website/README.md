@@ -22,4 +22,4 @@ Optional browser QA settings:
 - `SLAY_SCREENSHOTS`: existing writable parent directory (default: the operating system's temporary directory). Each run prints its own unique screenshot subdirectory; that run's images stay separate from earlier or parallel runs.
 - `SLAY_CHROMIUM`: path to an existing local Chromium executable; omit to use Playwright's installed Chromium.
 
-Run without `-O` or `PYTHONOPTIMIZE` so the smoke-test assertions remain enabled. This check exercises 1440px, 390px and 320px screens, synchronized platform tabs and clipboard, output tabs, benchmark selector, local navigation, image loading and overflow. It does not run Slay or modify filesystem data.
+Run without `-O` or `PYTHONOPTIMIZE` so the smoke-test assertions remain enabled. This check exercises 1440px, 390px and 320px screens, synchronized platform tabs and clipboard, output tabs, benchmark selector, local navigation, image loading and overflow. It does not execute SLAY or scan or remove your files. It writes QA screenshots only to its own run directory.

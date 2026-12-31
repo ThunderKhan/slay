@@ -1,0 +1,30 @@
+# requesting-code-review — independent scoped handoff and acceptance review
+
+Read the complete [pinned Dua Studio requesting-code-review skill](https://github.com/ThunderKhan/dua-studio/blob/c2fc3c756c7ecfb97a51db1412050cfadb475b69/.agents/skills/12-code-review/requesting-code-review/SKILL.md) (blob `68d338a58ecdd8b77bfbb519b781ef223dbbb842`) and its complete reviewer prompt template (blob `6d358b5d7d450c83cacbe450b7dbd4e673b694ad`). This assignment is itself a bounded independent reviewer seat among the user's six existing workers; no additional subagent, external maintainer notification, request/comment/PR, or shared checkout/ref action. No private session history or unrelated records needed.
+
+## Review handoff
+
+- **Description:** last accepted debugging category is a documentation/evidence review of the actual verified SLAY website and QA; no new runtime defect warranted another change.
+- **Requirements:** the user-approved actual Prized-source landing composition in `website/`, honest local native preview and benchmark constraints, one skill per worker and ordered categories on one branch. Reference current [tracker](../README.md), [design](../../design.md), and [project requirements](../../AGENTS.md). This is website-only, not native completion or publication.
+- **Exact range:** base accepted testing metadata `01c674cee1c8c46f5035801c31cabe1f81c0b620`; reviewed head `155e3a651ca6c77d70683578dccd870161d2ef58` including seven debugging ledgers and its acceptance tracker. Read-only recursive Git snapshots (paths, modes, SHAs) rather than moving any checkout. Base 260 blobs → head 267, seven new files plus one changed index; **259 other blobs unchanged** across this precise range; no deletions. All 71 non-website blobs unchanged. The earlier accepted pre-index debugging checkpoint comparison retains 260 unchanged underlying blobs, as described in tracker; distinguish inclusion of tracker update in this range. Exact runtime/QA/assets/config/package lock all unchanged.
+
+## Strengths
+
+- The prior category has real independent review rather than a self-assessed “looks right”: coordinator accepted exact integrated `31c58d7be555c6c915dfd660ecb50145dc6f3172` after separate reviewer tree/AST, current dependency/config/assets, lint/types/static build and actual Chromium smoke at 1440/390/320. 36 fresh installer copies from both panels, exact script hashes, selected evidence destinations, failure/retry and isolated output handling. This peer performed source/AST acceptance; real browser verification was performed independently by the other worker, not inferred from that source check.
+- Concrete problem diagnosis was passed with exact source/candidate Git blobs, cause and tests. In [break-ui](../10-testing/break-ui.md), actual local wordmark abort reproduced visible branding loss; the coordinator approved only the error fallback, a separate reviewer built/reran normal and failed cases, verified nine normal pixel-identical crops, and added a durable [red/green TDD regression](../10-testing/tdd.md). An initial relative-src selector false negative was traced to Next hydration normalization, not mistaken for a logo regression. [Regression hunt](../11-debugging/regression-hunt.md) independently added four actual 404 cases at 320/390, 200% root, normal/forced colors and verified actual painted ink rather than misclassifying a typography Range box. Source, layout, accessible home names and native terminal truth retained.
+- Current [post-patch validation](../11-debugging/post-patch-validation.md) explicitly adjudicates genuine runtime defect versus test blind spots, precise scope, independently tested negative controls, and limitations. Prior wrong-report/guide href mutants and a no-op clipboard control specifically fail the strengthened assertions, not setup. No duplicate reviewer fan-out or new workflow required to understand already verified evidence.
+
+## Issues — severity and scope
+
+- **Critical:** no demonstrated new critical website issue within this exact metadata/verified-runtime change range.
+- **Important known follow-up, outside this range:** locked Next.js advisory already recorded in [dependency upgrade](../08-architecture/dependency-upgrade.md), pending separately scoped security-category assessment. Do not assert security immunity from static architecture or waive a genuine proven issue. No dependency change in current range. Website's source-preview publication and native-release approvals remain separate.
+- **Minor / residual validation limit:** local test request guard blocks direct wrong-origin requests and detects redirect drift; it does not guarantee no network request from an untrusted redirect. Already documented; use only disposable trusted static loopback export. Physical-device, other-browser and actual assistive-speech coverage not certified. These are honest evidence limits, not newly introduced failures.
+
+## Declined / outside explicit scope
+
+- Native core removal, installer execution and release tickets: user asked website first, verified scope excludes 71 core blobs.
+- New UI designs, external reviewer/prerequisite installation or PR request: existing actual Prized source and six-reviewer method are hard constraints, no need to expand them.
+- New full browser build solely for seven documentation ledgers: the exact runtime/test/assets and already accepted independent evidence have not changed; no fresh run claimed. Future actual runtime changes still require independent build/replay.
+- All remaining category correctness and release readiness: pending reviews must be separately performed; no extrapolation from 153/256 checkpoint.
+
+**Assessment:** ready to continue the scoped ordered audit; **not a main-merge or release authorization**. Current accepted code remains unchanged and no unfixed introduced blocker is demonstrated within this range. A separate final whole-branch review and remaining category gates are required before any publication decision. No new source/dependency/runtime edit, extra worker, external request, user question, ref or main operation.
