@@ -2,7 +2,7 @@
 
 Scope: existing Prized-source SLAY website in `website/`, not a new design or core engine rewrite. Source catalogue: [ThunderKhan/dua-studio @ c2fc3c7](https://github.com/ThunderKhan/dua-studio/tree/c2fc3c756c7ecfb97a51db1412050cfadb475b69/.agents/skills). Six parallel reviewers, one skill each; categories processed sequentially; shared branch only. Each record identifies applicable guidance, actual finding, targeted verified fix/evidence or reason no change. No external services or unreviewed executable instructions; no forced changes for unrelated technologies.
 
-Current checkpoint: **146 / 256** skills individually reviewed and ten categories verified. Design21 exact `12a8437`, anti-slop11 `9482ee7`, typography/color8 `0455379`, motion18 `10862f6`, UI/UX21 `4ebd3fae`, frontend17 `77f74db3`, backend16 `a9ba481`, architecture6 `3f2eb28b`, engineering15 `d3f89532`, testing13 exact `31c58d7be555c6c915dfd660ecb50145dc6f3172`. Independent testing acceptance verified all 189 website hashes, 13 ledgers, lint/type/static production build and complete integrated browser smoke at 1440/390/320 (36 actual fresh installer copies, both panels/modes, keyboard/navigation, async ordering, stale-link/benchmark regression checks and denial/manual recovery). Direct off-origin requests blocked, redirect drift detected (not a network sandbox), scoped loopback config and screenshot isolation verified. Missing-wordmark fallback restores visible accessible branding on real failed asset; healthy logo crops pixel-identical, all other runtime preserved. No installer execution, new dependencies, native core changes or main release. Debugging next.
+Current checkpoint: **153 / 256** skills individually reviewed and eleven categories verified. Design21 exact `12a8437`, anti-slop11 `9482ee7`, typography/color8 `0455379`, motion18 `10862f6`, UI/UX21 `4ebd3fae`, frontend17 `77f74db3`, backend16 `a9ba481`, architecture6 `3f2eb28b`, engineering15 `d3f89532`, testing13 `31c58d7`, debugging7 exact `55fa1fde1afe65fdc4f72b9a46862d299f2666be`. Debugging acceptance: seven exact ledgers and 30 local links; all 260 other blobs unchanged vs previous audit checkpoint. Actual previous causes distinguished from controlled mutants and harness false positives. Four additional real 404 wordmark checks with 200% text at 320/390, normal and forced colors, retained readable contained branding and functioning controls. Exact prior production/browsing proof remains valid, no further runtime patch warranted. No dependency, native or release changes. Code review next.
 
 | Category | Skill count | Review status |
 | --- | ---: | --- |
@@ -16,8 +16,8 @@ Current checkpoint: **146 / 256** skills individually reviewed and ten categorie
 | 08-architecture | 6 | 6 — verified; [individual records](08-architecture/) |
 | 09-engineering | 15 | 15 — verified; [individual records](09-engineering/) |
 | 10-testing | 13 | 13 — verified; [individual records](10-testing/) |
-| 11-debugging | 7 | 0 — in progress |
-| 12-code-review | 11 | 0 — queued |
+| 11-debugging | 7 | 7 — verified; [individual records](11-debugging/) |
+| 12-code-review | 11 | 0 — in progress |
 | 13-security | 13 | 0 — queued |
 | 14-database | 5 | 0 — queued |
 | 15-performance | 7 | 0 — queued |
