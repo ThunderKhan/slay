@@ -49,7 +49,8 @@ fn tree_visit(h:u64,depth:u64,volume:u64,mut dirs:Vec<TreeDirectory>,mut entries
         if handles.len()>=128 {reasons.push("entry cap"); return false }
         let .Some(child)=relative_open(h,row) else {reasons.push("relative open"); return false }
         handles.push(child)
-        if !attached(child,row,m.parent) {reasons.push("attachment metadata");return false}
+        let err=attachment_error(child,row,m.parent)
+        if !err.is_empty() {reasons.push("attachment metadata: $err");return false}
         let links=link_count(child)
         if links==0 {reasons.push("unknown link count");return false}
         // These are exact entry attachments; directory-ID duplication
