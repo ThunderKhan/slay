@@ -8,6 +8,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 <!-- END:nextjs-agent-rules -->
 
+## Task references
+
+- **Visual components and interaction:** read [theme](design.md#1-visual-theme-and-atmosphere), [palette](design.md#2-color-palette-and-roles) and [component guidance](design.md#4-component-styling-and-geometry) for the affected areas. Typography and responsive checks below still apply.
+- **Install commands, output examples, platform or benchmark claims:** read [product and release boundaries](design.md#6-product-and-release-boundaries) and the [website README](README.md); follow their pinned evidence links for the claim or literal being changed.
+- **Source fidelity:** consult [source import audit](SOURCE_IMPORT.md) when comparing the imported Prized implementation; its import hashes are historical, not current. **Verification:** use the [website README](README.md) for build and local browser QA, and the [audit index](skill-audit/README.md) for exact verified checkpoints and scoped evidence. Record checks and limitations for the changed behavior.
+
 ## Typography and spacing
 
 Read [design.md](design.md#3-typography-rules) and its [responsive rhythm](design.md#5-layout-principles-and-responsive-rhythm) before editing the landing page. Preserve the imported Prized composition and SLAY identity.
