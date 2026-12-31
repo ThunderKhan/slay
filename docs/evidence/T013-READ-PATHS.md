@@ -64,6 +64,24 @@ and both the pinned API and real Blood bridge run those tests on each native
 family CI runner, as well as the actual typed consumer. This is scoped to
 valid Unicode names; arbitrary invalid UTF-8 POSIX bytes are not a new claim.
 
+### Native Windows failure under investigation
+
+Exact first hosted revision `9fb1a25f320eea17193dc5d244f3bf2f81de3081`,
+[CI run 52958262147](https://github.com/ThunderKhan/slay/actions/runs/52958262147),
+passed Linux, pinned Linux reference and macOS, but failed Windows native
+consumer: U+E000 was selected by Slay whereas actual Node `readdirSync`
+selected U+10000 first, both at the same timestamp. The Windows pinned API
+step had not yet run. This is a real unresolved native ordering gap.
+
+[Node v24.24.0 Windows libuv scandir](https://github.com/nodejs/node/blob/v24.24.0/deps/uv/src/win/fs.c#L1418-L1592)
+retains native directory enumeration order; it does not sort UTF-16 strings.
+[Blood SystemFs.list](https://github.com/anomalyco/blood/blob/v0.0.26/std/sys/fs.blood#L560-L573)
+explicitly sorts by UTF-8 name. A generic Windows UTF-16 sort is not justified.
+The diagnostic-only follow-up builds a standalone read-only raw listing probe
+and compares actual Node sync/async order, frozen newest API, and Blood
+`DirFd.list_dir` ordering for mixed Unicode, case, nesting and multiple raw
+batches before changing production code. Results pending. No test is skipped.
+
 ## Local verification and integration gate
 
 - `blood check --frozen`, `blood build --frozen`, `blood test --frozen`:
