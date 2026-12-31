@@ -105,8 +105,8 @@ export function Header({ path = "/" }) {
             <span className="max-sm:hidden">
               SLAY is in development. Follow the native integration work.
             </span>
-            <span className="sm:hidden">SLAY development preview.</span>
-            <span className="inline-flex items-center gap-1.5 font-medium whitespace-nowrap text-white">
+            <span className="sm:hidden max-[375px]:flex-[1_1_0%]">SLAY development preview.</span>
+            <span className="inline-flex items-center gap-1.5 font-medium whitespace-nowrap text-white max-[375px]:whitespace-normal">
               Follow progress
               <ArrowRight
                 size={13}
