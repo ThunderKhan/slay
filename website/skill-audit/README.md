@@ -2,7 +2,7 @@
 
 Scope: existing Prized-source SLAY website in `website/`, not a new design or core engine rewrite. Source catalogue: [ThunderKhan/dua-studio @ c2fc3c7](https://github.com/ThunderKhan/dua-studio/tree/c2fc3c756c7ecfb97a51db1412050cfadb475b69/.agents/skills). Six parallel reviewers, one skill each; categories processed sequentially; shared branch only. Each record identifies applicable guidance, actual finding, targeted verified fix/evidence or reason no change. No external services or unreviewed executable instructions; no forced changes for unrelated technologies.
 
-Current checkpoint: **58 / 256** skills individually reviewed. Design 21 exact `12a8437`, anti-slop 11 exact `9482ee7`, typography/color 8 exact `0455379`, motion 18 exact `10862f6caa8539f4b696c927178a628ad3f8da16` verified. Production build, actual mobile/desktop/200% reflow, keyboard and focus, no-JS/reduced-motion/forced-colors, exact command clipboard. Motion: transform-driven benchmark preserves proportions, shimmer paused offscreen, focused reveal visible, menu closes on navigation. Original Prized structure, SLAY identity and truthful claims remain authoritative. Separate requested [one-command preview](one-command-preview.md) and [matched benchmark](install-preview-benchmark-consistency.md) verified; not additional catalog skills.
+Current checkpoint: **79 / 256** skills individually reviewed. Design 21 exact `12a8437`, anti-slop 11 exact `9482ee7`, typography/color 8 exact `0455379`, motion 18 exact `10862f6`, UI/UX 21 exact `4ebd3fae85665f2a8cc257a1aeb8074b265c26bd` verified. Exact 121 website blobs, production build and 16/16 integrated browser checks; accessible operating-system/output panels, mobile menu geometry/history, visible retry/manual copy, real full-size terminal capture, paired benchmark announcement, native link focus, plain-language folder profiles, literal command translation protection. 100/200% desktop/mobile/reduced/forced controls tested. Original Prized composition, SLAY identity and factual claims remain authoritative. Separate requested one-command preview is verified; shorter launcher is being independently tested, not an additional catalog skill.
 
 | Category | Skill count | Review status |
 | --- | ---: | --- |
@@ -10,8 +10,8 @@ Current checkpoint: **58 / 256** skills individually reviewed. Design 21 exact `
 | 02-anti-slop | 11 | 11 — verified; [individual records](02-anti-slop/) |
 | 03-typography-color | 8 | 8 — verified; [individual records](03-typography-color/) |
 | 04-motion | 18 | 18 — verified; [individual records](04-motion/) |
-| 05-ui-ux | 21 | 0 — in progress |
-| 06-frontend | 17 | 0 — queued |
+| 05-ui-ux | 21 | 21 — verified; [individual records](05-ui-ux/) |
+| 06-frontend | 17 | 0 — in progress |
 | 07-backend | 16 | 0 — queued |
 | 08-architecture | 6 | 0 — queued |
 | 09-engineering | 15 | 0 — queued |
