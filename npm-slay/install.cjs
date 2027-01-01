@@ -35,6 +35,9 @@ function prefixCheck(prefix){
  }
  return bin;
 }
+// Match npm bin-links' deterministic hashbang normalization before packing,
+// so the verified bytes are already the bytes that npm installs.
+function canonicalLauncher(source){return source.replace(/^(#![^\n]+)\r\n/,'$1\n');}
 function isExpectedWindowsShim(text){return text.split(String.fromCharCode(92)).join('/').toLowerCase().includes('node_modules/@thunderkhan/slay/npm-slay/slay.cjs');}
 function verifyPermanent(prefix,stage,files,cwd){
  const bin=win?prefix:p.join(prefix,'bin'),pkg=p.join(prefix,...(win?[]:['lib']),'node_modules',...name.split('/'));
@@ -72,7 +75,7 @@ function main(){
     const stage=p.join(tmp,'package');fs.mkdirSync(stage,{mode:0o700});
     run([p.join(__dirname,'setup.cjs'),stage],stage);
     fs.mkdirSync(p.join(stage,'npm-slay'));
-    fs.copyFileSync(p.join(__dirname,'slay.cjs'),p.join(stage,'npm-slay','slay.cjs'));
+    fs.writeFileSync(p.join(stage,'npm-slay','slay.cjs'),canonicalLauncher(fs.readFileSync(p.join(__dirname,'slay.cjs'),'utf8')));
     fs.chmodSync(p.join(stage,'npm-slay','slay.cjs'),0o755);
     const files=['npm-slay/slay.cjs',...['slay'+(win?'.exe':''),'LICENSE','NOTICE.md','USAGE.md','BLOOD-LICENSE','BLOOD-THIRD-PARTY-NOTICES.md','BLOOD-UNICODE-LICENSE.txt','verified.json'].map(n=>'.slay-native/'+n)];
     fs.writeFileSync(p.join(stage,'package.json'),JSON.stringify({name,version,private:true,license:'MIT',bin:{slay:'npm-slay/slay.cjs'},files,engines:{node:'>=22.15'}}));
@@ -86,5 +89,5 @@ function main(){
  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
  return 0;
 }
-module.exports={prefixCheck,verifyPermanent,isExpectedWindowsShim};
+module.exports={prefixCheck,verifyPermanent,isExpectedWindowsShim,canonicalLauncher};
 if(require.main===module){try{process.exitCode=main();}catch(e){console.error('SLAY: '+e.message);process.exitCode=1;}}
