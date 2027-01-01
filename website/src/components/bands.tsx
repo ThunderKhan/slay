@@ -478,7 +478,7 @@ java
                           <Mark index={i} className="size-5" />
                         </span>
                         <Link
-                          href="https://github.com/ThunderKhan/slay/blob/720ff8f9668ac4c7c8050a9ef7b3e59a90721311/docs/contract.md"
+                          href="https://github.com/ThunderKhan/slay/blob/57a1b92db217defad6b85bb2efaf85bf829ea79a/docs/contract.md"
                           className="font-semibold underline-offset-3 hover:underline"
                         >
                           {name}
@@ -507,7 +507,7 @@ export function Security() {
             A match is not permission to remove.
           </h2>
           <p className="mt-7 text-site-lede text-pretty text-site-ink-2">
-            Scanning does not delete files. In the preview installed here, Linux has guarded cleanup. macOS and Windows can scan, but not remove folders.
+            Scanning does not delete files. Linux has guarded cleanup. On macOS and Windows, remove only from trusted, user-owned idle local workspaces (fixed NTFS on Windows). Cleanup is permanent, can be partial, and cannot guarantee recovery after failures or concurrent changes.
           </p>
         </div>
         <div className="min-w-0">
@@ -535,7 +535,7 @@ export function Security() {
                 <span className="text-site-ink-2">
                   Discovery → review → explicit approval
                 </span>
-                → guarded removal on Linux
+                → platform-specific cleanup
               </p>
             </div>
           </div>

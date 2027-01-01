@@ -6,7 +6,16 @@ import { ArrowRight } from "lucide-react";
 // Separate observed 64-project/full-stat/warm strata; never pool hosts or builds.
 const runs = [
   {
-    label: "Preview",
+    label: "Native",
+    revision: "57a1b92",
+    shortHost: "EPYC",
+    host: "AMD EPYC 9V45 · Azure",
+    slayMs: 4.48,
+    npkillMs: 231.49,
+    report: "https://github.com/ThunderKhan/slay/blob/947fa6aeea3e02647142d3b7d1579ea2108e99c9/docs/evidence/T014_57A1B92_RESULTS.md",
+  },
+  {
+    label: "Earlier",
     revision: "720ff8f",
     shortHost: "Xeon",
     host: "Intel Xeon 6975P-C · AWS",
@@ -121,7 +130,7 @@ export function Estimate() {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
           <p className="max-w-[26rem] text-site-ink-2">
-            Paired Linux full-stat warm scans of 64 disposable projects, including process startup. Builds and runners are reported separately; linked reports include first-touch and deeper workloads. Not a universal or cold-device claim.
+            Paired Linux full-stat warm scans of 64 disposable projects, including process startup. Builds and runners are reported separately; linked reports include first-touch and deeper workloads. Native executable timings; the npm launcher adds Node startup and digest verification. Not a universal or cold-device claim.
           </p>
           <Link
             href={run.report}
@@ -142,8 +151,8 @@ export function Estimate() {
 
 const regions = [
   ["Linux", "x86-64", "Guarded cleanup", Terminal],
-  ["macOS", "arm64", "Read-only", Apple],
-  ["Windows", "x86-64", "Read-only", Grid2X2],
+  ["macOS", "arm64", "Local cleanup", Apple],
+  ["Windows", "x86-64", "Local NTFS cleanup", Grid2X2],
 ] as const;
 export function Regions() {
   return (
@@ -152,7 +161,7 @@ export function Regions() {
         {regions.map(([name,,,Icon])=><div key={name} className="flex min-h-[80px] items-center justify-center rounded-[9px] bg-site-pale text-site-cobalt"><Icon size={32} strokeWidth={1.3}/></div>)}
       </div>
       <div className="border-t border-site-rule pt-3 min-[1100px]:-mt-2">
-        <ul id="platforms" aria-label="Pinned preview platform support" tabIndex={-1} className="grid w-[min(480px,100%)] grid-cols-[repeat(auto-fit,minmax(min(96px,100%),1fr))] gap-x-2 gap-y-3 min-[1100px]:flex min-[1100px]:w-full min-[1100px]:justify-between">
+        <ul id="platforms" aria-label="Source preview platform support" tabIndex={-1} className="grid w-[min(480px,100%)] grid-cols-[repeat(auto-fit,minmax(min(96px,100%),1fr))] gap-x-2 gap-y-3 min-[1100px]:flex min-[1100px]:w-full min-[1100px]:justify-between">
           {regions.map(([name, code, support, Icon]) => (
             <li className="min-w-0 min-[1100px]:w-[100px]" key={name}>
               <div className="mb-2 flex min-h-[80px] items-center justify-center rounded-[9px] bg-site-pale text-site-cobalt @min-[calc(288px+1rem)]:hidden" aria-hidden="true"><Icon size={32} strokeWidth={1.3}/></div>

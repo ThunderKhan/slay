@@ -8,6 +8,12 @@ unreviewed draft. Once a release is approved, provide its official repository
 release location, exact version/source revision, native archive and an expected
 SHA-256 obtained from a trusted release channel.
 
+## Current GitHub source preview (requires a build toolchain)
+
+Main includes `npx ThunderKhan/slay install`, which builds the pinned native runtime and installs it through an existing user-owned npm global bin on PATH. Follow the [npx installer guide](../npm-slay/README.md) for prerequisites, reviewed source reference, platform limits and uninstall. This is a development source preview, not a registry package or binary release.
+
+The remaining sections describe the separate verified local archive route and future release templates; do not confuse them with the source preview.
+
 ## One local install command
 
 The OS-native installer runs from a **trusted matching source checkout** after

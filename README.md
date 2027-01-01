@@ -30,25 +30,34 @@
 
 Development dependencies, virtual environments, build artifacts and caches can accumulate long after you stop working on a project. Slay finds them, measures their disk allocation and modification age, and gives you one place to decide what to keep.
 
-It is an original native implementation of the [npkill](https://github.com/voidcosmos/npkill) workflow, built in [Blood](https://github.com/anomalyco/blood). The standalone executable does not require Node.js.
+It is an original native implementation of the [npkill](https://github.com/voidcosmos/npkill) workflow, built in [Blood](https://github.com/anomalyco/blood). The standalone executable does not require Node.js; the npx install route includes a Node launcher.
 
 - **Find** — discover folders using 20 built-in ecosystem profiles, custom target names, marker rules and exclusions.
 - **Review** — filter results, compare modification ages, inspect sensitive paths, and select the exact folders to review.
 - **Reclaim** — preview a cleanup first. Approve only the paths you intend to remove. Linux uses staged cleanup; macOS and Windows use the narrower local-workspace policy described below.
 - **Automate** — consume versioned JSON or newline-delimited results, or use the typed RxJS-compatible Node adapter.
 
-**Status:** development candidate, not an official release. The [verified native runtime](https://github.com/ThunderKhan/slay/tree/57a1b92db217defad6b85bb2efaf85bf829ea79a) and the [pinned source preview](docs/PREVIEW_INSTALL.md) are **different builds**. The preview installs `720ff8f`: it scans on all three platforms, but only Linux can remove folders. Building `57a1b92` gives the [platform behavior below](#platform-support). No binary release or public npm package is advertised here.
+**Status:** source preview available from main, not an official binary or npm registry release. The npx installer builds the [verified native runtime](https://github.com/ThunderKhan/slay/tree/57a1b92db217defad6b85bb2efaf85bf829ea79a). The [older pinned source preview](docs/PREVIEW_INSTALL.md) builds 720ff8f and supports removal only on Linux. The npx preview has the [platform behavior below](#platform-support).
 
 ## Quick start
 
-### 1. Build from source
+### 1. Install from GitHub
+
+```sh
+npx ThunderKhan/slay install
+slay --version
+```
+
+Then type `slay` in your terminal. The installer runs from GitHub's current main and builds the exact verified native runtime locally; it is not a registry package. Requires Node 22.15+, npm/npx, Python 3.12+, Git, curl, Clang 16+ and a suitable linker/SDK, plus a user-owned npm global bin directory already on PATH. The compiler download is about 128–145 MB. See the [installer guide](npm-slay/README.md) for the full prerequisites, immutable installer reference, platform-specific notes and uninstall (`npm uninstall -g @thunderkhan/slay`).
+
+### Alternative: build the standalone executable from source
 
 Install [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) and Clang 16 or newer. The verified Linux development build uses Clang 19. There is no official binary or npm release yet.
 
-Clone the candidate and select the exact application revision covered by this README:
+Clone the repository and select the exact application revision covered by this README:
 
 ```sh
-git clone --branch edith/slay-integration https://github.com/ThunderKhan/slay.git
+git clone https://github.com/ThunderKhan/slay.git
 cd slay
 git checkout --detach 57a1b92db217defad6b85bb2efaf85bf829ea79a
 blood pkg fetch
@@ -73,7 +82,7 @@ blood build --frozen --release -o slay.exe
 
 ### 2. Find disposable folders
 
-Try a small generated fixture first. These commands print candidate metadata without changing it.
+Try a small generated fixture first. These commands print candidate metadata without changing it. If you built the standalone executable instead of installing via npx, use `./slay` on POSIX or `.\slay.exe` on Windows wherever the examples say `slay`.
 
 **Linux / macOS**
 
@@ -81,7 +90,7 @@ Try a small generated fixture first. These commands print candidate metadata wit
 demo=$(mktemp -d)
 mkdir -p "$demo/alpha/node_modules" "$demo/beta/node_modules"
 printf 'disposable fixture\n' > "$demo/alpha/node_modules/fixture.txt"
-./slay -d "$demo" -t node_modules --json --include-sensitive
+slay -d "$demo" -t node_modules --json --include-sensitive
 ```
 
 **Windows (PowerShell)**
@@ -89,7 +98,7 @@ printf 'disposable fixture\n' > "$demo/alpha/node_modules/fixture.txt"
 ```powershell
 $demo = Join-Path $env:TEMP ("slay-demo-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path "$demo\alpha\node_modules" -Force | Out-Null
-.\slay.exe -d $demo -t node_modules --json --include-sensitive
+slay -d $demo -t node_modules --json --include-sensitive
 ```
 
 The fixture uses `--include-sensitive` so the demo's temporary location does not hide its results. On a real scan, leave that option off unless you have reviewed the risks. Start with a specific project directory instead of a home directory or disk root.
@@ -99,7 +108,7 @@ The fixture uses `--include-sensitive` so the demo's temporary location does not
 On Linux, launch the terminal in dry-run mode on the same fixture:
 
 ```sh
-./slay -d "$demo" -t node_modules --include-sensitive --dry-run
+slay -d "$demo" -t node_modules --include-sensitive --dry-run
 ```
 
 | Key | Action |
@@ -116,10 +125,10 @@ On Linux, launch the terminal in dry-run mode on the same fixture:
 A non-interactive Linux dry run uses the same guarded preview:
 
 ```sh
-./slay -d "$demo" -t node_modules --include-sensitive -D -y --dry-run
+slay -d "$demo" -t node_modules --include-sensitive -D -y --dry-run
 ```
 
-Keep `--dry-run` when testing. Removing it from that batch command authorizes permanent deletion. For the older source preview, macOS and Windows are scan-only; use the read-only JSON example instead.
+Keep `--dry-run` when testing. Removing it from that batch command authorizes permanent deletion. For the older 720ff8f source preview, macOS and Windows remain scan-only; the npx build supports only the scoped local-workspace cleanup described below.
 
 [All targets, configuration, filters and API options →](docs/contract.md)
 
@@ -155,7 +164,7 @@ See the [adapter contract](adapter/index.ts), [compatibility evidence](docs/evid
 | Native removal | Staged guard | Trusted idle local workspace | Trusted idle workspace, fixed local NTFS |
 | Clean install / uninstall | Verified rehearsal | Verified rehearsal | Verified rehearsal |
 
-These results apply to native source `57a1b92`, not every build or filesystem. All nine native CI, distribution and shell-completion jobs passed for that revision. See the [checks, exact executable hashes and fixture limitations](https://github.com/ThunderKhan/slay/blob/947fa6aeea3e02647142d3b7d1579ea2108e99c9/docs/evidence/T014_57A1B92_RESULTS.md#3-exact-native-distribution-and-revised-acceptance). The assembled release candidate still needs its own checks. The website's pinned preview remains read-only on macOS and Windows.
+These results apply to native source `57a1b92`, not every build or filesystem. All nine native CI, distribution and shell-completion jobs passed for that revision. See the [checks, exact executable hashes and fixture limitations](https://github.com/ThunderKhan/slay/blob/947fa6aeea3e02647142d3b7d1579ea2108e99c9/docs/evidence/T014_57A1B92_RESULTS.md#3-exact-native-distribution-and-revised-acceptance). The npx installer builds locally, checks the installed package, and verifies the native version with its own tests. The older 720ff8f source-preview launcher remains read-only on macOS and Windows.
 
 ## Measured evidence
 
@@ -168,7 +177,7 @@ Read-only, startup-inclusive CLI completion times on generated Linux projects, u
 | 64 projects, fresh-mounted ext4 fixture | 24.41 ms | 277.58 ms |
 | 256 projects, fresh-mounted ext4 fixture | 178.25 ms | 393.85 ms |
 
-Across both studies, all 103,680 candidate observations matched in 800 process invocations. At 256 projects on the fresh mount, SLAY's 95th percentile was **slower** (615.62 vs 405.32 ms). These measure scan completion, not deletion, and a fresh-mounted filesystem is not a physically cold drive. [Method, raw observations, uncertainty and limitations](https://github.com/ThunderKhan/slay/blob/947fa6aeea3e02647142d3b7d1579ea2108e99c9/docs/evidence/T014_57A1B92_RESULTS.md).
+Across both studies, all 103,680 candidate observations matched in 800 process invocations. At 256 projects on the fresh mount, SLAY's 95th percentile was **slower** (615.62 vs 405.32 ms). These native executable timings exclude Node launcher startup and digest verification. They measure scan completion, not deletion, and a fresh-mounted filesystem is not a physically cold drive. [Method, raw observations, uncertainty and limitations](https://github.com/ThunderKhan/slay/blob/947fa6aeea3e02647142d3b7d1579ea2108e99c9/docs/evidence/T014_57A1B92_RESULTS.md).
 
 ## Safety and limits
 
