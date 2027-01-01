@@ -237,16 +237,16 @@ with sync_playwright() as pw:
     assert page.get_by_role('region',name='Announcement').count()==0
     assert page.locator('header').bounding_box()['y']==0
     assert page.locator('head meta[property="og:title"]').get_attribute('content')=="SLAY — Find what takes up space. Keep what matters."
-    assert page.locator('head meta[property="og:image"]').get_attribute('content')=='https://slay-cli.vercel.app/assets/social-card.png'
+    assert page.locator('head meta[property="og:image"]').get_attribute('content')=='https://slay-cli.vercel.app/assets/social-card.jpg'
     assert page.locator('head meta[name="twitter:card"]').get_attribute('content')=='summary_large_image'
     assert page.locator('head meta[property="og:image:width"]').get_attribute('content')=='1200'
     assert page.locator('head meta[property="og:image:height"]').get_attribute('content')=='630'
     assert page.locator('head link[rel="canonical"]').get_attribute('href').rstrip('/')=='https://slay-cli.vercel.app'
     assert page.locator('head meta[property="og:url"]').get_attribute('content').rstrip('/')=='https://slay-cli.vercel.app'
-    card=page.request.get(url.rstrip('/')+'/assets/social-card.png')
-    assert card.ok and card.headers['content-type']=='image/png'
-    data=card.body()
-    assert data.startswith(b'\x89PNG\r\n\x1a\n') and int.from_bytes(data[16:20],'big')==1200 and int.from_bytes(data[20:24],'big')==630
+    card=page.request.get(url.rstrip('/')+'/assets/social-card.jpg')
+    assert card.ok and card.headers['content-type']=='image/jpeg'
+    assert card.body().startswith(b'\xff\xd8\xff')
+    assert page.evaluate("""async () => { const i=new Image(); i.src='/assets/social-card.jpg'; await i.decode(); return i.naturalWidth===1200 && i.naturalHeight===630 }""")
 
 
     sections=page.locator('main > section')

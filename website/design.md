@@ -106,4 +106,4 @@ The setup grid uses one track below 760px, two tracks from 760px, and six tracks
 
 ## Social sharing
 
-The canonical landing page is `https://slay-cli.vercel.app/`. The 1200×630 Open Graph and X card uses the original wordmark, crimson and graphite palette, and the approved native dry-run terminal capture. It is rendered from local assets by `python website/scripts/render-social-card.py`; metadata declares the same canonical URL and a large-image card. Indexing stays intentionally disabled until release approval.
+The canonical landing page is `https://slay-cli.vercel.app/`. The 1200×630 Open Graph and X card uses the original dark-mode katana wordmark, a full-bleed graphite and subtle crimson light treatment, and a single tagline. No terminal capture or slide layout. It is rendered from local assets by `python website/scripts/render-social-card.py`; metadata declares the same canonical URL and a large-image card. Indexing stays intentionally disabled until release approval.
