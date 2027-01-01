@@ -1,4 +1,5 @@
 import { Install } from "./install";
+import { Wings } from "./wings";
 import Link from "next/link";
 import { tools, Mark } from "./marks";
 function Skyline() {
@@ -48,27 +49,26 @@ function Skyline() {
       preserveAspectRatio="xMidYMax slice"
       className="mt-[clamp(40px,4.9vw,70px)] h-[max(96px,10vw)] w-full"
     >
-      {ridge.map((height, x) => (
-        <path
-          key={x}
-          fill="currentColor"
-          d={`M${x * 8} ${144 - 8 * height}h6v6h-6ZM${x * 8} ${152 - 8 * height}h8.1V144h-8.1Z`}
-        />
-      ))}
+      {/* All columns share the same paint; a single deterministic compound path
+          keeps the imported ridge geometry without 180 SVG elements. */}
+      <path
+        fill="currentColor"
+        d={ridge.map((height, x) => `M${x * 8} ${144 - 8 * height}h6v6h-6ZM${x * 8} ${152 - 8 * height}h8.1V144h-8.1Z`).join("")}
+      />
     </svg>
   );
 }
 export function Hero() {
   return (
     <section className="relative flex flex-col bg-white pt-[clamp(56px,2rem+6.95vw,132px)]">
-      <div className="wings" aria-hidden />
+      <Wings />
       <div className="site-wrap flex flex-col items-center text-center">
         <h1 className="text-site-hero text-balance">
           <span className="inline-block">Find what takes up space.</span>{" "}
           <span className="inline-block">Keep what matters.</span>
         </h1>
-        <p className="mt-[23px] max-w-[44rem] text-(length:--text-site-lede) leading-[28px] text-balance text-site-ink-2">
-          Find forgotten dependencies, caches and build outputs with a native terminal. Review the folders and their last activity, then decide what to keep.
+        <p className="mt-[23px] max-w-[44rem] text-(length:--text-site-lede) leading-[max(28px,1.47em)] text-balance text-site-ink-2">
+          SLAY scans your projects for dependency, cache and build folders. Review sizes and project modification age, then decide what to keep.
         </p>
         <div id="install" className="mt-[39px] w-[min(740px,100%)]">
           <Install />
@@ -80,13 +80,13 @@ export function Hero() {
         </p>
         <div className="mt-[clamp(56px,2rem+2.92vw,104px)] flex w-full flex-col items-center gap-6">
           <p className="text-[14px]/[19px] text-site-ink-2">
-            Support for development ecosystems you already use
+            Find common development folders
           </p>
-          <ul className="grid w-[min(1100px,100%)] grid-cols-[repeat(5,44px)] justify-center gap-x-[clamp(4px,3vw,28px)] gap-y-[18px] lg:flex lg:justify-between">
+          <ul className="grid w-[min(1100px,100%)] grid-cols-[repeat(5,minmax(0,44px))] justify-center gap-x-[clamp(4px,3vw,28px)] gap-y-[18px] lg:flex lg:justify-between">
             {tools.map((name, i) => (
-              <li key={name} className="flex w-11 flex-col items-center justify-center gap-1">
+              <li key={name} className="flex w-full min-w-0 flex-col items-center justify-center gap-1 lg:w-11">
                 <Mark index={i} className="size-[30px] max-sm:size-[26px]" />
-                <span className="text-[10px] text-site-ink-2 text-center">{name}</span>
+                <span className="max-w-full break-words text-[10px] text-site-ink-2 text-center">{name}</span>
               </li>
             ))}
           </ul>

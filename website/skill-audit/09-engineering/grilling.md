@@ -1,0 +1,21 @@
+# grilling — requirements stress-test
+
+- Full pinned skill: `ThunderKhan/dua-studio@c2fc3c756c7ecfb97a51db1412050cfadb475b69/.agents/skills/09-engineering/grilling/SKILL.md`. No linked reference files in this skill.
+- Exact website reviewed: `ThunderKhan/slay@d447cb9a6fa42d78fd89f0274f3a78ff6621e464`.
+- **Applicable decision-tree reasoning, not a new user interview. No runtime change.** The user's request is to audit the existing website across all skills; they did not ask to reopen settled design decisions or be grilled. Resolve factual questions from actual prior decisions, source and verification; do not re-ask or act on unsettled release decisions.
+
+## Stress-tested decision tree
+
+| Decision branch | Actual evidence / recommendation | State |
+| --- | --- | --- |
+| What is the intended product surface? | User chose actual Prized clone source, not a recreated reference, one website folder in existing SLAY repository. `SOURCE_IMPORT.md`, `design.md`, current source and independently verified package isolation document it. Preserve the approved crimson identity, katana wordmark, native TUI capture and editorial composition. | Settled; no redesign. |
+| What does the primary action promise? | Compact platform-specific source-preview installer; exact 163/166-byte commands pinned to reviewed e11d7ff4… launcher, with GitHub HTTPS trust and checksum caveat, compiler/prerequisite/current-shell information. Native CI run linked in README; actual browser only copies strings. No release binary claim or server-run install. | Settled; do not swap to an unverified prettier command. |
+| Can a visitor assume cleanup is permanent/safe across platforms? | Linux guarded cleanup, macOS/Windows read-only while native removal remains unproved. The site's actual evidence, dry-run sample, measured modification-age exclusions/unknown-age warning, and permission language reflect that. | Settled current scope; cross-platform deletion future gate is independent. |
+| Are example and performance claims measured? | Four linked paired benchmarks, genuine captured terminal image and explicitly illustrative output; revision/conditions preserved. Do not extrapolate current measured warm scan to all machines or claim universal speed. | Settled presentation; new claims require new evidence. |
+| How is the user experience verified? | 08 final exact 3f2eb28b all 161 website blobs, successful static build, 8 responsive/200% age/hero/guide cases, independent browser and launcher-copy verification. Earlier forced colors, reduced motion, keyboard, no-JS/reveal, exact clipboard and QA-negative fixtures are traceable in individual audit ledgers. | Settled review policy; repeat changed runtime and regression checks. |
+| Does the dependency tree pass security? | `08-architecture/dependency-upgrade.md` recorded an affected Next version, distinguished absent/reachable server-side surfaces from package version risk, deferred first-party advisory validation and any patched upgrade to security category. A successful build is not a vulnerability-free certificate. | Open security evidence gate; do not silently downgrade or claim immunity. |
+| When will the public website/main move? | Existing Vercel root is website/, production branch main, and development preview intentionally noindex. Shared feature branch audit has not merged; user expects a complete functional website. Before public/release claims, verify scope, deployment and native T013/T014 safety evidence as relevant. | Open release gate, not a generic prompt to publish/merge. Root coordinates with verified user intent. |
+
+## Disposition
+
+The design/implementation frontier for the current narrow website audit is settled; outstanding risks are concrete security, native release and publication gates, not unresolved aesthetic choices or inputs the user must provide. Exact Git compare from verified 08 `3f2eb28b` to `d447cb9a` changes only the audit index. Reuse prior independent evidence; no redundant build or external service access. Keep the individually reviewed skill ledger, report actual blockers when they affect acceptance and ask a real decision question only if evidence cannot resolve a consequential ambiguity. No forced interrogation, source edits, package changes, merge, deployment, native mutation or additional user outreach.

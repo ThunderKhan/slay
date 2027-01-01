@@ -1,6 +1,6 @@
-# Compatibility contract v1
+# Compatibility contract v1 · ADR 002 amendment
 
-Reference [npkill source](https://github.com/voidcosmos/npkill/tree/ca908483869c51ccf81dcde05a717c165b053785). This is a planning inventory. Runtime evidence remains pending. Reconcile upstream drift before release and add tickets for uncovered behavior. Preserve the invocation shape under the slay executable. No mandatory scan subcommand.
+Reference [npkill source](https://github.com/voidcosmos/npkill/tree/ca908483869c51ccf81dcde05a717c165b053785). This is the reference planning inventory and amended acceptance contract. Exact runtime evidence is tracked in [STATE.md](../STATE.md); the ADR 002 native practical scope is accepted for the exact candidate linked there, with the recorded conditional native fixture limitations and intentional compatibility bounds. Reconcile upstream drift before release and add tickets for uncovered behavior. Preserve the invocation shape under the slay executable. No mandatory scan subcommand.
 
 ## T000
 
@@ -40,7 +40,7 @@ Single actions, multi-select, range reversal, select all, clear and filtered bat
 
 ## T009
 
-Single shared guard for CLI and library, --dry-run simulation including delay, errors and per-item results.
+Single shared guard policy for CLI and library, --dry-run simulation including delay, errors and per-item results. The owner-approved [ADR 002](12_PRACTICAL_REMOVAL_CONTRACT.md) amends the macOS/Windows acceptance model: trusted idle local-workspace permanent cleanup with explicit authorization, no-follow containment, identity/type revalidation and truthful partial failure; no required atomic staging, hostile-concurrency protection or guaranteed recovery on those hosts. Linux retains its stronger staged guard and existing tests. The applicable exact native practical acceptance cases have passed, with conditional fixture limits recorded in STATE and the case ledger; unsupported paths still refuse.
 
 ## T010
 
@@ -56,11 +56,11 @@ Npkill constructor, service overrides, startScan$, stopScan, getSize$, getNewest
 
 ## T013
 
-Connect all slices through one entry point. Reconcile reference cases, user documentation and platform results.
+Connect all slices through one entry point. Reconcile reference cases, user documentation and platform results. Verify exact native policy success on all three hosts, including the cases in ADR 002; read-only refusals and the historical strict research probes do not count as practical cleanup support. Unresolved or unaccepted discrepancies still block sign-off; record the intentionally bounded regex, adapter and path/platform subsets.
 
 ## T014
 
-Package standalone Blood binaries and compatibility adapter. Document installation, upgrades, usage, warnings and upstream notices.
+Package standalone Blood binaries and compatibility adapter. Document installation, upgrades, usage, warnings and upstream notices. Require exact installed-product success using Linux `required` and Windows/macOS `practical` policies, not a `refused` fallback, and matched final-executable benchmark evidence. Publication is a separate owner decision.
 
 ## Profile rule inventory
 

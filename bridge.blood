@@ -1,16 +1,33 @@
 namespace slay
 
-// Internal adapter requests use an exact absolute path, never a shell command.
-fn bridge(operation: str, path: str) needs { std.sys.Fs, std.sys.Stdio, std.sys.Random, std.os.Libc, LinuxRename } fails { std.sys.IoError } {
-    if operation == "remove" {
-        let parent = std.path.parent(path) ?? ""
-        let ok = remove_checked(parent, path, identity(path), false)
-        std.sys.Stdio.write_out(std.json.encode(ok))?
-    } else if operation == "size" {
-        let row = measure_tree(path, false)?
-        std.sys.Stdio.write_out(std.json.encode(row.bytes.unwrap_or(0)))?
+// The explicit API remove operation is the only bridge entry with deletion
+// capability. The TS API handles dry-run without invoking this entry.
+fn bridge_remove(path: str) needs { std.sys.Stdio, std.sys.Random, std.os.Libc, LinuxRename, WinPathRemoval, DarwinMountRead, WinIdentityRead, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let ok = adapter_remove(path)
+    std.sys.Stdio.write_out(std.json.encode(ok))?
+}
+
+// Size/newest cannot dispatch removal, even if called with the wrong operation.
+fn bridge_read(operation: str, path: str) needs { WinAllocation, std.sys.Fs, std.sys.Stdio, std.os.Libc } fails { std.sys.IoError } {
+    if operation == "size" {
+        // Explicit size requests can measure a file or the link itself.
+        // Discovery still measures directory trees without following links.
+        let kind = std.sys.Fs.lstat(path)?.kind
+        let bytes = if kind is .File || kind is .Symlink {
+            let .Some(n) = allocated_leaf(path, true) else {
+                fail std.sys.IoError { kind: .Invalid, path: path.clone() }
+            }
+            n
+        } else {
+            let row = measure_tree(path, false)?
+            row.bytes.unwrap_or(0)
+        }
+        std.sys.Stdio.write_out(std.json.encode(bytes))?
     } else if operation == "newest" {
-        let row = measure_tree(path, true)?
+        // Upstream's read-only newest query opens the explicitly supplied
+        // directory, including a symlink root, but still skips descendant links.
+        // Return the caller's alias path, not the resolved target's spelling.
+        let row = api_newest_directory(path)?
         if row.modified is .Some(ms) {
             let file = std.json.encode(row.newest_path)
             std.sys.Stdio.write_out("{\"path\":$file,\"modificationTime\":$ms}")?

@@ -8,8 +8,14 @@ import { Band, Setup, Miniatures, Agents, Security } from "@/components/bands";
 export default function Home() {
   return (
     <div className="site-page">
+      <a
+        href="#main-content"
+        className="fixed top-2 left-2 z-[100] inline-flex h-11 -translate-y-[150%] items-center rounded-[8px] bg-site-cobalt px-4 font-medium text-white focus:translate-y-0"
+      >
+        Skip to content
+      </a>
       <Header />
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <Hero />
         <Band
           id="outputs"

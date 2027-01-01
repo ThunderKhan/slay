@@ -4,7 +4,7 @@
 | --- | --- |
 | ID | T012 |
 | Type | Vertical slice |
-| Status | IN_REVIEW |
+| Status | DONE |
 | Priority | P0 |
 | Owner | Codex |
 | Reviewer | Unassigned |
@@ -43,5 +43,5 @@ Record inputs and expected outcomes first. Run the above cases independently and
 
 - Commit and changed paths pending
 - Strict TypeScript consumer compiled and passed on Linux via SLAY_BIN and npm test.
-- Reviewer and PASS / FAIL / INCONCLUSIVE pending
+- Independent review PASS, PR #16 merged 71fd8dd. Public consumer and file service tests passed.
 - Risks and integrated revision pending

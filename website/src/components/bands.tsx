@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Braces, Eye, ListTree } from "lucide-react";
 import { Copy } from "./install";
 import { Mark } from "./marks";
 
@@ -58,7 +59,7 @@ export function Band({
             }}
           >
             <h2
-              className="text-site-h2 text-balance"
+              className="min-w-0 text-site-h2 text-balance wrap-anywhere"
               style={{ maxWidth: headingWidth }}
             >
               {title}
@@ -82,24 +83,24 @@ export function Band({
 }
 const boot = [
   ["Native binary", "Blood; no Node runtime"],
-  ["20 profiles", "Built-in ecosystem rules"],
+  ["20 profiles", "Built-in folder rules"],
   ["Custom targets", "Specify names and exclusions"],
   ["Machine output", "JSON and NDJSON"],
 ];
 export function Setup() {
   return (
     <Band id="workflow" title="Scan. Review. Keep control." bottom={1.0714}>
-      <Reveal className="setup-grid grid grid-cols-1 gap-px border border-site-rule bg-site-rule min-[760px]:grid-cols-2 min-[1100px]:-mx-px min-[1100px]:grid-cols-6 min-[1100px]:grid-rows-[minmax(380px,auto)_300px_128px]">
+      <Reveal className="setup-grid grid grid-cols-1 gap-px border border-site-rule bg-site-rule min-[760px]:grid-cols-2 min-[1100px]:-mx-px min-[1100px]:grid-cols-6 min-[1100px]:grid-rows-[minmax(380px,auto)_minmax(300px,auto)_minmax(128px,auto)]">
         <div className="@container bg-site-graphite text-white min-[760px]:col-span-2">
           <h3 className="text-site-h3 text-balance">
             Start with a dry run.
           </h3>
-          <pre className="rounded-[10px] bg-site-graphite-2 px-(--pad) py-[18px] font-site-mono text-[length:min(14.5px,calc((100cqw-2*var(--pad))/27))] leading-[1.5] tracking-normal [--pad:14px] sm:[--pad:20px]">
-            {`$ slay --version
+          <pre className="rounded-[10px] bg-site-graphite-2 px-(--pad) py-[18px] font-site-mono text-[length:clamp(13px,calc((100cqw-2*var(--pad))/27),14.5px)] leading-[1.5] tracking-normal whitespace-pre-wrap wrap-anywhere [--pad:14px] sm:[--pad:20px]">
+            <span translate="no">{`$ slay --version
 v0.1.0
 
 $ slay --dry-run
-`}
+`}</span>
             <span className="text-site-grey"># Inspect matches in your terminal.</span>
             {`
 # Navigate with arrows or j / k.
@@ -119,56 +120,64 @@ $ slay --dry-run
           <h3 className="text-site-h4">Choose your search scope.</h3>
           <div className="flex flex-col gap-3 rounded-[8px] border border-site-rule px-[18px] py-4 font-site-mono text-[14px]/[21px] tracking-normal whitespace-pre-wrap break-words">
             <p>
-              $ slay --dry-run -d ./demo
+              <span translate="no">$ slay --dry-run -d ./demo</span>
               <br />
               <span className="text-site-ink-2">Search only the chosen directory.</span>
             </p>
             <p>
-              $ slay --dry-run -p node,python
+              <span translate="no">$ slay --dry-run -p node,python</span>
               <br />
-              <span className="text-site-ink-2">Use matching ecosystem rules.</span>
+              <span className="text-site-ink-2">Scan using Node and Python folder rules.</span>
             </p>
-            <div className="mt-0.5 max-w-64">
-              <div className="flex gap-1">
+            <div className="mt-0.5 w-full min-w-0 max-w-64">
+              <div className="flex gap-[4px]">
                 {Array.from({ length: 20 }, (_, i) => (
-                  <i key={i} className={"aspect-square flex-1 " + (i < 2 ? "bg-site-cobalt" : "border border-site-mark")} />
+                  <i key={i} className={"aspect-square min-w-0 flex-1 " + (i < 2 ? "bg-site-cobalt" : "border border-site-mark")} />
                 ))}
               </div>
-              <p className="mt-1.5 flex justify-between text-[13px]/[18px] text-site-ink-2">
-                0<b className="text-site-ink">2 selected</b>20
+              <p className="mt-1.5 flex flex-wrap justify-between gap-x-[4px] gap-y-[2px] text-[13px]/[18px] text-site-ink-2">
+                0<b className="min-w-0 break-words text-center text-site-ink">2 selected</b>20
               </p>
             </div>
           </div>
         </div>
         <div className="bg-site-cobalt text-white min-[1100px]:col-span-2">
           <h3 className="text-site-h4 text-balance">
-            Filter by last project activity.
+            Filter by project modification age.
           </h3>
           <div className="flex flex-col gap-2.5">
-            <div className="grid grid-cols-[repeat(24,minmax(0,10px))] gap-[3px]">
-              {Array.from({ length: 24 }, (_, i) => (
-                <i
-                  key={i}
-                  className={
-                    "h-[22px] border-[1.5px] " + (i < 8 ? "bg-white" : "")
-                  }
-                />
-              ))}
+            <div className="flex w-full max-w-[309px] flex-col gap-2.5" aria-hidden="true">
+              <div className="grid grid-cols-[repeat(24,minmax(0,10px))] gap-[3px]">
+                {Array.from({ length: 24 }, (_, i) => (
+                  <i
+                    key={i}
+                    className={
+                      "h-[22px] border-[1.5px] " + (i >= 12 ? "bg-white" : "")
+                    }
+                  />
+                ))}
+              </div>
+              <p className="relative h-[18px] font-site-mono text-[13px]/[18px] tracking-normal">
+                {["0", "30", "60", "90", "120", "150", "180"].map((t, i) => (
+                  <span
+                    key={t}
+                    className={"absolute " + (i === 0 ? "" : i === 6 ? "-translate-x-full" : "-translate-x-1/2")}
+                    style={{ left: `${(i / 6) * 100}%` }}
+                  >
+                    {t}
+                  </span>
+                ))}
+              </p>
             </div>
-            <p className="grid grid-cols-6 font-site-mono text-[13px]/[18px] tracking-normal">
-              {["0", "30", "60", "90", "120", "180"].map((t) => (
-                <span key={t}>{t}</span>
-              ))}
-            </p>
             <p className="mt-1 font-site-mono text-[14px]/[21px] tracking-normal">
-              $ slay --dry-run --older-than 90
+              <span translate="no">$ slay --dry-run --older-than 90</span>
               <br />
-              Review projects inactive over 90 days.
+              Find projects with no recorded changes in over 90 days.
             </p>
             <p className="mt-1.5 border-t border-white/35 pt-3 text-[14px]/[19px]">
               <b>Age is context, not permission.</b>
               <br />
-              Unknown ages are not zero.
+              Age skips node_modules, .git, coverage and dist. Unknown ages are not zero.
             </p>
           </div>
         </div>
@@ -177,9 +186,9 @@ $ slay --dry-run
             Skip directories you want to keep.
           </h3>
           <div className="font-site-mono text-[13.5px]/5 tracking-normal">
-            <p className="whitespace-pre">
-              $ slay --dry-run
-              <br /> --exclude &quot;./keep&quot;
+            <p className="flex items-baseline gap-[1ch]">
+              <span aria-hidden="true" className="select-none">$</span>
+              <code translate="no" className="min-w-0 max-w-[22ch] whitespace-pre-wrap wrap-anywhere [font:inherit]">slay --dry-run --exclude &quot;./keep&quot;</code>
             </p>
             <ul className="mt-3">
               {["./keep (excluded)", "./demo/node_modules", "./demo/.venv", "./demo/target"].map((d, i) => (
@@ -220,8 +229,8 @@ $ slay --dry-run
 }
 const mini = [
   ["Keyboard", "Navigate without leaving the terminal."],
-  ["Safety", "Preview the action before committing."],
-  ["Age & size", "Age and allocation help you review the candidate."],
+  ["Safety", "Review what would be removed before approving."],
+  ["Age & size", "Review disk usage and project modification age."],
   ["Results", "See exact candidate folder paths."],
 ];
 export function Miniatures() {
@@ -233,7 +242,7 @@ export function Miniatures() {
       <ul className="mt-5 grid grid-cols-1 gap-x-6 gap-y-7 min-[560px]:grid-cols-2 min-[1100px]:grid-cols-4">
         {mini.map(([title, caption], i) => (
           <li className="flex flex-col gap-1" key={title}>
-            <div className="flex h-[156px] flex-col overflow-clip rounded-[10px] border border-[#dedede] bg-white font-app text-[12px]/[17px] tracking-normal text-[#1b1b1b]">
+            <div className="site-miniature-frame flex min-h-[156px] flex-col overflow-clip rounded-[10px] border border-[#dedede] bg-white font-app text-[12px]/[17px] tracking-normal text-[#1b1b1b]">
               <p className="flex h-7 shrink-0 items-center justify-between border-b border-[#e6e6e7] px-2.5 text-[#5c5c5e]">
                 <span>
                   slay › <b className="font-medium text-[#1b1b1b]">{title}</b>
@@ -252,7 +261,7 @@ export function Miniatures() {
                       　No changes made
                     </span>
                   </div>
-                  <p className="flex gap-1 border-t border-site-rule px-2.5 py-2">
+                  <p className="flex flex-wrap gap-1 border-t border-site-rule px-2.5 py-2">
                     {["q", "↑", "↓", "/", "t", "Del"].map((k) => (
                       <kbd
                         key={k}
@@ -264,7 +273,7 @@ export function Miniatures() {
                   </p>
                 </>
               ) : i === 3 ? (
-                <div className="px-3 py-2 text-[11px]/[19px]">
+                <div className="px-3 py-2 text-[11px]/[17px]">
                   ./demo
                   {[
                     "alpha/node_modules",
@@ -297,7 +306,7 @@ export function Miniatures() {
                 </div>
               ) : i === 1 ? (
                 <div className="flex flex-1 bg-[#ececed] p-2.5">
-                  <div className="flex-1 overflow-clip rounded-[6px] border border-[#d3d3d3] bg-[#f4f4f5] text-[9px]/[11px] text-[#696972]">
+                  <div className="site-miniature-inset flex-1 overflow-clip rounded-[6px] border border-[#d3d3d3] bg-[#f4f4f5] text-[9px]/[11px] text-[#696972]">
                     <p className="flex h-[18px] items-center gap-1.5 bg-[#e4e4e7] px-1.5 text-site-line-dark">
                       ● ● ●
                       <span className="rounded-[3px] bg-white px-2 leading-3 font-medium">
@@ -317,39 +326,43 @@ export function Miniatures() {
                   </div>
                 </div>
               ) : (
-                <div className="flex flex-1 flex-col gap-1.5 px-3 py-2.5">
+                <div className="flex flex-1 flex-col gap-1 px-3 py-1.5">
                   <p className="flex justify-between font-medium">
-                    Folder activity
+                    Measured folders
                     <span className="text-[11px] font-normal text-site-ink-2">
-                      Illustration
+                      Sample
                     </span>
                   </p>
-                  <svg
-                    viewBox="0 0 240 70"
-                    preserveAspectRatio="none"
-                    className="h-[70px] w-full"
-                    aria-hidden
-                  >
-                    {[
-                      1, 2, 4, 3, 4, 2, 1, 1, 2, 4, 4, 3, 1, 3, 6, 8, 8, 5, 3,
-                      4, 3, 2, 2, 1, 2, 1, 2, 1, 1, 1,
-                    ].map((h, x) => (
-                      <g key={x}>
-                        {Array.from({ length: 8 }, (_, y) => (
-                          <rect
-                            key={y}
-                            width="6"
-                            height="6"
-                            x={x * 8}
-                            y={62 - 8.8 * y}
-                            fill={y < h ? "#1b1b1b" : "#efeff0"}
-                          />
-                        ))}
-                      </g>
-                    ))}
-                  </svg>
+                  <table className="w-full table-fixed text-[11px]/[14px] tabular-nums">
+                    <caption className="sr-only">
+                      Sample from the captured dry run: measured folder size and project modification age in days.
+                    </caption>
+                    <colgroup>
+                      <col className="w-[54%]" />
+                      <col className="w-[23%]" />
+                      <col className="w-[23%]" />
+                    </colgroup>
+                    <thead className="sr-only">
+                      <tr><th>Folder</th><th>Size</th><th>Last modified</th></tr>
+                    </thead>
+                    <tbody>
+                      {[
+                        [".venv", "1 MB", "5 d"],
+                        ["target", "2 MB", "12 d"],
+                        ["dist", "1 MB", "7 d"],
+                        [".next", "2 MB", "2 d"],
+                        ["node_modules", "3 MB", "2 d"],
+                      ].map(([name, size, age]) => (
+                        <tr key={name}>
+                          <th scope="row" className="break-words text-left font-normal">{name}</th>
+                          <td className="text-right whitespace-nowrap">{size}</td>
+                          <td className="text-right whitespace-nowrap text-site-ink-2">{age}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                   <p className="flex justify-between text-[11px]/4 text-site-ink-2">
-                    Older<span>Recent</span>
+                    9 MB measured<span>5 folders</span>
                   </p>
                 </div>
               )}
@@ -372,7 +385,7 @@ const services = [
   [".NET", "dotnet", "Recognized NuGet-backed obj folders.", 5],
   ["Dart", "dart", "Dart tools and project build outputs.", 6],
   ["Android", "android", "Gradle build outputs and native intermediates.", 7],
-  ["Godot", "godot", "Engine-generated caches; review before cleaning.", 8],
+  ["Godot", "godot", "Godot editor/cache folders can contain local state or export credentials.", 8],
 ] as const;
 function Command({ value, light = false }: { value: string; light?: boolean }) {
   return (
@@ -380,8 +393,8 @@ function Command({ value, light = false }: { value: string; light?: boolean }) {
       value={value}
       command
       className={
-        "inline-flex min-h-[34px] items-center gap-2 rounded-[7px] px-3 py-1.5 font-site-mono text-[14px]/5 tracking-normal [&_svg]:opacity-45 hover:[&_svg]:opacity-100 " +
-        (light ? "bg-[#f3f4f6]" : "bg-[#2a2d33]")
+        "inline-flex min-h-[34px] items-center gap-2 rounded-[7px] px-3 py-1.5 font-site-mono text-[14px]/5 tracking-normal " +
+        (light ? "bg-site-pale [&_svg]:text-site-ink-2 hover:[&_svg]:text-site-ink" : "bg-site-graphite-3 [&_svg]:opacity-45 hover:[&_svg]:opacity-100")
       }
     />
   );
@@ -409,27 +422,24 @@ export function Agents() {
             </p>
           </div>
           <ul>
-            {["Profiles", "JSON", "Dry run"].map((agent, i) => (
+            {([
+              ["Profiles", ListTree, "slay -p"],
+              ["JSON", Braces, "slay --json --dry-run"],
+              ["Dry run", Eye, "slay --dry-run"],
+            ] as const).map(([agent, Icon, command]) => (
               <li
                 key={agent}
                 className="flex min-h-[52px] flex-wrap items-center gap-x-3 gap-y-2 border-site-rule-dark py-[9px] not-first:border-t sm:py-0"
               >
                 <span className="flex w-[140px] items-center gap-3 text-[16px] font-medium">
-                  <Mark
-                    index={[0,4,13][i]}
-                    className="size-5 [--surface:#141518]"
-                  />
+                  <Icon className="size-5" strokeWidth={1.5} aria-hidden="true" />
                   {agent}
                 </span>
-                <Command
-                  value={
-                    ["slay -p", "slay --json --dry-run", "slay --dry-run"][i]
-                  }
-                />
+                <Command value={command} />
               </li>
             ))}
           </ul>
-          <pre className="overflow-x-auto rounded-[8px] bg-site-graphite-2 px-4 py-3 font-site-mono text-[12.5px]/[19px] tracking-normal">{`$ slay --profiles
+          <pre translate="no" className="overflow-x-auto rounded-[8px] bg-site-graphite-2 px-4 py-3 font-site-mono text-[12.5px]/[19px] tracking-normal">{`$ slay --profiles
 Available profiles
 node   (default)
 python
@@ -444,14 +454,14 @@ java
         <div className="min-w-0 bg-white p-[clamp(22px,1rem+1.12vw,32px)]">
           <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
             <div>
-              <h3 className="text-site-h4">Search by ecosystem</h3>
+              <h3 className="text-site-h4">Choose which folders to scan</h3>
               <p className="mt-2 text-[16px]/[23px] text-site-ink-2">
-                Choose a profile from Slay’s built-in rules.
+                Built-in profiles match dependency, build and cache folders for tools like Node.js, Python and Java.
               </p>
             </div>
             <Command value="slay -p" light />
           </div>
-          {["Languages and build tools", "Other ecosystems"].map(
+          {["Languages and build tools", "Other tools and platforms"].map(
             (title, group) => (
               <div key={title} className={group ? "pt-[18px]" : ""}>
                 <h4 className="pb-2 text-[13px]/[18px] font-medium text-site-ink-2">
@@ -466,9 +476,6 @@ java
                       >
                         <span className="flex gap-1.5">
                           <Mark index={i} className="size-5" />
-                          {!group && i === 2 && (
-                            <Mark index={4} className="size-5" />
-                          )}
                         </span>
                         <Link
                           href="https://github.com/ThunderKhan/slay/blob/edith/slay-integration/docs/contract.md"
@@ -496,7 +503,7 @@ export function Security() {
     <Band bottom={1.0714}>
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,440fr)_minmax(0,640fr)] lg:gap-x-20">
         <div>
-          <h2 className="text-site-h2 text-balance">
+          <h2 className="min-w-0 text-site-h2 text-balance wrap-anywhere">
             A match is not permission to remove.
           </h2>
           <p className="mt-7 text-site-lede text-pretty text-site-ink-2">
@@ -504,16 +511,15 @@ export function Security() {
           </p>
         </div>
         <div className="min-w-0">
-          <div className="overflow-clip rounded-[12px] bg-site-graphite text-white">
+          <div className="site-squircle-frame overflow-clip rounded-[12px] bg-site-graphite text-white">
             <p className="relative bg-site-graphite-2 py-[10.5px] text-center text-[12px]/[17px] text-site-grey">
               <span className="absolute left-4 text-site-line-dark">
                 ●　●　●
               </span>
               slay: ./demo
             </p>
-            <pre className="overflow-x-auto px-[22px] py-5 font-site-mono text-[14px]/[22px] tracking-normal">
-              {`$ slay --dry-run --directory ./demo
-
+            <pre tabIndex={0} role="region" aria-label="Dry run safety example" className="overflow-x-auto px-[22px] py-5 font-site-mono text-[14px]/[22px] tracking-normal focus-visible:outline-offset-[-4px]">
+              <span translate="no">{`$ slay --dry-run --directory ./demo\n`}</span>{`
 # Review the selected project.
 # Preview a cleanup action.
 # An uncertain destination is refused.
@@ -525,7 +531,7 @@ export function Security() {
             <i className="mt-1 size-3 shrink-0 bg-site-cobalt" />
             <div>
               Local filesystem, local decision
-              <p className="mt-1.5 mb-[5px] flex flex-wrap gap-x-2.5 rounded-[7px] bg-[#f3f4f6] px-3 py-2">
+              <p className="mt-1.5 mb-[5px] flex flex-wrap gap-x-2.5 rounded-[7px] bg-site-pale px-3 py-2">
                 <span className="text-site-ink-2">
                   Discovery → review → explicit approval
                 </span>

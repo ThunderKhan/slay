@@ -1,0 +1,173 @@
+name: Distribution rehearsal
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      extended_benchmark:
+        description: Run the 480-process matched Linux study (not a cold-cache release verdict)
+        type: boolean
+        default: false
+      require_all_native_removal:
+        description: Require declared Linux guarded and macOS/Windows practical native removal on every platform
+        type: boolean
+        default: true
+  workflow_call:
+    inputs:
+      extended_benchmark:
+        type: boolean
+        default: false
+      require_all_native_removal:
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  clean-install:
+    name: Clean install (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            removal_policy: required
+            archive: blood-0.0.26-linux-x86_64.tar.gz
+            checksum: 48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6
+          - runner: macos-15
+            removal_policy: practical
+            archive: blood-0.0.26-macos-arm64.tar.gz
+            checksum: d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
+          - runner: windows-2022
+            removal_policy: practical
+            archive: blood-0.0.26-windows-x86_64.zip
+            checksum: 99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb
+    # Both ordinary and strict rehearsals use the declared native policy:
+    # Linux's existing staged guard; macOS/Windows's trusted-account path
+    # policy. A strict release/acceptance-* PR or manual/reusable invocation
+    # cannot pass with a refused/unsupported host. It does not demand that
+    # the path-based platforms claim staged recovery.
+    env:
+      # A clean cache catches reliance on registry metadata from previous jobs.
+      # Both npm ci steps use it; the second may read only the locked tarballs.
+      NPM_CONFIG_CACHE: ${{ github.workspace }}/.slay-rehearsal-npm-cache
+      SLAY_REMOVAL_POLICY: ${{ matrix.removal_policy }}
+      SLAY_REQUIRE_ALL_NATIVE_REMOVAL: ${{ inputs.require_all_native_removal || startsWith(github.head_ref, 'release/acceptance-') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download and verify pinned Blood compiler
+        shell: bash
+        run: |
+          archive="${{ matrix.archive }}"
+          curl -fsSL --retry 3 "https://github.com/anomalyco/blood/releases/download/v0.0.26/$archive" -o "$RUNNER_TEMP/$archive"
+          python -c 'import hashlib,sys; assert hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()==sys.argv[2]' "$RUNNER_TEMP/$archive" "${{ matrix.checksum }}"
+          compiler="$RUNNER_TEMP/slay-compiler"
+          mkdir "$compiler"
+          if [[ "$archive" == *.zip ]]; then
+            python -m zipfile -e "$RUNNER_TEMP/$archive" "$compiler"
+            binary=$(find "$compiler" -iname blood.exe -print -quit)
+            echo 'C:/Program Files/LLVM/bin' >> "$GITHUB_PATH"
+          else
+            tar xzf "$RUNNER_TEMP/$archive" -C "$compiler"
+            binary=$(find "$compiler" -name blood -type f -print -quit)
+          fi
+          test -n "$binary"
+          executable_dir=$(dirname "$binary")
+          notice=$(find "$compiler" -type f -name THIRD-PARTY-NOTICES.md -print -quit)
+          test -n "$notice"
+          notices_dir=$(dirname "$notice")
+          test -f "$notices_dir/LICENSE"
+          test -f "$notices_dir/UNICODE-LICENSE.txt"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            executable_dir=$(cygpath -m "$executable_dir")
+            notices_dir=$(cygpath -m "$notices_dir")
+          fi
+          echo "$executable_dir" >> "$GITHUB_PATH"
+          echo "SLAY_TOOLCHAIN=$notices_dir" >> "$GITHUB_ENV"
+      - name: Build native release binary and rehearse clean install
+        shell: bash
+        run: |
+          if [[ "$SLAY_REQUIRE_ALL_NATIVE_REMOVAL" == true ]]; then
+            case "$SLAY_REMOVAL_POLICY" in
+              required|practical) ;;
+              *) echo "Strict native acceptance cannot use a refused policy." >&2; exit 1 ;;
+            esac
+          fi
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            binary="$RUNNER_TEMP/slay.exe"
+          else
+            binary="$RUNNER_TEMP/slay"
+          fi
+          blood --version
+          blood pkg fetch
+          git diff --exit-code -- package.lock
+          blood build --frozen --release -o "$binary"
+          python tests/distribution/check.py "$binary" "$SLAY_TOOLCHAIN" --removal-policy "$SLAY_REMOVAL_POLICY" --evidence "$RUNNER_TEMP/installed-product.json"
+          echo "SLAY_RELEASE_BINARY=$binary" >> "$GITHUB_ENV"
+      - name: Install locked adapter dependencies
+        working-directory: adapter
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Rehearse adapter install, public API, types and uninstall
+        shell: bash
+        run: python tests/distribution/adapter.py "$SLAY_RELEASE_BINARY" "$SLAY_TOOLCHAIN" --removal-policy "$SLAY_REMOVAL_POLICY"
+      - name: Check out pinned reference for a read-only benchmark
+        if: runner.os == 'Linux'
+        uses: actions/checkout@v4
+        with:
+          repository: voidcosmos/npkill
+          ref: ca908483869c51ccf81dcde05a717c165b053785
+          path: reference-benchmark
+          persist-credentials: false
+      - name: Verify benchmark result equivalence and capture raw observations
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mv reference-benchmark "$RUNNER_TEMP/reference-benchmark"
+          (cd "$RUNNER_TEMP/reference-benchmark" && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+          mkdir "$RUNNER_TEMP/distribution-evidence"
+          for mode in full discovery; do
+            python tests/distribution/benchmark.py "$SLAY_RELEASE_BINARY" "$RUNNER_TEMP/reference-benchmark" "$RUNNER_TEMP/distribution-evidence/$mode.json" --mode "$mode" --pairs 8 --projects 64
+          done
+      - name: Run preregistered read-only paired CLI study
+        if: runner.os == 'Linux' && (inputs.extended_benchmark || github.head_ref == 'edith/slay-integration' || startsWith(github.head_ref, 'release/acceptance-'))
+        shell: bash
+        env:
+          STUDY_PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python tests/distribution/test_study.py
+          python tests/distribution/study.py "$SLAY_RELEASE_BINARY" "$RUNNER_TEMP/reference-benchmark" "$RUNNER_TEMP/installed-product.json" "$RUNNER_TEMP/paired-study"
+          cat "$RUNNER_TEMP/paired-study/report.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Retain matched observations including failed or partial trials
+        if: always() && runner.os == 'Linux' && (inputs.extended_benchmark || github.head_ref == 'edith/slay-integration' || startsWith(github.head_ref, 'release/acceptance-'))
+        uses: actions/upload-artifact@v4
+        with:
+          name: paired-study-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/paired-study/
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain benchmark evidence, not distributable packages
+        if: runner.os == 'Linux' && success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: distribution-evidence-${{ github.sha }}
+          path: ${{ runner.temp }}/distribution-evidence/*.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain installed-product evidence only
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installed-acceptance-${{ matrix.runner }}-${{ github.sha }}
+          path: ${{ runner.temp }}/installed-product.json
+          if-no-files-found: error
+          retention-days: 14

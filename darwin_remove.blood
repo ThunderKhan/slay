@@ -1,0 +1,455 @@
+namespace slay
+
+// Darwin path-based policy: the caller explicitly approves a fresh candidate.
+// No private staging, recursive shell command, or atomic identity-conditioned
+// unlink claim. Recheck attachment and metadata before each pathname mutation.
+// Apple arm64 LP64 struct statfs, 2168 bytes with f_flags at byte 64.
+// Intel Darwin uses a distinct INODE64 symbol; that unverified ABI is not
+// available through this remover.
+@repr(C)
+struct DarwinStatFs {
+    bsize: u32 = 0
+    iosize: i32 = 0
+    blocks: u64 = 0
+    bfree: u64 = 0
+    bavail: u64 = 0
+    files: u64 = 0
+    ffree: u64 = 0
+    fsid: [i32;2] = [0;2]
+    owner: u32 = 0
+    fs_type: u32 = 0
+    flags: u32 = 0
+    subtype: u32 = 0
+    fsname: [u8;16] = [0;16]
+    mount_on: [u8;1024] = [0;1024]
+    mount_from: [u8;1024] = [0;1024]
+    flags_ext: u32 = 0
+    reserved: [u32;7] = [0;7]
+}
+
+extern service DarwinMountRead {
+    fn statfs(fd: i32, mut out: DarwinStatFs) -> i32 = "fstatfs"
+}
+
+fn darwin_live_platform() -> bool {
+    (std.os.target() is .MacOs) && (std.os.host_cpu() is .Aarch64)
+}
+
+fn darwin_local(dir: std.os.DirFd) -> bool needs { DarwinMountRead } {
+    if !std.os.macos() { return false }
+    if !darwin_live_platform() || std.mem.size_of<DarwinStatFs>() != 2168 { return false }
+    let fs = DarwinStatFs {}
+    // MNT_LOCAL: the kernel reports that the filesystem is stored
+    // locally. Unknown or failed metadata does not authorize mutation.
+    DarwinMountRead.statfs(dir.raw_fd(), mut fs) == 0 && (fs.flags & 0x1000) != 0
+}
+
+// Lexical protection remains useful for clear early refusals, but APFS
+// case/normalization aliases can identify the same object. Native identity
+// of the protected names and actual HOME ancestry is authoritative too.
+enum DarwinScope { Ordinary, Usr, Private, PrivateVar }
+
+struct DarwinProtection {
+    denied: Vec<std.sys.FileId>
+    home: Vec<u64>
+    usr: Option<std.sys.FileId>
+    local: Option<std.sys.FileId>
+    private_root: Option<std.sys.FileId>
+    private_var: Option<std.sys.FileId>
+    private_tmp: Option<std.sys.FileId>
+    private_var_tmp: Option<std.sys.FileId>
+    private_var_folders: Option<std.sys.FileId>
+    users: Option<std.sys.FileId>
+    volumes: Option<std.sys.FileId>
+}
+
+fn darwin_native_id(path: str) -> Option<std.sys.FileId> needs { std.os.Libc } fails { std.os.Errno } {
+    let raw = std.os.lstat(path) catch {
+        std.os.Errno { code } => {
+            if code == std.os.ENOENT { return .None }
+            fail std.os.Errno { code }
+        }
+    }
+    let st = std.sys.stat_meta(raw)
+    let .Some(id) = st.file_id() else { fail std.os.Errno { code: std.os.EINVAL } }
+    .Some(id)
+}
+
+fn darwin_protection(home: Vec<u64>) -> DarwinProtection needs { std.os.Libc } fails { std.os.Errno } {
+    let denied = Vec.new<std.sys.FileId>()
+    for name in ["/System", "/bin", "/sbin", "/dev", "/etc", "/var", "/Library", "/Applications", "/cores", "/private/etc", "/private/var/db", "/private/var/root"] {
+        if darwin_native_id(name)? is .Some(id) { denied.push(id) }
+    }
+    DarwinProtection {
+        denied, home: home.clone(),
+        usr: darwin_native_id("/usr")?, local: darwin_native_id("/usr/local")?,
+        private_root: darwin_native_id("/private")?, private_var: darwin_native_id("/private/var")?,
+        private_tmp: darwin_native_id("/private/tmp")?, private_var_tmp: darwin_native_id("/private/var/tmp")?,
+        private_var_folders: darwin_native_id("/private/var/folders")?,
+        users: darwin_native_id("/Users")?, volumes: darwin_native_id("/Volumes")?
+    }
+}
+
+// Follow the *identity* of protected root ancestors, not merely input
+// spelling. A system alias under another directory receives the same rule.
+fn darwin_scope(st: std.sys.Stat, guard: DarwinProtection, scope: DarwinScope, remaining: u64) -> Option<DarwinScope> {
+    let .Some(id) = st.file_id() else { return .None }
+    if guard.denied.contains(id) { return .None }
+    let key: Option<std.sys.FileId> = .Some(id)
+    if scope is .Usr && key != guard.local { return .None }
+    if scope is .Private && key != guard.private_tmp && key != guard.private_var { return .None }
+    if scope is .PrivateVar && key != guard.private_var_tmp && key != guard.private_var_folders { return .None }
+    if key == guard.usr { return if remaining >= 3 { .Some(DarwinScope.Usr) } else { .None } }
+    if key == guard.private_root { return if remaining >= 3 { .Some(DarwinScope.Private) } else { .None } }
+    if key == guard.private_var { return if remaining >= 3 { .Some(DarwinScope.PrivateVar) } else { .None } }
+    if (key == guard.users || key == guard.volumes) && remaining < 3 { return .None }
+    .Some(DarwinScope.Ordinary)
+}
+
+fn darwin_protected_object(st: std.sys.Stat, guard: DarwinProtection) -> bool {
+    let .Some(id) = st.file_id() else { return true }
+    if guard.denied.contains(id) { return true }
+    let key: Option<std.sys.FileId> = .Some(id)
+    if key == guard.usr || key == guard.local || key == guard.private_root || key == guard.private_var ||
+        key == guard.private_tmp || key == guard.private_var_tmp || key == guard.private_var_folders ||
+        key == guard.users || key == guard.volumes { return true }
+    // The current home, and every ancestor containing it, is forbidden as
+    // a selected/descendant object even through a normalization alias.
+    for i in 0..guard.home.len()/2 {
+        if st.dev == guard.home[2*i] && st.inode == guard.home[2*i+1] { return true }
+    }
+    false
+}
+
+fn darwin_component(name: str) -> bool {
+    if !component(name) || recovery_name(name) { return false }
+    let folded = std.text.lower(name)
+    for protected in [".trashes", ".trash", ".documentrevisions-v100", ".spotlight-v100", ".fseventsd", ".vol", ".file"] { if folded == protected { return false } }
+    true
+}
+
+fn darwin_parts(path: str) -> Option<Vec<str>> {
+    if !path.starts_with("/") || path == "/" { return .None }
+    let parts = path[1..path.len()].clone().split("/")
+    if parts.is_empty() || parts.len() > 256 { return .None }
+    for part in parts { if !darwin_component(part) { return .None } }
+    .Some(parts)
+}
+
+// A whole system namespace, volume, account, or home is not a cleanup target.
+// Only ordinary project descendants of the documented private temp stores
+// and /usr/local are allowed within the otherwise protected prefixes.
+fn darwin_target_allowed(path: str, parts: Vec<str>, home: str) -> bool {
+    if parts.len() < 2 { return false }
+    let first = std.text.lower(parts[0])
+    let second = std.text.lower(parts[1])
+    for protected in ["system", "bin", "sbin", "dev", "etc", "var", "library", "applications", "cores"] { if first == protected { return false } }
+    if (first == "users" || first == "volumes") && parts.len() < 3 { return false }
+    if first == "usr" && (second != "local" || parts.len() < 3) { return false }
+    if first == "private" {
+        if second == "tmp" {
+            if parts.len() < 3 { return false }
+        } else if second == "var" {
+            if parts.len() < 4 { return false }
+            let third = std.text.lower(parts[2])
+            if third != "folders" && third != "tmp" { return false }
+        } else { return false }
+    }
+    let protected = std.text.lower(trim_slash(home))
+    let target = std.text.lower(path)
+    if !protected.is_empty() && (target == protected || protected.starts_with("$target/")) { return false }
+    true
+}
+
+fn darwin_stat(dir: std.os.DirFd, name: str) -> std.sys.Stat needs { std.os.Libc } fails { std.os.Errno } {
+    std.sys.stat_meta(dir.fstatat(name, std.os.AT_SYMLINK_NOFOLLOW)?)
+}
+
+// Apple sys/stat.h: immutable/append, datavault, restricted, nounlink,
+// firmlink. We do not clear flags or change permissions to force removal.
+fn darwin_unprotected(raw: std.sys.CStat) -> bool {
+    (std.sys.stat_flags(raw) & 0x009e0086) == 0
+}
+
+fn darwin_same(a: std.sys.Stat, b: std.sys.Stat, fresh: bool) -> bool {
+    a.inode != 0 && a.dev == b.dev && a.inode == b.inode && a.kind == b.kind && (!fresh || a.changed.ns == b.changed.ns)
+}
+
+fn darwin_kind_allowed(st: std.sys.Stat, dev: u64) -> bool {
+    st.inode != 0 && st.dev == dev && (st.kind is .Dir || st.kind is .File || st.kind is .Symlink)
+}
+
+fn darwin_stamp(st: std.sys.Stat, fresh: bool) -> str {
+    let kind = if st.kind is .Dir { "d" } else if st.kind is .File { "f" } else if st.kind is .Symlink { "l" } else { "?" }
+    if fresh && st.kind is .Dir { "$kind:${st.dev}:${st.inode}:${st.changed.ns}" }
+    else { "$kind:${st.dev}:${st.inode}" }
+}
+
+// Reopen each component from / with O_DIRECTORY | O_NOFOLLOW. Compare the
+// current attached chain to the descriptors captured at authorization.
+// This is a point-in-time check, not a lock on the namespace.
+fn darwin_chain_at(dir: std.os.DirFd, parts: Vec<str>, at: u64, chain: Vec<u64>) -> bool needs { DarwinMountRead, std.os.Libc } fails { std.os.Errno } {
+    let held = darwin_stat(dir, parts[at])?
+    if !(held.kind is .Dir) || held.dev != chain[2*at] || held.inode != chain[2*at+1] { return false }
+    let child = dir.open_dir_at_nofollow(parts[at])?
+    let ok = try {
+        darwin_local(child) && darwin_same(held, darwin_stat(child, ".")?, false) &&
+            (at+1 == parts.len() || darwin_chain_at(child, parts, at+1, chain)?)
+    } catch { _ => false }
+    child.close_quiet()
+    ok
+}
+
+fn darwin_attached(path: str, chain: Vec<u64>) -> bool needs { DarwinMountRead, std.os.Libc } {
+    let .Some(parts) = darwin_parts(path) else { return false }
+    if chain.len() != 2*parts.len() { return false }
+    let root = std.os.DirFd.open_dir_nofollow("/") catch { _ => { return false } }
+    let ok = darwin_local(root) && (darwin_chain_at(root, parts, 0, chain) ?? false)
+    root.close_quiet()
+    ok
+}
+
+// A CLI root may be scanned without removal authority. Before granting
+// approval, check its absolute, uncanonicalized spelling and attached
+// chain. Whole-home/volume rejection applies to the selected target,
+// not scanning ordinary descendants of a home or mounted workspace.
+fn darwin_verify_removal_root(path: str) -> bool needs { DarwinMountRead, std.sys.Fs, std.os.Libc } {
+    if !std.os.macos() { return false }
+    if !darwin_live_platform() || darwin_parts(path).is_none() { return false }
+    let .Some(id) = identity(path) else { return false }
+    (id.platform is .Darwin) && darwin_attached(path, id.parents)
+}
+
+// ENOENT is a no-op only when the held parent remains attached to the
+// originally checked local path. Handle / explicitly for the first component.
+fn darwin_parent_attached(dir: std.os.DirFd, parts: Vec<str>, at: u64, chain: Vec<u64>) -> bool needs { DarwinMountRead, std.os.Libc } {
+    if !darwin_local(dir) { return false }
+    if at == 0 {
+        let root = std.os.DirFd.open_dir_nofollow("/") catch { _ => { return false } }
+        let same = try { darwin_local(root) && darwin_same(darwin_stat(root, ".")?, darwin_stat(dir, ".")?, false) } catch { _ => false }
+        root.close_quiet()
+        return same
+    }
+    if chain.len() != 2*at { return false }
+    let held = darwin_stat(dir, ".") catch { _ => { return false } }
+    if held.dev != chain[2*at-2] || held.inode != chain[2*at-1] { return false }
+    let tail = std.text.join(parts.slice(0, at), "/")
+    darwin_attached("/$tail", chain)
+}
+
+fn darwin_raw_names(dir: std.os.DirFd) -> Vec<str> needs { std.os.Libc } fails { std.os.Errno } {
+    let names = Vec.new<str>()
+    let cursor = std.os.DirCursor.new()
+    let buf = std.bytes.Bytes.zeroed(8192)
+    loop {
+        let .Some(entry) = cursor.next(dir, mut buf, 8192)? else { break }
+        // The text-only directory listing can silently skip invalid UTF-8.
+        let name = std.bytes.to_str(buf.view_range(entry.name_off, entry.name_off+entry.name_len)) catch {
+            _ => { fail std.os.Errno { code: std.os.EINVAL } }
+        }
+        if !darwin_component(name) { fail std.os.Errno { code: std.os.EINVAL } }
+        names.push(name)
+    }
+    names
+}
+
+// Relative unlinkat never follows the last component's symlink. The parent
+// descriptor pins a directory but can be moved concurrently; this design
+// therefore requires a quiescent, trusted workspace, not adversarial custody.
+fn darwin_unlink(dir: std.os.DirFd, dir_path: str, chain: Vec<u64>, name: str, expected: std.sys.Stat) -> bool needs { DarwinMountRead, std.os.Libc } fails { std.os.Errno } {
+    if !darwin_local(dir) || !darwin_attached(dir_path, chain) { return false }
+    let parent = dir.fstatat(".", std.os.AT_SYMLINK_NOFOLLOW)?
+    if !darwin_unprotected(parent) { return false }
+    let raw = dir.fstatat(name, std.os.AT_SYMLINK_NOFOLLOW)?
+    let actual = std.sys.stat_meta(raw)
+    if !darwin_unprotected(raw) || !darwin_same(actual, expected, false) { return false }
+    dir.unlink_at(name, if actual.kind is .Dir { std.os.AT_REMOVEDIR } else { 0 })?
+    true
+}
+
+// Preflight every entry before starting deletion. A second no-follow walk
+// compares the stored manifest before unlinking. A leaf's ctime can change
+// when another hardlink is removed: retain kind/dev/inode identity for leaves.
+fn darwin_tree(dir: std.os.DirFd, path: str, chain: Vec<u64>, dev: u64, preview: bool, guard: DarwinProtection, mut manifest: Map<str,str>) -> bool needs { DarwinMountRead, std.os.Libc } fails { std.os.Errno } {
+    if chain.len() > 512 || !darwin_local(dir) { return false }
+    for name in darwin_raw_names(dir)? {
+        let raw = dir.fstatat(name, std.os.AT_SYMLINK_NOFOLLOW)?
+        let st = std.sys.stat_meta(raw)
+        if !darwin_unprotected(raw) || !darwin_kind_allowed(st, dev) || darwin_protected_object(st, guard) { return false }
+        let child_path = "$path/$name"
+        let stamp = darwin_stamp(st, true)
+        if preview { manifest.insert(child_path.clone(), stamp.clone()) }
+        else if manifest.lookup(child_path).unwrap_or("") != stamp { return false }
+        if st.kind is .Dir {
+            let child = dir.open_dir_at_nofollow(name)?
+            let next = chain.clone()
+            next.push(st.dev)
+            next.push(st.inode)
+            let ok = try {
+                darwin_local(child) && darwin_same(darwin_stat(child, ".")?, st, true) &&
+                    darwin_tree(child, child_path, next, dev, preview, guard, mut manifest)?
+            } catch { _ => false }
+            child.close_quiet()
+            if !ok { return false }
+        }
+        if !preview && !darwin_unlink(dir, path, chain, name, st)? { return false }
+    }
+    true
+}
+
+fn darwin_partial(path: str) needs { std.sys.Stdio } {
+    std.sys.Stdio.write_err_bytes(std.bytes.of_str("Removal failed or was interrupted; partial cleanup is possible. Review the remaining files before retrying: ${std.json.encode(path)}\n")) ?? ()
+}
+
+// One explicit leaf authorization. Only an originally missing name is a
+// successful API no-op; stale scans or disappearance after capture fail.
+fn darwin_at_target(parent: std.os.DirFd, parts: Vec<str>, path: str, chain: Vec<u64>, expected: Option<Identity>, preview: bool, guard: DarwinProtection, scope: DarwinScope) -> bool needs { DarwinMountRead, std.os.Libc, std.sys.Stdio } {
+    let name = parts[parts.len()-1]
+    let parent_path = "/${std.text.join(parts.slice(0, parts.len()-1), "/")}"
+    let raw = parent.fstatat(name, std.os.AT_SYMLINK_NOFOLLOW) catch {
+        std.os.Errno { code } => { return expected.is_none() && !preview && code == std.os.ENOENT && (scope is .Ordinary) && darwin_parent_attached(parent, parts, parts.len()-1, chain) }
+    }
+    let st = std.sys.stat_meta(raw)
+    let p = parent.fstatat(".", std.os.AT_SYMLINK_NOFOLLOW) catch { _ => { return false } }
+    if !(scope is .Ordinary) || !darwin_local(parent) || darwin_protected_object(st, guard) ||
+        !darwin_unprotected(raw) || !darwin_unprotected(p) ||
+        !darwin_kind_allowed(st, std.sys.stat_meta(p).dev) || !darwin_attached(parent_path, chain) { return false }
+    if expected is .Some(id) {
+        if !(st.kind is .Dir) || st.dev != id.dev || st.inode != id.ino || st.changed.ns != id.changed ||
+            id.parents[chain.len()] != st.dev || id.parents[chain.len()+1] != st.inode { return false }
+    }
+    let manifest = Map.new<str,str>()
+    let full_chain = chain.clone()
+    full_chain.push(st.dev)
+    full_chain.push(st.inode)
+    if st.kind is .Dir {
+        let child = parent.open_dir_at_nofollow(name) catch { _ => { return false } }
+        let verified = try {
+            darwin_local(child) && darwin_same(darwin_stat(child, ".")?, st, true) &&
+                darwin_tree(child, path, full_chain, st.dev, true, guard, mut manifest)?
+        } catch { _ => false }
+        child.close_quiet()
+        if !verified { return false }
+    }
+    let ok = try {
+        let fresh = parent.fstatat(name, std.os.AT_SYMLINK_NOFOLLOW)?
+        darwin_unprotected(fresh) && darwin_same(std.sys.stat_meta(fresh), st, true) &&
+            darwin_attached(parent_path, chain)
+    } catch { _ => false }
+    if !ok { return false }
+    if preview { return true }
+    let removed = try {
+        if st.kind is .Dir {
+            let child = parent.open_dir_at_nofollow(name)?
+            let good = try {
+                darwin_local(child) && darwin_same(darwin_stat(child, ".")?, st, true) &&
+                    darwin_tree(child, path, full_chain, st.dev, false, guard, mut manifest)?
+            } catch { _ => false }
+            child.close_quiet()
+            if !good { false }
+            else { darwin_unlink(parent, parent_path, chain, name, st)? }
+        } else { darwin_unlink(parent, parent_path, chain, name, st)? }
+    } catch { _ => false }
+    if !removed { darwin_partial(path) }
+    removed
+}
+
+fn darwin_descend(dir: std.os.DirFd, parts: Vec<str>, at: u64, path: str, chain: Vec<u64>, expected: Option<Identity>, preview: bool, guard: DarwinProtection, scope: DarwinScope) -> bool needs { DarwinMountRead, std.os.Libc, std.sys.Stdio } {
+    if !darwin_local(dir) { return false }
+    if at+1 == parts.len() { return darwin_at_target(dir, parts, path, chain, expected, preview, guard, scope) }
+    let name = parts[at]
+    // A dangling symlink is not a missing component. Inspect the entry,
+    // then open it without following links; a change between calls fails.
+    let before = darwin_stat(dir, name) catch {
+        std.os.Errno { code } => { return expected.is_none() && !preview && code == std.os.ENOENT && (scope is .Ordinary) && darwin_parent_attached(dir, parts, at, chain) }
+    }
+    if !(before.kind is .Dir) || before.inode == 0 { return false }
+    let .Some(next_scope) = darwin_scope(before, guard, scope, parts.len()-at) else { return false }
+    if expected is .Some(id) {
+        if id.parents[2*at] != before.dev || id.parents[2*at+1] != before.inode { return false }
+    }
+    let child = dir.open_dir_at_nofollow(name) catch { _ => { return false } }
+    let next = chain.clone()
+    next.push(before.dev)
+    next.push(before.inode)
+    let ok = try {
+        darwin_local(child) && darwin_same(darwin_stat(child, ".")?, before, false) &&
+            darwin_descend(child, parts, at+1, path, next, expected, preview, guard, next_scope)
+    } catch { _ => false }
+    child.close_quiet()
+    ok
+}
+
+fn darwin_apply(path: str, parts: Vec<str>, expected: Option<Identity>, preview: bool) -> bool needs { DarwinMountRead, std.sys.Fs, std.os.Libc, std.sys.Stdio, std.sys.Env } {
+    if !darwin_live_platform() { return false }
+    let home = std.os.env("HOME") ?? ""
+    if home.is_empty() || !home.starts_with("/") || !darwin_target_allowed(path, parts, home) { return false }
+    // Canonicalize only the protected home, never the supplied deletion path.
+    // Compare the actual directory and every ancestor by native identity.
+    let resolved = std.sys.Fs.resolve(home) catch { _ => { return false } }
+    if !darwin_target_allowed(path, parts, resolved) { return false }
+    let .Some(home_id) = identity(resolved) else { return false }
+    if !(home_id.platform is .Darwin) || home_id.parents.is_empty() || !darwin_attached(resolved, home_id.parents) { return false }
+    let guard = darwin_protection(home_id.parents) catch { _ => { return false } }
+    let root = std.os.DirFd.open_dir_nofollow("/") catch { _ => { return false } }
+    let ok = darwin_local(root) && darwin_descend(root, parts, 0, path, [], expected, preview, guard, .Ordinary)
+    root.close_quiet()
+    ok
+}
+
+fn darwin_remove_checked(root: str, path: str, expected: Option<Identity>, preview: bool) -> bool needs { DarwinMountRead, std.sys.Fs, std.os.Libc, std.sys.Stdio, std.sys.Env } {
+    let .Some(id) = expected else { return false }
+    let .Some(parts) = darwin_parts(path) else { return false }
+    let .Some(base) = darwin_parts(root) else { return false }
+    if !(id.platform is .Darwin) || id.win.is_some() || id.parents.len() != 2*parts.len() || base.len() >= parts.len() || !path.starts_with("$root/") { return false }
+    darwin_apply(path, parts, expected, preview)
+}
+
+fn darwin_adapter_remove(path: str) -> bool needs { DarwinMountRead, std.sys.Fs, std.os.Libc, std.sys.Stdio, std.sys.Env } {
+    let .Some(parts) = darwin_parts(path) else { return false }
+    darwin_apply(path, parts, .None, false)
+}
+
+test "Darwin path guard exact components and protected roots" {
+    for raw in ["/", "relative", "/a//b", "/a/./b", "/a/../b", "/a/b/", "/a/.slay-0123456789abcdef0123456789abcdef/item", "/a/.Trashes/b"] {
+        assert darwin_parts(raw).is_none()
+    }
+    for raw in ["/a", "/SySTem/Volumes/Data/Users/demo/cache", "/Users/demo", "/Volumes/volume", "/private/var/db/cache", "/private/tmp", "/private/var/folders", "/usr/bin/cache", "/usr/local", "/Library/cache", "/Applications/demo/cache", "/other/home", "/other"] {
+        let parts = darwin_parts(raw).unwrap_or([])
+        assert !darwin_target_allowed(raw, parts, "/other/home")
+    }
+    for raw in ["/Users/demo/project/cache", "/Volumes/volume/project/cache", "/private/var/folders/sample/cache", "/private/tmp/sample/cache", "/private/var/tmp/sample/cache", "/usr/local/project/cache", "/other/home/project/cache"] {
+        let parts = darwin_parts(raw).unwrap_or([])
+        assert darwin_target_allowed(raw, parts, "/other/home")
+    }
+}
+
+
+test "Darwin native statfs ABI size" {
+    assert std.mem.size_of<DarwinStatFs>() == 2168
+    assert std.mem.align_of<DarwinStatFs>() == 8
+}
+
+test "Darwin protected native identities do not depend on path spelling" {
+    let home_st = std.sys.Stat { kind: .Dir, len: 0, modified: std.time.Timestamp { ns: 0 }, dev: 41, inode: 7 }
+    let ancestor_st = std.sys.Stat { kind: .Dir, len: 0, modified: std.time.Timestamp { ns: 0 }, dev: 41, inode: 5 }
+    let ordinary = std.sys.Stat { kind: .Dir, len: 0, modified: std.time.Timestamp { ns: 0 }, dev: 41, inode: 9 }
+    let blocked = std.sys.Stat { kind: .Dir, len: 0, modified: std.time.Timestamp { ns: 0 }, dev: 41, inode: 12 }
+    let usr = std.sys.Stat { kind: .Dir, len: 0, modified: std.time.Timestamp { ns: 0 }, dev: 41, inode: 13 }
+    let local = std.sys.Stat { kind: .Dir, len: 0, modified: std.time.Timestamp { ns: 0 }, dev: 41, inode: 14 }
+    let guard = DarwinProtection {
+        denied: [blocked.file_id().unwrap_or(std.sys.FileId { dev: 0, low: 0 })], home: [41,5,41,7],
+        usr: usr.file_id(), local: local.file_id(), private_root: .None, private_var: .None,
+        private_tmp: .None, private_var_tmp: .None, private_var_folders: .None,
+        users: .None, volumes: .None
+    }
+    assert darwin_protected_object(home_st, guard)
+    assert darwin_protected_object(ancestor_st, guard)
+    assert darwin_protected_object(blocked, guard)
+    assert !darwin_protected_object(ordinary, guard)
+    assert darwin_scope(blocked, guard, .Ordinary, 4).is_none()
+    assert darwin_scope(usr, guard, .Ordinary, 2).is_none()
+    assert darwin_scope(usr, guard, .Ordinary, 3).is_some()
+    assert darwin_scope(ordinary, guard, .Usr, 2).is_none()
+    assert darwin_scope(local, guard, .Usr, 2).is_some()
+}

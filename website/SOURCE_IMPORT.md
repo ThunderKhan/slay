@@ -2,6 +2,10 @@
 
 Source: ThunderKhan/prized-clone, feat/prized-reference-fidelity, commit 16b1208a4bfeea3652be8dced0ea29298fb3b90e. Original downloaded files were checked against the source tree’s actual Git blob IDs. No reconstructed substitute for the landing page was used.
 
+**Historical checkpoint:** This audit records the original import at `c82927c01642f0461a3d6be70cfff81f1a94590c` (2026-12-31 UTC). The table and intentional differences below describe that import, not the current destination blob IDs. Later skill audits refine the same imported landing page. See the [current website README](README.md) and [design system](design.md) for current behavior.
+
+**Current installer:** The original multiline source-build steps have since been replaced by one reviewed, pinned source-preview paste per shell (163 characters for Bash/zsh; 166 for PowerShell). These build from pinned source; no published binary release is implied. See the [current pinned install, removal and checksum guide](https://github.com/ThunderKhan/slay/blob/e11d7ff4e1547a4ffd420acd47073a9a4308ab8a/docs/PREVIEW_INSTALL.md).
+
 ## Files retained and adapted
 
 Matching hashes are byte-for-byte copies. Adapted files are not claimed as unchanged.

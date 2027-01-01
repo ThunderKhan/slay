@@ -1,0 +1,30 @@
+# dependency-upgrade — version, compatibility and advisory review
+
+- Read full pinned Dua Studio `c2fc3c756c7ecfb97a51db1412050cfadb475b69` `.agents/skills/08-architecture/dependency-upgrade/SKILL.md` (blob `88aa04a8df13e5382f79ab86364a2f219177d6a5d`); no linked additional reference files. Treat example commands/codemods as guidance, not permission to install or execute unreviewed code.
+- Exact inspected SLAY website `0be15b6009eb8dafd327f26225bf970e297593fa`, package.json `8cf840a3ff8b6b7fa4338ff37b6c50488f986245`, package-lock.json `dac186a826179a13f504c6423704b8331d276fb9`. These, website runtime/public assets and Next/ESLint/PostCSS configuration are byte-identical to the independently built and green 07 checkpoint. No app server, no core/native dependency changes.
+
+## Exact dependency compatibility
+
+- npm lockfile v3, 442 package entries including root; direct constraints exactly match package manifest. All non-bundled lock members have resolved/integrity entries from official HTTPS npm registry; six optional WASI oxide transitive entries are explicitly marked `inBundle`, not unpinned independent downloads. No alternate registry or Git dependency URLs observed.
+- Installed local packages checked with the exact manifest/lock Git hashes, Node **24.24.0**, npm **11.21.3**, read-only/offline `npm ls --depth=0` and `npm ls --all --json`: 12 direct dependencies and zero tree problems. Next 16.4.6 + matching eslint-config-next 16.4.6; React/React DOM both 19.3.1; ESLint 9.39.5; TypeScript 5.9.3; Tailwind/PostCSS integration both 4.3.5; Lucide 1.96.0; type packages match their compatible installed ranges. Actual manifest Node >=24 satisfies toolchain engines. No invalid/missing peer or breaking-build problem demonstrated.
+- Prior byte-identical runtime/config lock build independently passed lint/typecheck/optimized Next static export and normal real desktop/mobile browser smoke, functional copy, output, benchmark, local assets. This pass did not repeat the identical production build, run an install/update, npm audit fix, force/dedupe, migration script, codemod or create dependency bots.
+
+## Security version advisory and applicability (reviewed 2026-12-31)
+
+**Version-level finding, not a demonstrated exploitable application path:** the first-party [December 2026 Next.js security release](https://nextjs.org/blog/december-2026-security-release) recommends 16.5.2 for the 16.x line. Locked 16.4.6 is within the affected range through 16.5.1. Do not claim vulnerability-free dependencies or immunity. The actual website exports a static HTML/client bundle with local unoptimized image assets and local fonts, no application server, APIs, server actions/redirect chains, custom overlapping distDir, auth middleware or user-supplied URL/image inputs. Review against the explicitly documented conditions:
+
+| First-party advisory | Required application surface | Exact website observation |
+| --- | --- | --- |
+| [GHSA-4f2j-f7g9-g3gf](https://github.com/vercel/next.js/security/advisories/GHSA-4f2j-f7g9-g3gf) | Server Action chained app-local then external redirect | No server action/redirect handler. |
+| [GHSA-rq6j-fh97-5944](https://github.com/vercel/next.js/security/advisories/GHSA-rq6j-fh97-5944) | Custom build directory overlaps publicly served root | Default Next build directory; `output: "export"`, serve only static `out/`. No custom distDir. |
+| [GHSA-88fg-wmqf-r2vf](https://github.com/vercel/next.js/security/advisories/GHSA-88fg-wmqf-r2vf) | Streaming GET Route Handler on self-hosted Next server | No route handlers/server. |
+| [GHSA-8887-pcm3-cj28](https://github.com/vercel/next.js/security/advisories/GHSA-8887-pcm3-cj28), [GHSA-7v27-pfr2-q832](https://github.com/vercel/next.js/security/advisories/GHSA-7v27-pfr2-q832) | Attack-controlled bytes allowed by runtime image optimizer | No runtime optimizer; images explicitly unoptimized, committed local assets, no uploads or remote input. |
+| [GHSA-v7pf-f7p7-pj9g](https://github.com/vercel/next.js/security/advisories/GHSA-v7pf-f7p7-pj9g) | Attacker-influenced Next Link href | All hrefs are literal, fixed component data, or selected from fixed measured benchmark/OS records; no query/search-param, user-provided/current URL, network data or external input creates Link targets. |
+| [GHSA-v3w4-h9c5-whmh](https://github.com/vercel/next.js/security/advisories/GHSA-v3w4-h9c5-whmh) | Authorization matching in proxy | No middleware/proxy or auth. |
+| [GHSA-ccxq-p9j9-rxm5](https://github.com/vercel/next.js/security/advisories/GHSA-ccxq-p9j9-rxm5) | Turbopack with remotely fetched next/font/google | Actual locally bundled WOFF2 assets referenced by CSS, no next/font/google or remote font fetch. |
+
+React's [RSC advisory GHSA-xqc2-xf4c-x3h3](https://github.com/react/react/security/advisories/GHSA-xqc2-xf4c-x3h3) identifies 19.3.1 as a fixed release for the examined RSC issue; installed direct React/React DOM are 19.3.1, no React server request endpoint deployed here. The earlier [Next image optimizer advisory GHSA-2464-fhr4-w9xw](https://github.com/vercel/next.js/security/advisories/GHSA-2464-fhr4-w9xw) specifies sharp 0.35.5+; exact optional lock sharp 0.35.6. These are targeted first-party advisory checks, **not** a complete live registry audit of all transitive packages or signed supply-chain verification.
+
+## Disposition
+
+Current static architecture and tested compatibility do not justify an immediate speculative framework migration within this website skill. Escalated the exact affected-version/fixed-version finding to root before touching any dependency. Recheck patched Next version/current advisory list in the dedicated security category; if relevant, stage a separately tested Next + matching eslint-config-next update, review changelog, keep React/DOM compatible, regenerate lock only using approved registry/toolchain and rerun full static build/browser states/preview. Do not conflate package affected range with current reachable exploit, nor use a clean compatibility tree to assert security. No dependency/package-lock/ref/core source changes, no network install or audit fix, no release approval.

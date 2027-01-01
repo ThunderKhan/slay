@@ -1,0 +1,24 @@
+# python-design-patterns
+
+- Catalog: `ThunderKhan/dua-studio` at `c2fc3c756c7ecfb97a51db1412050cfadb475b69`, `.agents/skills/07-backend/python-design-patterns/`.
+- Read full `SKILL.md` (93e8a7daf8187c11d0a798fde87d86b1fc7c6449) and `references/details.md` (707d9c42f09bbf2b1347562218a8a04de4a6f67d), including all eight worked patterns. Reference code was not executed.
+- Scope: exact SLAY website commit `8f62ba7c616ee3839404ced773dbb81da255ed01`, not the Blood CLI, repository-wide installer scripts, adapter or deletion engine.
+- Disposition: **applicable to the optional website Python QA harness; no architectural change warranted.** No runtime or test source changed.
+
+## Applied principles and source evidence
+
+The skill recommends simple purposeful code, one reason to change, bounded separation of concerns, composition over inheritance, rule-of-three restraint, focused functions, injected dependencies where needed, and isolation of I/O from business logic. These are heuristics to solve actual maintenance problems, not a mandate for service classes or a layering framework.
+
+The tracked website tree contains exactly one Python file, `website/tests/browser-smoke.py` (50474617dacf7a7b7f51d3299e5afdec088cc84d), 70 physical lines and 24 assertion-bearing lines. Its single responsibility is a sequential browser smoke against a separately served static export. It has no service/server decorators, business domain, persistence, external integrations, inheritance or class infrastructure. The local Python HTTP server documented in README is a development/static preview process, not a Python application backend.
+
+- **KISS and SRP:** The script checks the cohesive end-to-end journey: layout, synchronized OS tabs, exact preview command digest and clipboard, expanded command, keyboard tabs, output modes, four benchmark strata, mobile menu, anchors, images and error/overflow reporting. The checks are ordered within one browser lifecycle rather than distributed among unnecessary classes.
+- **Composition and dependency boundaries:** Playwright browser, context, and page are composed directly using Playwright's own APIs; browser executable, server address, and screenshot output are explicit environment options. Each viewport gets a new browser context, so clipboard permissions, selected states and observed errors are scoped to that particular run. No global app/service objects or driver factory are introduced.
+- **Rule of three and testability:** Three real viewport cases share one loop; three operating-system cases and three output modes also use explicit loops; benchmark selections use data tuples. They prevent drift without abstracting unlike UI interactions behind a generic framework. The digest verification is a direct standard-library SHA-256 check, and source command strings are never evaluated in the Python test.
+- **Function size and separation:** This is a short executable harness, not a multi-responsibility 70-line service method. Source inspection found no class or declared function. Splitting the existing ordered flow into artificial controller/service/repository layers, protocols or factory objects would obscure browser state dependencies. If the harness gains independently repeated journeys or materially different setup scenarios, extract named helpers or fixtures around actual change boundaries. Existing imperative flow is appropriate for the current explicit smoke purpose; no Python application layers are being claimed or fabricated.
+- **Anti-pattern check:** No internal ORM types, SQL or mixed business logic exist. Page I/O is precisely the intended QA boundary. The test never runs the preview shell installer, scans real directories or removes files.
+
+## Verification
+
+The exact current test blob and all 31 other website runtime/config/test/asset blobs match by path and hash the previous independently verified frontend candidate `77f74db32bb8bc473246779f2c97c728c94ef98b`. That candidate completed lint/typecheck/static production export and actual local Chromium checks at 320, 390 and 1440 widths, including byte-exact installer inspect/copy (18 OS/panel combinations), all output modes, four benchmark choices, local asset closure and no external requests or page/HTTP errors. The optional browser harness is documented in `website/README.md`; previous independently executed browser proof is byte-identical carried evidence, not a claimed fresh invocation of this particular script. Since no code changes are proposed, no redundant build, package install, script execution, external call, file write outside the ledger or ref update occurred.
+
+No Python backend is needed for the static launch page and no lower-level cleanup code was changed. Any future backend or expanded QA structure must follow actual user-facing requirements and independently verified changes, not illustrative patterns copied from the skill.

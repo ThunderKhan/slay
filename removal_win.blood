@@ -1,0 +1,690 @@
+namespace slay
+
+// Practical Windows deletion policy: a trusted, inactive local NTFS namespace.
+// Path-based unlink/rmdir is intentionally NOT an atomic identity-bound remove.
+// Never use a shell, follow a reparse entry, clear attributes or bypass ACLs.
+@repr(C)
+struct WinVolumeGuidPath { units: [u16;64] = [0;64] }
+@repr(C)
+struct WinPathDirPage { words: [u64;4096] = [0;4096] }
+@repr(C)
+struct WinPathReparseBuffer { data: [u8; 16384] = [0; 16384] }
+
+extern service WinPathRemoval {
+    fn open(@ptr path: [u16], access: u32, share: u32, @ptr security: Option<[u8]>, disposition: u32, flags: u32, template: u64) -> u64 = "CreateFileW"
+    fn close(handle: u64) -> i32 = "CloseHandle"
+    fn error() -> u32 = "GetLastError"
+    fn delete_file(@ptr path: [u16]) -> i32 = "DeleteFileW"
+    fn remove_directory(@ptr path: [u16]) -> i32 = "RemoveDirectoryW"
+    fn final_name(handle:u64, mut name:WinVolumeGuidPath, size:u32, flags:u32)->u32 = "GetFinalPathNameByHandleW"
+    fn mount_name(@ptr root:[u16], mut name:WinVolumeGuidPath, size:u32)->i32 = "GetVolumeNameForVolumeMountPointW"
+    fn query_directory(handle:u64, class:i32, mut page:WinPathDirPage, size:u32)->i32 = "GetFileInformationByHandleEx"
+    fn reparse(handle: u64, code: u32, inbuf: u64, in_size: u32, mut out: WinPathReparseBuffer, out_size: u32, mut used: u32, overlap: u64) -> i32 = "DeviceIoControl"
+}
+
+@derive(Copy)
+struct WinPathStamp {
+    id: WinFileId
+    changed: i64
+    attrs: u32
+    tag: u32
+    directory: bool
+    links: u32
+    ordinary_junction: bool
+}
+
+enum WinPathProbe { Missing, Failed { code: u32 }, Found { stamp: WinPathStamp } }
+
+struct WinListedName { name: str, id: WinFileId, attrs: u32, tag: u32 }
+
+struct WinRemovalNode {
+    path: str
+    stamp: WinPathStamp
+    parent: Option<u64> = .None
+}
+
+fn win_path_text(parsed: WinDrivePath, count: u64) -> str {
+    let base = parsed.root.clone()
+    for i in 0..count {
+        if i > 0 { base.push("\\") }
+        base.push(parsed.parts[i])
+    }
+    base
+}
+
+// Refuse drive roots/direct drive children and protected namespaces. Compare
+// case-insensitively for protections, including on case-sensitive NTFS dirs;
+// containment itself is exact lexical spelling (apart from the drive letter).
+fn win_lexical_prefix(parent: WinDrivePath, child: WinDrivePath, folded: bool) -> bool {
+    if std.text.lower(parent.root) != std.text.lower(child.root) || parent.parts.len() > child.parts.len() { return false }
+    for i in 0..parent.parts.len() {
+        let a = parent.parts[i]
+        let b = child.parts[i]
+        if folded {
+            if std.text.lower(a) != std.text.lower(b) { return false }
+        } else if a != b { return false }
+    }
+    true
+}
+
+fn win_env_path(raw: str) -> Option<WinDrivePath> {
+    let end = raw.len()
+    while end > 3 && (raw.byte(end-1) == 47 || raw.byte(end-1) == 92) { end -= 1 }
+    win_drive_path(raw[0..end])
+}
+
+// Accept only an exact canonical volume-GUID root (optional trailing slash),
+// never the GUID plus a directory suffix. This is not a drive-type check:
+// SUBST can report DRIVE_FIXED and expose an ordinary NTFS directory.
+fn win_volume_guid(name:WinVolumeGuidPath, n:u64)->Option<str> {
+    if (n!=48 && n!=49) || name.units[n]!=0 { return .None }
+    if n==49 && name.units[48]!=92 { return .None }
+    let units=Vec.new<u16>()
+    for i in 0..48 { units.push(name.units[i]) }
+    let text=std.sys.utf16_to_utf8(units) catch { _ => { return .None } }
+    let lower=std.text.lower(text)
+    if lower.len()!=48 || !lower.starts_with(r#"\\?\volume{"#) || lower.byte(47)!=125 { return .None }
+    for i in 11..47 {
+        let b=lower.byte(i)
+        if i==19 || i==24 || i==29 || i==34 {
+            if b!=45 { return .None }
+        } else if !((b>=48 && b<=57) || (b>=97 && b<=102)) { return .None }
+    }
+    .Some(lower)
+}
+
+fn win_mounted_guid(root:str)->Option<str> needs { WinPathRemoval } {
+    let wide=std.sys.to_win32_wide_path(root)
+    let name=WinVolumeGuidPath {}
+    if WinPathRemoval.mount_name(wide.view_of(),mut name,64)==0 { return .None }
+    let n:u64=0
+    while n<64 && name.units[n]!=0 { n+=1 }
+    win_volume_guid(name,n)
+}
+
+fn win_actual_volume_root(dir:std.os.DirFd, root:str)->bool needs { WinPathRemoval } {
+    let .Some(expected)=win_mounted_guid(root) else { return false }
+    let .Some(result)=std.os.with_win32_handle(dir.borrow_dir().as_fd()) { h =>
+        let name=WinVolumeGuidPath {}
+        let n=WinPathRemoval.final_name(h,mut name,64,1) // VOLUME_NAME_GUID | FILE_NAME_NORMALIZED
+        if n==0 || n>=64 { false } else { win_volume_guid(name,n.to_u64()).unwrap_or("")==expected }
+    } else { return false }
+    result
+}
+
+// Compare protected component paths across genuine drive mount aliases of
+// the same volume as well as the same lexical drive. If mounted volume
+// identity for a valid foreign protected drive is unavailable, refuse
+// rather than letting an ambiguous alias defeat protection.
+fn win_protected_prefix(parent:WinDrivePath, child:WinDrivePath)->Option<bool> needs { WinPathRemoval } {
+    if std.text.lower(parent.root)==std.text.lower(child.root) {
+        return .Some(win_lexical_prefix(parent,child,true))
+    }
+    let .Some(a)=win_mounted_guid(parent.root) else { return .None }
+    let .Some(b)=win_mounted_guid(child.root) else { return .None }
+    if a!=b || parent.parts.len()>child.parts.len() { return .Some(false) }
+    for i in 0..parent.parts.len() {
+        if std.text.lower(parent.parts[i])!=std.text.lower(child.parts[i]) { return .Some(false) }
+    }
+    .Some(true)
+}
+
+// The protected namespace cannot be established without a known account
+// home and system root. Windows HOME is optional when USERPROFILE is known.
+fn win_protected_env_known(home:str, profile:str, system:str)->bool {
+    (!home.is_empty() || !profile.is_empty()) && !system.is_empty()
+}
+
+fn win_protected_request(parsed: WinDrivePath) -> bool needs { std.sys.Env, WinPathRemoval } {
+    let home=std.os.env("HOME") ?? ""
+    let profile=std.os.env("USERPROFILE") ?? ""
+    let system=std.os.env("SystemRoot") ?? ""
+    if !win_protected_env_known(home,profile,system) { return true }
+    if parsed.parts.len() < 2 { return true }
+    for name in parsed.parts { if recovery_name(name) { return true } }
+    let top = std.text.lower(parsed.parts[0])
+    for protected in ["windows", "program files", "program files (x86)", "programdata",
+        "system volume information", r#"$recycle.bin"#, "boot", "recovery"] {
+        if top == protected { return true }
+    }
+    if top == "users" && parsed.parts.len() == 2 { return true }
+    for raw in [home,profile] {
+        if win_env_path(raw) is .Some(protected) {
+            if win_protected_prefix(parsed, protected).unwrap_or(true) { return true }
+        }
+    }
+    if win_env_path(system) is .Some(protected) {
+        if win_protected_prefix(parsed, protected).unwrap_or(true) || win_protected_prefix(protected, parsed).unwrap_or(true) { return true }
+    }
+    false
+}
+
+fn win_reject_path(path: str, reason: str, code: u32, partial: bool) -> bool needs { std.sys.Stdio } {
+    let encoded = std.json.encode(path)
+    let detail = if code != 0 { "$reason (Windows error $code)" } else { reason.clone() }
+    let message = if partial {
+        "Windows removal stopped; it may be partial. Inspect $encoded before retrying: $detail.\n"
+    } else { "Windows removal refused for $encoded: $detail.\n" }
+    std.sys.Stdio.write_err_bytes(std.bytes.of_str(message)) ?? ()
+    false
+}
+
+fn win_le16(data: [u8], at: u64) -> u64 {
+    data[at].to_u64() | (data[at+1].to_u64() << 8)
+}
+
+// IO_REPARSE_TAG_MOUNT_POINT also describes volume mountpoints. Inspect the
+// *substitute* (authoritative) UTF-16 path, not the optional friendly print
+// name. Only conventional drive-absolute folder junctions are name-only
+// deletion candidates. Never open the referent or strip a volume mount.
+fn win_ordinary_junction(h: u64) -> bool needs { WinPathRemoval } {
+    let out = WinPathReparseBuffer {}
+    let used: u32 = 0
+    if WinPathRemoval.reparse(h, 0x000900a8, 0, 0, mut out, 16384, mut used, 0) == 0 { return false }
+    let n = used.to_u64()
+    if n < 16 || n > 16384 || std.bytes.load_u32_le(out.data, 0) != 0xa0000003 { return false }
+    let data_end = 8 + win_le16(out.data, 4)
+    if data_end > n || data_end < 16 { return false }
+    let sub = win_le16(out.data, 8)
+    let count = win_le16(out.data, 10)
+    if sub % 2 != 0 || count % 2 != 0 || count < 16 || sub > data_end-16 || count > data_end-16-sub { return false }
+    let units = Vec.new<u16>()
+    for i in 0..count/2 { units.push(win_le16(out.data, 16 + sub + i*2).to_u16()) }
+    let target = std.sys.utf16_to_utf8(units) catch { _ => { return false } }
+    if !target.starts_with(r#"\??\"#) { return false }
+    if win_drive_path(target[4..target.len()]) is .Some(parsed) { !parsed.parts.is_empty() }
+    else { false }
+}
+
+fn win_path_stamp(h: u64) -> Option<WinPathStamp> needs { WinIdentityRead, WinPathRemoval } {
+    let id = WinFileId { volume: 0, low: 0, high: 0 }
+    if WinIdentityRead.file_id(h, 18, mut id, 24) == 0 || (id.low == 0 && id.high == 0) { return .None }
+    let basic = std.sys.WinFileBasicInfo { creation_time:0,last_access_time:0,last_write_time:0,change_time:0,file_attributes:0,_pad:0 }
+    if WinIdentityRead.basic(h, 0, mut basic, 40) == 0 || basic.change_time <= 0 { return .None }
+    let tag = std.sys.WinFileAttrTagInfo { attrs:0,reparse_tag:0 }
+    if WinIdentityRead.tag(h, 9, mut tag, 8) == 0 || tag.attrs != basic.file_attributes { return .None }
+    let standard = std.sys.WinFileStandardInfo { alloc_size:0,eof_size:0,num_links:0,delete_pending:0,dir:0,_pad:0 }
+    if WinIdentityRead.standard(h, 1, mut standard, 24) == 0 || standard.delete_pending != 0 ||
+        (standard.dir != 0) != ((tag.attrs & 0x10) != 0) || standard.num_links == 0 { return .None }
+    let reparse = (tag.attrs & 0x400) != 0
+    if reparse != (tag.reparse_tag != 0) { return .None }
+    let junction = tag.reparse_tag == 0xa0000003 && standard.dir != 0 && win_ordinary_junction(h)
+    .Some(WinPathStamp { id, changed: basic.change_time, attrs: tag.attrs, tag: tag.reparse_tag,
+        directory: standard.dir != 0, links: standard.num_links, ordinary_junction: junction })
+}
+
+fn win_probe_path(path: str, check_delete: bool) -> WinPathProbe needs { WinIdentityRead, WinPathRemoval } {
+    let wide = std.sys.to_win32_wide_path(path)
+    if wide.is_empty() || wide[wide.len()-1] != 0 { return .Failed { code: 87 } }
+    // FILE_READ_ATTRIBUTES; optionally DELETE; share all; OPEN_EXISTING;
+    // BACKUP_SEMANTICS | OPEN_REPARSE_POINT, without DELETE_ON_CLOSE.
+    let access: u32 = if check_delete { 0x00010080 } else { 0x80 }
+    let h = WinPathRemoval.open(wide.view_of(), access, std.sys.WIN_SHARE_ALL, .None, 3, 0x02200000, 0)
+    if h == 0 || h == std.os.WIN_INVALID_HANDLE {
+        let error = WinPathRemoval.error()
+        return if error == 2 || error == 3 { .Missing } else { .Failed { code: error } }
+    }
+    let result = win_path_stamp(h)
+    if WinPathRemoval.close(h) == 0 { return .Failed { code: WinPathRemoval.error() } }
+    if result is .Some(stamp) { .Found { stamp } } else { .Failed { code: 0 } }
+}
+
+fn win_allowed_leaf(stamp: WinPathStamp, volume: u64) -> bool {
+    // Never clear READONLY, system/device attributes or unknown reparse tags.
+    // File/directory symbolic link and ordinary directory junction names may
+    // be unlinked, but only ordinary tag-zero directories are traversed.
+    if stamp.id.volume != volume || (stamp.attrs & 0x45) != 0 { return false }
+    stamp.tag == 0 || stamp.tag == 0xa000000c ||
+        (stamp.tag == 0xa0000003 && stamp.directory && stamp.ordinary_junction)
+}
+
+fn win_same_entry(now: WinPathStamp, expected: WinPathStamp) -> bool {
+    now.id == expected.id && now.attrs == expected.attrs && now.tag == expected.tag &&
+        now.directory == expected.directory && now.ordinary_junction == expected.ordinary_junction
+}
+
+fn win_same_capture(now: WinScanIdentity, expected: WinScanIdentity) -> bool {
+    now.dir && expected.dir && now.chain == expected.chain &&
+        now.changed_ticks == expected.changed_ticks && now.attrs == expected.attrs && now.tag == expected.tag
+}
+
+// Blood's standard Win32 packed cursor can silently skip malformed UTF-16
+// names. Read FILE_ID_EXTD_DIR_INFO directly instead (same SDK layout as the
+// read-only namespace research), never silently omit an unrepresentable name.
+fn win_page_byte(page: WinPathDirPage, at:u64)->u64 { (page.words[at/8] >> ((at%8)*8)) & 255 }
+fn win_page_short(page: WinPathDirPage, at:u64)->u64 { win_page_byte(page,at) | (win_page_byte(page,at+1)<<8) }
+fn win_page_word(page: WinPathDirPage, at:u64)->u64 { win_page_short(page,at) | (win_page_short(page,at+2)<<16) }
+fn win_page_wide(page: WinPathDirPage, at:u64)->u64 { win_page_word(page,at) | (win_page_word(page,at+4)<<32) }
+
+fn win_page_names(page: WinPathDirPage, volume:u64, mut keys:Map<str,bool>, mut names:Vec<WinListedName>)->bool {
+    let at:u64 = 0
+    while at <= 32680 {
+        let step = win_page_word(page,at)
+        if step != 0 && (step%8 != 0 || step < 88 || step > 32680-at) { return false }
+        let end = if step==0 { 32768 } else { at+step }
+        let size = win_page_word(page,at+60)
+        if size==0 || size%2!=0 || size>end-at-88 { return false }
+        let begin = at+88
+        let dot = (size==2 || size==4) && win_page_short(page,begin)==46 && (size==2 || win_page_short(page,begin+2)==46)
+        if !dot {
+            let low=win_page_wide(page,at+72)
+            let high=win_page_wide(page,at+80)
+            if low==0 && high==0 { return false }
+            let attrs=win_page_word(page,at+56).to_u32()
+            let tag=win_page_word(page,at+68).to_u32()
+            if ((attrs & 0x400)!=0) != (tag!=0) { return false }
+            let units=Vec.new<u16>()
+            for i in 0..size/2 {
+                let value=win_page_short(page,begin+i*2)
+                if value==0 || value==47 || value==92 || value==58 { return false }
+                units.push(value.to_u16())
+            }
+            let name=std.sys.utf16_to_utf8(units) catch { _ => { return false } }
+            if name.is_empty() || names.len()>=1000000 || keys.lookup(name).is_some() { return false }
+            keys.insert(name.clone(),true)
+            names.push(WinListedName { name: name, id: WinFileId {volume,low,high}, attrs, tag })
+        }
+        if step==0 { return true }
+        at=end
+    }
+    false
+}
+
+fn win_census_handle(handle:u64, volume:u64)->Option<Vec<WinListedName>> needs { WinPathRemoval } {
+    if handle==0 || std.mem.size_of<WinPathDirPage>() != 32768 { return .None }
+    let keys=Map.new<str,bool>()
+    let names=Vec.new<WinListedName>()
+    // GetFileInformationByHandleEx returns no used-byte count. A new zeroed
+    // page, bounded record/offset checks, and only ERROR_NO_MORE_FILES
+    // authorize a complete observation. Bound even a pathological driver.
+    for num in 0..16384 {
+        let page=WinPathDirPage {}
+        let class:i32=if num==0 {20} else {19}
+        if WinPathRemoval.query_directory(handle,class,mut page,32768)==0 {
+            if WinPathRemoval.error()!=18 { return .None }
+            return .Some(names)
+        }
+        if !win_page_names(page,volume,mut keys,mut names) { return .None }
+    }
+    .None
+}
+
+fn win_census_fd(fd:std.os.DirFd, expected:WinDirStamp)->Option<Vec<WinListedName>> needs { WinIdentityRead, WinPathRemoval } {
+    let .Some(result)=std.os.with_win32_handle(fd.borrow_dir().as_fd()) { h => win_census_handle(h,expected.id.volume) }
+        else { return .None }
+    let .Some(after)=win_stamp_fd(fd) else { return .None }
+    if after.id!=expected.id || after.changed_ticks!=expected.changed_ticks || after.attrs!=expected.attrs || after.tag!=expected.tag { return .None }
+    result
+}
+
+fn win_names_at(path: str, expected: WinPathStamp) -> Option<Vec<WinListedName>> needs { std.os.Libc, WinIdentityRead, WinPathRemoval } {
+    let fd = std.os.DirFd.open_dir_nofollow(path) catch { _ => { return .None } }
+    defer fd.close_quiet()
+    let .Some(actual) = win_stamp_fd(fd) else { return .None }
+    if actual.id != expected.id || actual.attrs != expected.attrs || actual.tag != 0 ||
+        actual.changed_ticks != expected.changed { return .None }
+    let .Some(names)=win_census_fd(fd,actual) else { return .None }
+    for entry in names { if !win_exact_component(entry.name) || recovery_name(entry.name) { return .None } }
+    .Some(names)
+}
+
+// Verify supplied components against actual directory listings once before
+// preflight. This excludes 8.3 aliases and alternate case that could bypass a
+// protected lexical name. Descendants come only from the strict listing.
+enum WinExactPath { Present, Missing, Refused }
+
+fn win_exact_names(parsed: WinDrivePath) -> WinExactPath needs { std.os.Libc, WinIdentityRead, WinPathRemoval } {
+    let anchor = std.os.DirFd.open_dir_nofollow(parsed.root) catch { _ => { return .Refused } }
+    let trusted = win_ntfs_anchor(anchor) && win_stamp_fd(anchor).is_some() && win_actual_volume_root(anchor,parsed.root)
+    anchor.close_quiet()
+    if !trusted { return .Refused }
+    for i in 0..parsed.parts.len() {
+        let base = win_path_text(parsed, i)
+        let fd = std.os.DirFd.open_dir_nofollow(base) catch { _ => { return .Refused } }
+        let listing:Option<Vec<WinListedName>> = if win_stamp_fd(fd) is .Some(meta) { win_census_fd(fd,meta) } else { .None }
+        fd.close_quiet()
+        let .Some(names) = listing else { return .Refused }
+        let found:Option<WinListedName> = .None
+        for entry in names {
+            if entry.name == parsed.parts[i] {
+                found = .Some(WinListedName { name:entry.name.clone(), id:entry.id, attrs:entry.attrs, tag:entry.tag })
+            }
+        }
+        let .Some(observed) = found else {
+            // A listed but differently spelled short alias/case match is not
+            // absence. Probe existing-only, no-follow, after verified parent.
+            let current = win_probe_path(win_path_text(parsed, i+1), false)
+            return if current is .Missing { .Missing } else { .Refused }
+        }
+        let current = win_probe_path(win_path_text(parsed, i+1), false)
+        let .Found { stamp } = current else { return .Refused }
+        if stamp.id!=observed.id || stamp.attrs!=observed.attrs || stamp.tag!=observed.tag { return .Refused }
+        if i+1 < parsed.parts.len() && (!stamp.directory || stamp.tag != 0) { return .Refused }
+    }
+    .Present
+}
+
+fn win_fixed_drive(parsed: WinDrivePath) -> bool needs { WinIdentityRead } {
+    let name:[u16;4] = [parsed.root.byte(0).to_u16(),58,92,0]
+    WinIdentityRead.drive_type(name) == 3
+}
+
+// Mutation UI/CLI must check the raw root *before* resolving aliases.
+// This is observation only; target policy (including HOME) runs separately.
+fn win_verify_removal_root(path:str)->bool needs { WinPathRemoval, WinIdentityRead, std.os.Libc } {
+    if !std.os.windows() { return false }
+    let .Some(parsed)=win_drive_path(path) else { return false }
+    if parsed.parts.is_empty() || !win_fixed_drive(parsed) { return false }
+    for name in parsed.parts { if recovery_name(name) { return false } }
+    if !(win_exact_names(parsed) is .Present) { return false }
+    win_scan_capture(win_path_text(parsed,parsed.parts.len())).is_some()
+}
+
+// Protected variables themselves may use a valid short/case alias. Protect
+// by actual no-follow ancestor identities, not just input path text.
+// A nonempty protected directory that cannot be verified refuses mutation.
+fn win_protected_dir_chain(raw:str)->Option<Vec<WinFileId>> needs { WinPathRemoval, WinIdentityRead, std.os.Libc } {
+    let .Some(parsed)=win_env_path(raw) else { return .None }
+    if !win_fixed_drive(parsed) { return .None }
+    let anchor=std.os.DirFd.open_dir_nofollow(parsed.root) catch { _ => { return .None } }
+    let verified=win_ntfs_anchor(anchor) && win_actual_volume_root(anchor,parsed.root)
+    let meta=win_stamp_fd(anchor)
+    anchor.close_quiet()
+    let .Some(root)=meta else { return .None }
+    if !verified { return .None }
+    if parsed.parts.is_empty() { return .Some([root.id]) }
+    let .Some(captured)=win_scan_capture(win_path_text(parsed,parsed.parts.len())) else { return .None }
+    if captured.chain.is_empty() || captured.chain[0]!=root.id { return .None }
+    .Some(captured.chain)
+}
+
+fn win_chain_prefix(parent:Vec<WinFileId>,child:Vec<WinFileId>)->bool {
+    if parent.is_empty() || parent.len()>child.len() { return false }
+    for i in 0..parent.len() { if parent[i]!=child[i] { return false } }
+    true
+}
+
+fn win_protected_identity_chain(chain:Vec<WinFileId>)->bool needs { WinPathRemoval, WinIdentityRead, std.os.Libc, std.sys.Env } {
+    let home=std.os.env("HOME") ?? ""
+    let profile=std.os.env("USERPROFILE") ?? ""
+    let system=std.os.env("SystemRoot") ?? ""
+    if !win_protected_env_known(home,profile,system) { return true }
+    for raw in [home,profile] {
+        if raw.is_empty() { continue }
+        let .Some(protected)=win_protected_dir_chain(raw) else { return true }
+        if win_chain_prefix(chain,protected) { return true }
+    }
+    let .Some(protected)=win_protected_dir_chain(system) else { return true }
+    win_chain_prefix(chain,protected) || win_chain_prefix(protected,chain)
+}
+
+fn win_id_key(id: WinFileId) -> str { "${id.volume}:${id.low}:${id.high}" }
+
+// A complete preflight plan, from the ordinary root or explicitly requested
+// leaf. Capture every authorized name and identity before any actual unlink.
+// Breadth-first append, then reverse execution ensures children before dirs.
+fn win_collect_plan(path: str, first: WinPathStamp, mut plan: Vec<WinRemovalNode>) -> bool needs { WinPathRemoval, WinIdentityRead, std.os.Libc, std.sys.Stdio } {
+    plan.push(WinRemovalNode { path: path.clone(), stamp: first })
+    let volume = first.id.volume
+    let index: u64 = 0
+    while index < plan.len() {
+        let node_path = plan[index].path.clone()
+        let node_stamp = plan[index].stamp
+        if !win_allowed_leaf(node_stamp, volume) {
+            return win_reject_path(node_path, "unsupported, read-only, system or cross-volume entry", 0, false)
+        }
+        if node_stamp.directory && node_stamp.tag == 0 {
+            let .Some(names) = win_names_at(node_path, node_stamp) else {
+                return win_reject_path(node_path, "directory identity, listing or component refused", 0, false)
+            }
+            for entry in names {
+                let name=entry.name
+                let item = "$node_path\\$name"
+                if win_drive_path(item).is_none() {
+                    return win_reject_path(item, "path exceeds exact component/depth policy", 0, false)
+                }
+                match win_probe_path(item, true) {
+                    .Found { stamp } => {
+                        if stamp.id!=entry.id || stamp.attrs!=entry.attrs || stamp.tag!=entry.tag {
+                            return win_reject_path(item,"enumerated identity or tag changed",0,false)
+                        }
+                        plan.push(WinRemovalNode { path: item, stamp, parent: .Some(index) })
+                    },
+                    .Missing => { return win_reject_path(item, "entry changed during preflight", 2, false) },
+                    .Failed { code } => { return win_reject_path(item, "cannot acquire DELETE metadata access", code, false) },
+                }
+            }
+        }
+        index += 1
+    }
+    true
+}
+
+fn win_expected_parent_chain(plan: Vec<WinRemovalNode>, index: u64, root_parent: Vec<WinFileId>) -> Vec<WinFileId> {
+    let suffix = Vec.new<WinFileId>()
+    let parent = plan[index].parent
+    while parent is .Some(p) {
+        suffix.push(plan[p].stamp.id)
+        parent = plan[p].parent
+    }
+    let chain = root_parent.clone()
+    for i in 0..suffix.len() { chain.push(suffix[suffix.len()-1-i]) }
+    chain
+}
+
+fn win_execute_plan(plan: Vec<WinRemovalNode>, root_parent: Vec<WinFileId>) -> bool needs { WinPathRemoval, WinIdentityRead, std.os.Libc, std.sys.Fs, std.sys.Stdio } {
+    let removed_links = Map.new<str, u32>()
+    let count = plan.len()
+    for j in 0..count {
+        let index = count - 1 - j
+        let item = plan[index]
+        let .Some(parsed) = win_drive_path(item.path) else {
+            return win_reject_path(item.path, "invalid plan path", 0, true)
+        }
+        let parent = win_path_text(parsed, parsed.parts.len()-1)
+        // Re-observe the entire no-follow ancestor identity chain immediately
+        // before the path operation. Owned namespace is assumed inactive.
+        let .Some(attached) = win_scan_capture(parent) else {
+            return win_reject_path(item.path, "parent attachment changed", 0, true)
+        }
+        if attached.chain != win_expected_parent_chain(plan, index, root_parent) {
+            return win_reject_path(item.path, "parent identity changed", 0, true)
+        }
+        let current = win_probe_path(item.path, true)
+        let .Found { stamp } = current else {
+            let error = if current is .Failed { code } { code } else { 2 }
+            return win_reject_path(item.path, "entry unavailable before removal", error, true)
+        }
+        if !win_same_entry(stamp, item.stamp) || !win_allowed_leaf(stamp, item.stamp.id.volume) {
+            return win_reject_path(item.path, "entry identity or type changed", 0, true)
+        }
+        let key = win_id_key(stamp.id)
+        let prior = removed_links.lookup(key).unwrap_or(0)
+        // An earlier name unlink changes link count and ChangeTime of aliases.
+        // A directory's own children legitimately change its ChangeTime.
+        if !(stamp.directory && stamp.tag == 0) {
+            if prior >= item.stamp.links || stamp.links != item.stamp.links-prior ||
+                (prior == 0 && stamp.changed != item.stamp.changed) {
+                return win_reject_path(item.path, "file timestamp or link count changed", 0, true)
+            }
+        }
+        let wide = std.sys.to_win32_wide_path(item.path)
+        let ok = if stamp.directory { WinPathRemoval.remove_directory(wide.view_of()) }
+            else { WinPathRemoval.delete_file(wide.view_of()) }
+        if ok == 0 {
+            let error = WinPathRemoval.error()
+            return win_reject_path(item.path, "native name removal failed", error, true)
+        }
+        if !(stamp.directory && stamp.tag == 0) { removed_links.insert(key, prior+1) }
+        // A recreated same-name entry is not another authorized target.
+        if !(win_probe_path(item.path, false) is .Missing) {
+            return win_reject_path(item.path, "removed name is not absent after operation", 0, true)
+        }
+    }
+    true
+}
+
+fn win_remove_checked(root: str, path: str, expected: Option<Identity>, preview: bool) -> bool needs { WinPathRemoval, WinIdentityRead, std.os.Libc, std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    if !std.os.windows() { return false }
+    let .Some(id) = expected else { return win_reject_path(path, "no scan identity", 0, false) }
+    let .Some(wanted) = id.win else { return win_reject_path(path, "no Windows scan identity", 0, false) }
+    let .Some(parsed) = win_drive_path(path) else { return win_reject_path(path, "invalid DOS-drive path", 0, false) }
+    let .Some(base) = win_drive_path(root) else { return win_reject_path(path, "invalid scan root", 0, false) }
+    if !(id.platform is .Windows) || !wanted.dir || wanted.tag != 0 || base.parts.is_empty() ||
+        !win_lexical_prefix(base, parsed, false) || base.parts.len() >= parsed.parts.len() ||
+        win_protected_request(parsed) || !win_fixed_drive(parsed) || wanted.chain.len() != parsed.parts.len()+1 {
+        return win_reject_path(path, "protected, ambiguous, uncontained or unsupported path", 0, false)
+    }
+    if !(win_exact_names(parsed) is .Present) { return win_reject_path(path, "exact namespace attachment refused", 0, false) }
+    let canonical = win_path_text(parsed, parsed.parts.len())
+    let .Some(now) = win_scan_capture(canonical) else { return win_reject_path(path, "no-follow scan identity unavailable", 0, false) }
+    if !win_same_capture(now, wanted) { return win_reject_path(path, "scan identity or timestamp changed", 0, false) }
+    if win_protected_identity_chain(now.chain) { return win_reject_path(path, "protected directory identity or unverifiable protected namespace", 0, false) }
+    let probe = win_probe_path(canonical, true)
+    let .Found { stamp } = probe else {
+        let code = if probe is .Failed { code } { code } else { 2 }
+        return win_reject_path(path, "cannot acquire DELETE metadata access", code, false)
+    }
+    if stamp.id != wanted.chain[wanted.chain.len()-1] || stamp.changed != wanted.changed_ticks ||
+        stamp.attrs != wanted.attrs || stamp.tag != 0 || !stamp.directory {
+        return win_reject_path(path, "candidate metadata changed before preflight", 0, false)
+    }
+    let plan = Vec.new<WinRemovalNode>()
+    if !win_collect_plan(canonical, stamp, mut plan) { return false }
+    let .Some(again) = win_scan_capture(canonical) else { return win_reject_path(path, "candidate attachment changed before removal", 0, false) }
+    if !win_same_capture(again, wanted) || win_protected_identity_chain(again.chain) {
+        return win_reject_path(path, "candidate or protected namespace changed before removal", 0, false)
+    }
+    if preview { return true }
+    win_execute_plan(plan, wanted.chain.slice(0,wanted.chain.len()-1))
+}
+
+fn win_adapter_remove(path: str) -> bool needs { WinPathRemoval, WinIdentityRead, std.os.Libc, std.sys.Fs, std.sys.Stdio, std.sys.Env } {
+    if !std.os.windows() { return false }
+    let .Some(parsed) = win_drive_path(path) else { return win_reject_path(path, "invalid DOS-drive path", 0, false) }
+    if win_protected_request(parsed) || !win_fixed_drive(parsed) {
+        return win_reject_path(path, "protected or unsupported path", 0, false)
+    }
+    let exact = win_exact_names(parsed)
+    if exact is .Missing { return true }
+    if !(exact is .Present) { return win_reject_path(path, "exact namespace attachment refused", 0, false) }
+    let canonical = win_path_text(parsed, parsed.parts.len())
+    let parent = win_path_text(parsed, parsed.parts.len()-1)
+    let .Some(parent_at_read) = win_scan_capture(parent) else {
+        return win_reject_path(path, "no-follow parent identity unavailable", 0, false)
+    }
+    let probe = win_probe_path(canonical, true)
+    let .Found { stamp } = probe else {
+        let code = if probe is .Failed { code } { code } else { 2 }
+        return win_reject_path(path, "entry unavailable after exact attachment", code, false)
+    }
+    if stamp.id.volume != parent_at_read.chain[0].volume || !win_allowed_leaf(stamp, stamp.id.volume) {
+        return win_reject_path(path, "unsupported, read-only or cross-volume entry", 0, false)
+    }
+    if stamp.directory && stamp.tag == 0 {
+        let .Some(captured) = win_scan_capture(canonical) else { return win_reject_path(path, "directory identity changed", 0, false) }
+        if captured.chain.slice(0,captured.chain.len()-1) != parent_at_read.chain ||
+            captured.chain[captured.chain.len()-1] != stamp.id || captured.changed_ticks != stamp.changed ||
+            captured.attrs != stamp.attrs { return win_reject_path(path, "directory identity changed", 0, false) }
+        let id = Identity { platform: .Windows, dev: 0, ino: 0, changed: 0, win: .Some(captured) }
+        return win_remove_checked(parent, canonical, .Some(id), false)
+    }
+    let chain=parent_at_read.chain.clone()
+    chain.push(stamp.id)
+    if win_protected_identity_chain(chain) { return win_reject_path(path, "protected directory identity or unverifiable protected namespace", 0, false) }
+    let plan = Vec.new<WinRemovalNode>()
+    if !win_collect_plan(canonical, stamp, mut plan) { return false }
+    let .Some(again) = win_scan_capture(parent) else { return win_reject_path(path, "parent identity changed", 0, false) }
+    if !win_same_capture(again, parent_at_read) || win_protected_identity_chain(chain) {
+        return win_reject_path(path, "parent or protected namespace changed", 0, false)
+    }
+    win_execute_plan(plan, parent_at_read.chain)
+}
+
+test "Windows practical path prefix preserves containment and protects ambiguous root names" {
+    let root = win_drive_path(r#"D:\Projects"#).unwrap_or(WinDrivePath { root:"" })
+    let target = win_drive_path(r#"d:\Projects\example\node_modules"#).unwrap_or(WinDrivePath { root:"" })
+    assert win_lexical_prefix(root, target, false)
+    let other = win_drive_path(r#"D:\Projects-other\node_modules"#).unwrap_or(WinDrivePath { root:"" })
+    assert !win_lexical_prefix(root, other, false)
+    let case_variant = win_drive_path(r#"D:\PROJECTS\node_modules"#).unwrap_or(WinDrivePath { root:"" })
+    assert !win_lexical_prefix(root, case_variant, false)
+    assert win_lexical_prefix(root, case_variant, true)
+}
+
+test "Windows practical strict census rejects unrepresentable names and records native IDs" {
+    let page=WinPathDirPage {}
+    page.words[7] = (2u64<<32) | 0x20u64
+    page.words[9] = 123
+    page.words[10] = 456
+    page.words[11] = 97
+    let seen=Map.new<str,bool>()
+    let names=Vec.new<WinListedName>()
+    assert win_page_names(page,17,mut seen,mut names)
+    assert names.len()==1 && names[0].name=="a"
+    assert names[0].id==WinFileId {volume:17,low:123,high:456}
+    assert names[0].attrs==0x20 && names[0].tag==0
+    assert !win_page_names(page,17,mut seen,mut names) // duplicate
+    page.words[11] = 0xd800
+    let malformed=Vec.new<WinListedName>()
+    let distinct=Map.new<str,bool>()
+    assert !win_page_names(page,17,mut distinct,mut malformed)
+    page.words[11] = 98
+    page.words[7] = (2u64<<32) | 0x410u64
+    page.words[8] = 0xa0000003u64<<32
+    assert win_page_names(page,17,mut distinct,mut malformed)
+    assert malformed.len()==1 && malformed[0].name=="b" && malformed[0].tag==0xa0000003
+}
+
+test "Windows practical supported tag and attribute policy excludes unproved reparse" {
+    let normal=WinPathStamp {id:WinFileId {volume:3,low:1,high:2}, changed:4, attrs:0x20, tag:0, directory:false, links:1, ordinary_junction:false}
+    assert win_allowed_leaf(normal,3)
+    assert !win_allowed_leaf(normal,4)
+    normal.attrs=1
+    assert !win_allowed_leaf(normal,3)
+    normal.attrs=0x410
+    normal.directory=true
+    normal.tag=0xa0000003
+    assert !win_allowed_leaf(normal,3)
+    normal.ordinary_junction=true
+    assert win_allowed_leaf(normal,3)
+    normal.tag=0x9000001a
+    assert !win_allowed_leaf(normal,3)
+    normal.tag=0xa000000c
+    assert win_allowed_leaf(normal,3)
+}
+
+test "Windows practical volume GUID must be exact actual root, not SUBST suffix" {
+    let text=r#"\\?\Volume{01234567-89ab-cdef-0123-456789abcdef}\"#
+    let wide=std.sys.to_win32_wide_path(text)
+    let result=WinVolumeGuidPath {}
+    assert wide.len()==50
+    for i in 0..wide.len() { result.units[i]=wide[i] }
+    assert win_volume_guid(result,49).is_some()
+    result.units[49]=97
+    result.units[50]=0
+    assert win_volume_guid(result,50).is_none()
+    result.units[49]=0
+    result.units[19]=120
+    assert win_volume_guid(result,49).is_none()
+}
+
+test "Windows practical identity prefix ignores alias spelling but preserves full ID and volume" {
+    let volume=WinFileId {volume:1,low:2,high:3}
+    let ancestor=WinFileId {volume:1,low:4,high:5}
+    let home=WinFileId {volume:1,low:6,high:7}
+    let different=WinFileId {volume:1,low:6,high:99}
+    assert win_chain_prefix([volume,ancestor],[volume,ancestor,home])
+    assert win_chain_prefix([volume,ancestor,home],[volume,ancestor,home])
+    assert !win_chain_prefix([volume,ancestor,home],[volume,ancestor])
+    assert !win_chain_prefix([volume,ancestor,different],[volume,ancestor,home])
+}
+
+test "Windows practical protected namespace requires account home and system root" {
+    assert !win_protected_env_known("","",r#"C:\Windows"#)
+    assert !win_protected_env_known(r#"D:\Some Home"#,r#"D:\Profile"#,"")
+    assert !win_protected_env_known("","","")
+    assert win_protected_env_known("",r#"D:\Profile"#,r#"C:\Windows"#)
+    assert win_protected_env_known(r#"D:\Some Home"#,"",r#"C:\Windows"#)
+    assert win_protected_env_known(r#"D:\Some Home"#,r#"D:\Profile"#,r#"C:\Windows"#)
+}

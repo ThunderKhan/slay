@@ -1,0 +1,16 @@
+# ab-testing
+
+- Catalog: full pinned Dua Studio `.agents/skills/21-product/ab-testing/SKILL.md` at `c2fc3c756c7ecfb97a51db1412050cfadb475b69` (blob `ca458508b02ae91f6dd2f724ac0095eafa0e2996`) and complete safe `references/sample-size-guide.md` (`a39b5bda9445fe557a76947242ad6564b90363f7`) and `references/test-templates.md` (`1c517d889a30dff6d21c71f2ee765e97ed4c56da`).
+- Reviewed exact website `3ee59b8f5db9b3b341bfa518fea7e414808e1ccd`; verified prior accepted SEO runtime inputs unchanged. No experiment or visitor-data request.
+
+## Actual product context and readiness
+
+The actual user-approved Prized-derived landing page is a source-build developer cleanup preview, not a released binary product. The site is intentionally noindex, and no authorized traffic dataset, baseline conversion rate, eligible randomized participants, minimum valuable effect, or experimental question is available. The scoped README, UI and install guide establish the product context; the checked repository/website product-marketing context paths were absent. Do not invent rates, sample sizes, power, duration, hypotheses presented as user feedback, an ICE score, or a growth result.
+
+The installation component (`bc5a78097a866af9784290a05a604ef16616a089`) exposes the same reviewed one-paste preview commands with honest prerequisites and OS support, local copy feedback, and a deliberate user's OS-selection preference cookie (`slay_install_platform`). That preference is not randomized cohort assignment, visitor identity, or conversion instrumentation. A clipboard copy is not evidence that someone ran the command, installed successfully, kept the product, or removed files. The existing npm lockfile and 12 scoped runtime source files show no known experiment SDK identifiers (PostHog, Optimizely, LaunchDarkly, GrowthBook, Split, VWO, Flagsmith or Statsig). This is local source evidence, not a blanket claim about an uninspected hosting provider's operational logs.
+
+Useful statistical discipline is already visible in the separate native benchmark evidence (matched fixtures, pinned revisions, repeated conditions, reported uncertainty and limitations) and deterministic website before/after regression tests. Neither the benchmark nor synthetic browser cases are randomized visitor/conversion experiments, and neither estimates a landing-page uplift.
+
+If a genuine product experiment is later requested after release and with appropriate privacy authorization, require one meaningful hypothesis tied to a correctly defined outcome, a legitimate baseline/eligible unit, pre-specified effect size, power/sample/analysis/stopping rule, exposure and safety guardrails, and truthful effect intervals. Repeated page views are not independent users; underpowered or inconclusive results must remain so. Do not hide safety prerequisites, alter the approved terminal/website identity, or count command copies as installs to make a result look good. Qualitative feedback and actual usability/correctness testing are proportionate now.
+
+**Result: growth experimentation not currently applicable.** No A/B variants, cohort allocations, tracking/analytics, remote test tools, new cookies, feature flags, external calculators, telemetry, speculative metrics, source/host change, branch/ref or core work. No user interruption required to run an irrelevant experiment.

@@ -1,0 +1,36 @@
+name: Single-paste preview installer
+on:
+  pull_request:
+    paths:
+      - i.sh
+      - i.ps1
+      - tools/preview_install.py
+      - tests/distribution/short_preview_commands.py
+      - tests/distribution/preview_commands.py
+      - .github/workflows/preview-install.yml
+      - docs/PREVIEW_INSTALL.md
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-preview:
+    name: Source-preview install (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run the exact user commands in a disposable current-user home
+        shell: bash
+        env:
+          PREVIEW_WRAPPER_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python tests/distribution/short_preview_commands.py --ref "$PREVIEW_WRAPPER_COMMIT"

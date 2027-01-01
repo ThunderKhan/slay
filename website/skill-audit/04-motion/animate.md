@@ -1,0 +1,12 @@
+# animate — motion gate and output-mode interactions
+
+- Source: Dua Studio `c2fc3c756c7ecfb97a51db1412050cfadb475b69`, `.agents/skills/04-motion/animate/SKILL.md` (blob `69338805e0ea1c77d6f4c1987d516f46b1657819`) and complete `RECIPES.md` (blob `20bc376c15b16541b1e45c94b60b23d73ab59656`).
+- Website under review: exact `0455379fb1350817963a4bb5c2e242ba2ff885d2` production static export.
+- Scope: `src/components/ports.tsx`, the paired output selector rail and Terminal / JSON / JSON stream example tabs; the user-approved Prized composition and original decorative motion remain intact. Other motion surfaces are separately audited.
+- Decision: **reviewed; no change required.** State indication and feedback are the purposes; repeated mode switches, roving keyboard navigation, and reading actual output call for an immediate state change, not an animated tab indicator, animated data, crossfade, or new library. This follows the skill's frequency and keyboard gates. There is no curve, duration, or animation ingredient to introduce. Both selection affordances already derive from one state, expose visible/ARIA selection, and change the matching command and panel immediately.
+
+### Browser evidence
+
+Chromium on the exact production export, served locally. Widths 320, 390 and 1440px at 900px height; reduced motion and no preference at all widths; emulated coarse-pointer/touch and ordinary mouse at both mobile widths. Ten contexts, **178 painted-state checks**: 13 switches per touch context (8 rapid output-tab reversals and 5 rail switches), 21 per non-touch context (the same plus 8 ArrowRight/ArrowLeft/Home/End keyboard actions). After each action, sampled the next animation frame, asserting a single pressed rail button, selected tab and correct associated panel, matching literal command and rendered example, and keyboard focus where applicable. The terminal image loaded with non-zero intrinsic width. All sampled tab/rail/panel/content styles were opacity 1, visibility visible, animation-name none, transition-duration 0s and no transform; the output band returned no running animations. Panel document position and dimensions remained unchanged across all mode switches (280×288px at 320; 350×288px at 390; 780×320px at 1440). No browser page exceptions.
+
+This is an intentionally instant interaction, not a missed animation request. No new runtime files, dependencies, design changes, external scripts, or changes outside the website; the existing integrated production build served unchanged.

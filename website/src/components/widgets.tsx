@@ -3,14 +3,49 @@ import { useState, useEffect, useRef } from "react";
 import { Apple, Terminal, Grid2X2 } from "lucide-react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-const plans = [
-  ["Integrated", "AMD EPYC", "4 vCPU", "4.51", 4.51, 227.43],
-  ["Study 1", "Intel", "Linux", "2.81", 2.81, 237.02],
-  ["Study 2", "Intel", "Linux", "2.75", 2.75, 227.12],
+// Separate observed 64-project/full-stat/warm strata; never pool hosts or builds.
+const runs = [
+  {
+    label: "Current",
+    revision: "720ff8f",
+    shortHost: "Xeon",
+    host: "Intel Xeon 6975P-C · AWS",
+    slayMs: 2.557431,
+    npkillMs: 213.5399065,
+    report: "https://github.com/ThunderKhan/slay/blob/33c31b01deb503d9884087199810944cb2e53577/docs/evidence/T014_STUDY_CURRENT.md",
+  },
+  {
+    label: "Prior build",
+    revision: "f31fe51",
+    shortHost: "EPYC",
+    host: "AMD EPYC 9V45 · Azure",
+    slayMs: 4.5102205,
+    npkillMs: 227.4266575,
+    report: "https://github.com/ThunderKhan/slay/blob/1ac3ad12e51cd686d436b60c7e9c1498ebb7f07d/docs/evidence/T014_STUDY_INTEGRATED.md",
+  },
+  {
+    label: "Study 1",
+    revision: "828bc63",
+    shortHost: "Xeon",
+    host: "Intel Xeon 6973P-C · Azure",
+    slayMs: 2.8110275,
+    npkillMs: 237.017019,
+    report: "https://github.com/ThunderKhan/slay/blob/a491fd4b7fbc7973a43972bf1c0298813acc130d/docs/evidence/T014_STUDY_RESULTS.md#first-run-conditions-and-provenance",
+  },
+  {
+    label: "Study 2",
+    revision: "912551c",
+    shortHost: "Xeon",
+    host: "Intel Xeon 6975P-C · AWS",
+    slayMs: 2.7458265,
+    npkillMs: 227.1246955,
+    report: "https://github.com/ThunderKhan/slay/blob/a491fd4b7fbc7973a43972bf1c0298813acc130d/docs/evidence/T014_STUDY_RESULTS.md#replication-on-a-second-linux-runner",
+  },
 ] as const;
 export function Estimate() {
   const [index, pick] = useState(0);
-  const [size, cpu, ram, price, awake, asleep] = plans[index];
+  const run = runs[index];
+  const { slayMs, npkillMs } = run;
   return (
     <div className="grid grid-cols-1 border border-site-pale-2 bg-white text-site-ink lg:grid-cols-[460fr_700fr] lg:border-0">
       <div className="px-[26px] pt-5 pb-4 max-sm:px-4 max-sm:py-5 lg:outline lg:-outline-offset-1 lg:outline-site-pale-2">
@@ -18,24 +53,24 @@ export function Estimate() {
           Run<span>SLAY median</span>
         </p>
         <ul className="-mx-2.5 mt-3 divide-y divide-site-rule">
-          {plans.map(([label, c, r, amount], i) => (
+          {runs.map(({ label, revision, shortHost, slayMs: median }, i) => (
             <li key={label}>
               <button
                 aria-pressed={index === i}
                 onClick={() => pick(i)}
-                className="grid h-10 w-full grid-cols-[112px_1fr_auto] content-center items-baseline px-2.5 text-left hover:bg-site-pale aria-pressed:bg-site-graphite aria-pressed:text-white"
+                className="grid h-10 w-full grid-cols-[112px_minmax(0,1fr)_auto] content-center items-baseline px-2.5 text-left hover:bg-site-pale aria-pressed:bg-site-graphite aria-pressed:text-white max-[767px]:h-auto max-[767px]:min-h-11 max-[767px]:py-1.5 max-[360px]:grid-cols-[minmax(0,1fr)_auto] max-[360px]:gap-x-2 max-[360px]:gap-y-0.5"
               >
-                <b className="font-medium">{label}</b>
+                <b className="font-medium max-[360px]:col-start-1 max-[360px]:row-start-1">{label}</b>
                 <span
                   className={
-                    "text-[13px]/[18px] " +
+                    "text-[13px]/[18px] max-[360px]:col-start-1 max-[360px]:row-start-2 " +
                     (index === i ? "text-site-pale-3" : "text-site-ink-2")
                   }
                 >
-                  {c} · {r}
+                  {revision} · {shortHost}
                 </span>
-                <strong className="text-[16px] font-semibold tabular-nums">
-                  {amount} ms
+                <strong className="text-[16px] font-semibold tabular-nums max-[360px]:col-start-2 max-[360px]:row-start-1 max-[360px]:row-span-2 max-[360px]:self-center">
+                  {median.toFixed(2)} ms
                 </strong>
               </button>
             </li>
@@ -43,71 +78,60 @@ export function Estimate() {
         </ul>
       </div>
       <div className="flex flex-col justify-between gap-6 border-t border-site-pale-2 px-8 py-6 max-sm:px-4 max-sm:py-5 lg:border-t-0 lg:outline lg:-outline-offset-1 lg:outline-site-pale-2">
-        <div aria-live="polite">
+        <div aria-live="polite" aria-atomic="true">
           <p className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
             <b className="font-semibold">
-              {size}: 64 projects, full-stat warm scan
+              {run.label} ({run.revision}): 64 projects, full-stat warm scan
             </b>
             <span className="text-[14px] text-site-ink-2">
-              {cpu} · {ram}
+              {run.host} · 4 vCPU
             </span>
           </p>
-          <p className="mt-2 flex items-baseline gap-2.5">
-            <b className="text-[length:clamp(3rem,2.4rem+1.78vw,4rem)] leading-none font-medium tracking-[-.04em]">
-              {price}
+          <p className="mt-2 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+            <b className="text-[length:clamp(3rem,2.4rem+1.78vw,4rem)] leading-none font-medium tracking-[-.04em] tabular-nums">
+              {slayMs.toFixed(2)}
             </b>
-            <span className="text-xl text-site-ink-2">ms SLAY median</span>
+            <span className="text-xl text-site-ink-2 max-[360px]:text-base">ms SLAY median</span>
           </p>
+          <p className="sr-only">npkill median {npkillMs.toFixed(2)} ms</p>
         </div>
         <div className="flex flex-col gap-2.5">
-          {[true, false].map((line) => (
-            <div
-              key={String(line)}
-              className="flex gap-1 text-[14px]/[19px] text-site-ink-2"
-            >
-              {[awake, asleep].map((cost, i) => (
-                <span
-                  key={i}
-                  className={
-                    "min-w-0 motion-safe:transition-[flex-grow] duration-300 ease-out " +
-                    (line ? "h-7 bg-site-cobalt" : "")
-                  }
-                  style={{
-                    flexBasis: 0,
-                    flexGrow: line ? (100 * cost) / (awake + asleep) : 1,
-                    backgroundSize: "3px 3px",
-                    backgroundImage:
-                      line && i
-                        ? "radial-gradient(white 1px,transparent 1px)"
-                        : undefined,
-                  }}
-                >
-                  {!line && (
-                    <>
-                      {i ? "npkill" : "SLAY"}{" "}
-                      <b className="ml-1 font-semibold text-site-ink">
-                        {cost.toFixed(2)} ms
-                      </b>
-                    </>
-                  )}
-                </span>
-              ))}
-            </div>
-          ))}
+          <div aria-hidden="true" className="relative h-7 overflow-hidden bg-site-cobalt">
+            <span
+              className="absolute inset-0 border-l-[0.25rem] border-white bg-site-cobalt bg-clip-padding motion-safe:transition-transform duration-300 ease-out"
+              style={{
+                // The separator sits at the same share of the drawable width
+                // (total width minus the original 0.25rem gap).
+                transform: `translateX(calc(${(100 * slayMs) / (slayMs + npkillMs)}% - ${(0.25 * slayMs) / (slayMs + npkillMs)}rem))`,
+                backgroundSize: "3px 3px",
+                backgroundImage: "radial-gradient(white 1px,transparent 1px)",
+              }}
+            />
+          </div>
+          <div aria-hidden="true" className="flex gap-1 text-[14px]/[19px] text-site-ink-2">
+            {[slayMs, npkillMs].map((cost, i) => (
+              <span key={i} className="min-w-0 flex-1">
+                {i ? "npkill" : "SLAY"}{" "}
+                <b className="ml-1 font-semibold text-site-ink tabular-nums">
+                  {cost.toFixed(2)} ms
+                </b>
+              </span>
+            ))}
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
           <p className="max-w-[26rem] text-site-ink-2">
-            Linux paired full-stat warm scans of 64 disposable projects, including process startup. Not a universal or cold-device claim.
+            Paired Linux full-stat warm scans of 64 disposable projects, including process startup. Builds and runners are reported separately; linked reports include first-touch and deeper workloads. Not a universal or cold-device claim.
           </p>
           <Link
-            href={index === 0 ? "https://github.com/ThunderKhan/slay/blob/1ac3ad12e51cd686d436b60c7e9c1498ebb7f07d/docs/evidence/T014_STUDY_INTEGRATED.md" : "https://github.com/ThunderKhan/slay/blob/a491fd4b7fbc7973a43972bf1c0298813acc130d/docs/evidence/T014_STUDY_RESULTS.md"}
+            href={run.report}
             className="group inline-flex min-h-11 items-center gap-2.5 border border-transparent bg-site-cobalt pr-3.5 pl-[18px] font-medium text-white hover:bg-site-cobalt-press"
           >
             See measured results
             <ArrowRight
               size={30}
               strokeWidth={1.35}
-              className="motion-safe:transition-transform duration-200 group-hover:translate-x-[3px]"
+              className="motion-safe:transition-transform duration-200 motion-safe:group-hover:translate-x-[3px]"
             />
           </Link>
         </div>
@@ -122,39 +146,29 @@ const regions = [
   ["Windows", "x86-64", "Read-only", Grid2X2],
 ] as const;
 export function Regions() {
-  const [selected, set] = useState([true, true, true]);
   return (
-    <>
-      <div id="platforms" className="grid grid-cols-3 gap-2 w-[min(480px,100%)] items-center py-5" aria-hidden>
-        {regions.map(([name,,,Icon],i)=><div key={name} className={"flex min-h-[80px] items-center justify-center motion-safe:transition-colors duration-200 ease-out rounded-[9px] " + (selected[i] ? "bg-site-pale text-site-cobalt" : "bg-site-pale text-site-dim")}><Icon size={32} strokeWidth={1.3}/></div>)}
+    <div className="@container flex w-full min-w-0 flex-col gap-[22px] min-[1100px]:gap-[26px]">
+      <div className="grid w-[min(480px,100%)] grid-cols-3 items-center gap-2 py-5 @max-[calc(288px+1rem)]:hidden" aria-hidden>
+        {regions.map(([name,,,Icon])=><div key={name} className="flex min-h-[80px] items-center justify-center rounded-[9px] bg-site-pale text-site-cobalt"><Icon size={32} strokeWidth={1.3}/></div>)}
       </div>
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(96px,1fr))] gap-x-2 gap-y-3 border-t border-site-rule pt-3 min-[1100px]:-mt-2 min-[1100px]:flex min-[1100px]:justify-between">
-        {regions.map(([name, code, support], i) => (
-          <li className="min-[1100px]:w-[100px]" key={name}>
-            <label className="group flex cursor-pointer flex-col gap-[3px] text-[13px]/[18px] text-site-ink-2">
-              <span className="flex items-center gap-1.5 font-semibold text-site-ink">
-                <input
-                  className="size-2 cursor-pointer appearance-none border border-current checked:border-site-cobalt checked:bg-site-cobalt"
-                  aria-label={"Highlight " + name}
-                  type="checkbox"
-                  checked={selected[i]}
-                  onChange={() =>
-                    set((list) => list.map((v, j) => (i === j ? !v : v)))
-                  }
-                />
-                <span className="underline-offset-3 group-hover:underline">
-                  {name}
-                </span>
-              </span>
-              {code}
-              <code className="font-site-mono tracking-normal text-site-ink">{support}</code>
-            </label>
-          </li>
-        ))}
-      </ul>
-    </>
+      <div className="border-t border-site-rule pt-3 min-[1100px]:-mt-2">
+        <ul id="platforms" aria-label="Platform support" tabIndex={-1} className="grid w-[min(480px,100%)] grid-cols-[repeat(auto-fit,minmax(min(96px,100%),1fr))] gap-x-2 gap-y-3 min-[1100px]:flex min-[1100px]:w-full min-[1100px]:justify-between">
+          {regions.map(([name, code, support, Icon]) => (
+            <li className="min-w-0 min-[1100px]:w-[100px]" key={name}>
+              <div className="mb-2 flex min-h-[80px] items-center justify-center rounded-[9px] bg-site-pale text-site-cobalt @min-[calc(288px+1rem)]:hidden" aria-hidden="true"><Icon size={32} strokeWidth={1.3}/></div>
+              <div className="flex flex-col gap-[3px] text-[13px]/[18px] text-site-ink-2">
+                <span className="font-semibold text-site-ink">{name}</span>
+                {code}
+                <code className="font-site-mono tracking-normal text-site-ink">{support}</code>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }
+
 export function Reveal({
   children,
   className,
@@ -164,16 +178,35 @@ export function Reveal({
 }) {
   const grid = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    const container = grid.current;
+    if (!container || typeof IntersectionObserver !== "function") return;
+    function show(card: Element) {
+      card.setAttribute("data-shown", "");
+      observer.unobserve(card);
+    }
     const observer = new IntersectionObserver((entries) => {
       entries.forEach((e) => {
-        if (e.isIntersecting) {
-          e.target.setAttribute("data-shown", "");
-          observer.unobserve(e.target);
-        }
+        if (e.isIntersecting) show(e.target);
       });
     });
-    for (const child of grid.current!.children) observer.observe(child);
-    return () => observer.disconnect();
+    function showFocused() {
+      if (!container) return;
+      for (const child of container.children) {
+        if (child.contains(document.activeElement)) show(child);
+      }
+    }
+    for (const child of container.children) observer.observe(child);
+    // Focused destinations bypass the decorative reveal and stay shown after blur.
+    container.addEventListener("focusin", showFocused);
+    showFocused();
+    // Start from readable static content. Hide off-screen cards only after
+    // hydration has successfully attached the reveal observer.
+    container.setAttribute("data-reveal-ready", "");
+    return () => {
+      observer.disconnect();
+      container.removeEventListener("focusin", showFocused);
+      container.removeAttribute("data-reveal-ready");
+    };
   }, []);
   return (
     <div ref={grid} className={className}>

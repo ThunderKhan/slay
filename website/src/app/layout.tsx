@@ -1,10 +1,10 @@
 import "./globals.css";
 import type { Metadata } from "next";
 export const metadata: Metadata = {
-  title: "SLAY — Find what takes up space",
+  title: "SLAY — Native developer cleanup preview",
   robots: { index: false, follow: false },
   description:
-    "A native developer cleanup tool written in Blood. Scan, review and preview cleanup locally.",
+    "A source-build preview of SLAY, a native cleanup tool written in Blood. Scan build and dependency folders locally and review candidates before removal.",
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
