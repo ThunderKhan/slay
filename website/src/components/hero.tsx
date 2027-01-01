@@ -70,7 +70,7 @@ export function Hero() {
         <p className="mt-[23px] max-w-[44rem] text-(length:--text-site-lede) leading-[max(28px,1.47em)] text-balance text-site-ink-2">
           SLAY scans your projects for dependency, cache and build folders. Review sizes and project modification age, then decide what to keep.
         </p>
-        <div id="install" className="mt-[39px] w-[min(740px,100%)]">
+        <div id="install" tabIndex={-1} className="mt-[39px] w-[min(740px,100%)]">
           <Install />
         </div>
         <p className="mt-[30px] flex flex-wrap items-center justify-center gap-x-[10px] gap-y-[6px] text-[14px]/[19px] text-site-ink-2">

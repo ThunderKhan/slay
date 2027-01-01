@@ -30,6 +30,7 @@ export function Band({
   return (
     <section
       id={id}
+      tabIndex={id ? -1 : undefined}
       className={
         "relative " +
         (dark ? "bg-site-graphite text-white" : "bg-white text-site-ink")

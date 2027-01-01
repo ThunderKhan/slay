@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import Image from "next/image";
 import { installGuide } from "./install";
+import { NavigationLink } from "./navigation-link";
 
 export function Brand({ size = 32, onClick }: { size?: number; onClick?: () => void }) {
   const [wordmarkUnavailable, setWordmarkUnavailable] = useState(false);
@@ -120,17 +121,16 @@ export function Header({ path = "/" }) {
               className="hidden items-center gap-1 min-[960px]:flex"
             >
               {links.map(([l, u]) => (
-                <Link
+                <NavigationLink
                   key={l}
                   href={u}
-                  prefetch={u.startsWith("#") ? false : undefined}
                   className={
                     "inline-flex h-8 items-center rounded-[7px] px-2.5 text-[14px]/[19px] hover:bg-site-pale " +
                     (path === u ? "bg-site-pale" : "")
                   }
                 >
                   {l}
-                </Link>
+                </NavigationLink>
               ))}
             </nav>
           </div>
@@ -141,15 +141,14 @@ export function Header({ path = "/" }) {
             >
               GitHub
             </Link>
-            <Link
+            <NavigationLink
               className="inline-flex h-[34px] items-center rounded-[8px] border border-site-pale-2 px-[13px] hover:bg-site-pale hover:border-site-pale-3"
               href="#install"
-              prefetch={false}
               onClick={() => toggle(false)}
               aria-label="Install SLAY"
             >
               Install
-            </Link>
+            </NavigationLink>
             <button
               className="grid size-[34px] place-items-center rounded-[8px] border border-site-pale-2 min-[960px]:hidden"
               ref={menu}
@@ -168,15 +167,14 @@ export function Header({ path = "/" }) {
               className="site-wrap divide-y divide-site-rule py-[10px]"
             >
               {[...links, ["GitHub", signin]].map(([l, u]) => (
-                <Link
+                <NavigationLink
                   key={l}
                   href={u}
-                  prefetch={u.startsWith("#") ? false : undefined}
                   onClick={() => toggle(false)}
                   className="flex h-12 items-center text-[16px]"
                 >
                   {l}
-                </Link>
+                </NavigationLink>
               ))}
             </nav>
           </div>
@@ -227,16 +225,13 @@ export function Footer() {
               <div key={title}>
                 <h2 className="font-semibold">{title}</h2>
                 <ul className="mt-3 flex flex-col gap-3 text-site-ink-2 max-[900px]:mt-0 max-[900px]:gap-0">
-                  {Object.entries(links).map(([l, u]) => {
-                    const ResourceLink = u === "#platforms" ? "a" : Link;
-                    return (
-                      <li key={l}>
-                        <ResourceLink className="hover:text-site-ink max-[900px]:flex max-[900px]:min-h-11 max-[900px]:items-center" href={u} {...(u.startsWith("#") && u !== "#platforms" ? { prefetch: false as const } : {})}>
-                          {l}
-                        </ResourceLink>
-                      </li>
-                    );
-                  })}
+                  {Object.entries(links).map(([l, u]) => (
+                    <li key={l}>
+                      <NavigationLink className="hover:text-site-ink max-[900px]:flex max-[900px]:min-h-11 max-[900px]:items-center" href={u}>
+                        {l}
+                      </NavigationLink>
+                    </li>
+                  ))}
 
                 </ul>
               </div>
