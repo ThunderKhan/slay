@@ -212,6 +212,126 @@ def verify_copy_ordering(browser, url):
         print("PASS async clipboard ordering: latest success, latest failure and independent installer feedback", flush=True)
 
 
+def verify_section_navigation(browser, url):
+    """Real pointer, keyboard and history navigation: eased motion, cancellation and accessibility."""
+    def load(context):
+        blocked = []
+        guard_local_requests(context, url, blocked)
+        page = context.new_page()
+        page.goto(url, wait_until="networkidle")
+        page.evaluate("document.fonts.ready")
+        return page, blocked
+
+    def at_destination(page, target):
+        expect(page.locator(f"#{target}")).to_be_focused(timeout=2500)
+        assert urlsplit(page.url).fragment == target
+        gap = page.locator(f"#{target}").evaluate("e=>e.getBoundingClientRect().top")
+        padding = page.evaluate("parseFloat(getComputedStyle(document.documentElement).scrollPaddingBlockStart)")
+        assert abs(gap - padding) <= 2, (target, gap, padding)
+
+    with browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="no-preference") as context:
+        page, blocked = load(context)
+        nav = page.get_by_role("navigation", name="Main", exact=True)
+        benchmark = nav.get_by_role("link", name="Benchmarks", exact=True)
+        # Record actual scroll positions from the input event through focus arrival.
+        page.evaluate("""() => {
+          window.__scrollTrace = [];
+          const record = (entry) => window.__scrollTrace.push(entry);
+          document.addEventListener('click', function start(e) {
+            if (!e.target.closest('a[href="#benchmarks"]')) return;
+            document.removeEventListener('click', start, true);
+            const startAt = performance.now();
+            record({time:0, y:scrollY});
+            function frame(now) {
+              record({time:now-startAt, y:scrollY});
+              if (document.activeElement?.id !== 'benchmarks' && now-startAt<2000) requestAnimationFrame(frame)
+            }
+            requestAnimationFrame(frame);
+          }, true)
+        }""")
+        benchmark.click()
+        at_destination(page, "benchmarks")
+        page.wait_for_function("window.__scrollTrace.at(-1)?.y===scrollY")
+        trace = page.evaluate("window.__scrollTrace")
+        first, last = trace[0], trace[-1]
+        distance = last["y"] - first["y"]
+        assert distance > 500 and 250 <= last["time"] <= 1500, (distance, last)
+        assert len({point["y"] for point in trace}) >= 5, trace
+        halfway = min(trace, key=lambda point: abs(point["time"] - last["time"]/2))
+        fraction = (halfway["y"] - first["y"]) / distance
+        assert 0.7 <= fraction < 0.99, (fraction, halfway, last)
+        assert all(a["y"] <= b["y"] for a,b in zip(trace, trace[1:])), trace
+        print(f"desktop eased navigation: {distance}px in {last['time']:.0f}ms, {fraction:.2%} at halfway", flush=True)
+
+        # A keyboard activation navigates upward and gives the destination focus.
+        page.get_by_role("link", name="Install SLAY", exact=True).press("Enter")
+        at_destination(page, "install")
+        previous = page.evaluate("scrollY")
+        page.go_back()
+        page.wait_for_function("location.hash === '#benchmarks'")
+        page.wait_for_function("scrollY > " + str(previous+500))
+        assert abs(page.evaluate("scrollY") - last["y"]) <= 2
+        page.go_forward()
+        page.wait_for_function("location.hash === '#install'")
+        page.wait_for_function("Math.abs(scrollY - " + str(previous) + ") <= 2")
+
+        # Modifier clicks keep native new-tab behavior and don't change the current hash.
+        with context.expect_page() as popup:
+            benchmark.click(modifiers=["Control"])
+        child = popup.value
+        child.wait_for_url("**/#benchmarks")
+        assert urlsplit(page.url).fragment == "install"
+        child.close()
+
+        # Interrupt a long animation with user input; it must not take control back.
+        benchmark.click()
+        page.wait_for_function("scrollY > " + str(previous+100))
+        page.mouse.wheel(0, -900)
+        page.wait_for_timeout(250)
+        stopped = page.evaluate("scrollY")
+        page.wait_for_timeout(1100)
+        assert abs(page.evaluate("scrollY")-stopped)<=2
+        assert page.locator("#benchmarks").evaluate("e=>document.activeElement!==e")
+        assert stopped < last["y"]-100
+
+        # New section navigation wins over a canceled one, including footer links.
+        quickstart = page.get_by_role("navigation",name="Resources").get_by_role("link",name="Quickstart",exact=True)
+        quickstart.click()
+        at_destination(page, "install")
+        assert not blocked, ("desktop navigation", blocked)
+
+    with browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="no-preference") as context:
+        page, blocked = load(context)
+        page.get_by_role("button",name="Menu",exact=True).click()
+        menu = page.get_by_role("navigation",name="Mobile")
+        menu.get_by_role("link",name="Preview",exact=True).click()
+        at_destination(page,"preview")
+        assert not menu.is_visible()
+        assert page.get_by_role("button",name="Menu",exact=True).get_attribute("aria-expanded")=="false"
+        assert not blocked, ("mobile navigation", blocked)
+
+    with browser.new_context(viewport={"width": 1440, "height": 900}, reduced_motion="reduce") as context:
+        page, blocked = load(context)
+        page.evaluate("""() => document.addEventListener('click', e => {
+          if (e.target.closest('a[href="#workflow"]')) {
+            requestAnimationFrame(() => { window.__reducedArrival = document.activeElement?.id })
+          }
+        }, true)""")
+        page.get_by_role("navigation",name="Main").get_by_role("link",name="Workflow",exact=True).click()
+        at_destination(page, "workflow")
+        page.wait_for_function("window.__reducedArrival === 'workflow'")
+        assert not blocked, ("reduced-motion navigation", blocked)
+
+    # Native anchor behavior stays available even with scripting disabled.
+    with browser.new_context(viewport={"width": 1440, "height": 900}, java_script_enabled=False) as context:
+        page, blocked = load(context)
+        page.get_by_role("navigation",name="Main").get_by_role("link",name="Preview",exact=True).click()
+        page.wait_for_url("**/#preview")
+        assert abs(page.locator("#preview").bounding_box()["y"]-80)<=2
+        assert not blocked, ("no-JS navigation", blocked)
+    print("PASS section navigation: ease-out, history, modifier, interruption, footer, mobile, reduced-motion, no-JS",flush=True)
+
+
 # Keep one run's evidence separate from previous or parallel runs in this output parent.
 try:
     output = Path(mkdtemp(prefix="slay-browser-smoke-", dir=output))
@@ -222,6 +342,7 @@ print(f"Browser smoke screenshots: {output}", flush=True)
 with sync_playwright() as pw:
  with pw.chromium.launch(executable_path=chromium,args=['--no-sandbox']) as browser:
   verify_copy_ordering(browser, url)
+  verify_section_navigation(browser, url)
   for width,height,name in [(1440,900,'desktop'),(390,844,'mobile'),(320,700,'narrow')]:
    with browser.new_context(viewport={'width':width,'height':height},permissions=['clipboard-read','clipboard-write'],reduced_motion='reduce',service_workers='block') as ctx:
     blocked=[]
