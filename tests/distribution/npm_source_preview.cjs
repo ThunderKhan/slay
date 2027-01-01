@@ -36,7 +36,7 @@ t.test('packed contents, ignore-scripts refusal, wrapper identity and npm-owned 
   const stampPath=path.join(native,'verified.json');fs.writeFileSync(stampPath,JSON.stringify(stamp));
   r=invoke([probe]);assert.notEqual(r.status,0);assert.match(r.stderr,/verification failed/);
   stamp.sha256=createHash('sha256').update(fs.readFileSync(exe)).digest('hex');fs.writeFileSync(stampPath,JSON.stringify(stamp));
-  r=invoke([probe,'hello world',';literal','--']);assert.equal(r.status,17,r.stderr);assert.deepEqual(JSON.parse(r.stdout),[foreign,'hello world',';literal','--']);
+  r=invoke([probe,'hello world',';literal','--']);assert.equal(r.status,17,r.stderr);const [receivedCwd,...receivedArgs]=JSON.parse(r.stdout);assert.equal(fs.realpathSync.native(receivedCwd),fs.realpathSync.native(foreign));assert.deepEqual(receivedArgs,['hello world',';literal','--']);
   ok(npm(['uninstall','--global','--offline','--prefix',prefix,'@thunderkhan/slay']));
   assert(!fs.existsSync(pkg));assert(!fs.existsSync(bin));assert.equal(fs.readFileSync(path.join(foreign,'keep'),'utf8'),'not slay');
  } finally {fs.rmSync(temp,{recursive:true,force:true});}
