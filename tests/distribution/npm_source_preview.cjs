@@ -36,7 +36,7 @@ t.test('packed contents, ignore-scripts refusal, wrapper identity and npm-owned 
   const stampPath=path.join(native,'verified.json');fs.writeFileSync(stampPath,JSON.stringify(stamp));
   r=invoke([probe]);assert.notEqual(r.status,0);assert.match(r.stderr,/verification failed/);
   stamp.sha256=createHash('sha256').update(fs.readFileSync(exe)).digest('hex');fs.writeFileSync(stampPath,JSON.stringify(stamp));
-  r=invoke([probe,'hello world',';literal','--']);assert.equal(r.status,17,r.stderr);assert.deepEqual(JSON.parse(r.stdout),[foreign,'hello world',';literal','--']);
+  r=invoke([probe,'hello world',';literal','--']);assert.equal(r.status,17,r.stderr);const [receivedCwd,...receivedArgs]=JSON.parse(r.stdout);assert.equal(fs.realpathSync.native(receivedCwd),fs.realpathSync.native(foreign));assert.deepEqual(receivedArgs,['hello world',';literal','--']);
   ok(npm(['uninstall','--global','--offline','--prefix',prefix,'@thunderkhan/slay']));
   assert(!fs.existsSync(pkg));assert(!fs.existsSync(bin));assert.equal(fs.readFileSync(path.join(foreign,'keep'),'utf8'),'not slay');
  } finally {fs.rmSync(temp,{recursive:true,force:true});}
@@ -63,4 +63,11 @@ t.test('recognizes npm-generated Windows shim target with a single path separato
  assert(isExpectedWindowsShim('%dp0%'+String.fromCharCode(92)+parts.join(String.fromCharCode(92))));
  assert(isExpectedWindowsShim('$basedir/'+parts.join('/')));
  assert(!isExpectedWindowsShim('%~dp0/not-slay/other.cmd'));
+});
+
+t.test('Windows installer subprocess does not inherit PowerShell 7 module paths', () => {
+ const script="import runpy,sys,os; f=runpy.run_path(sys.argv[1])['native_installer_env']; g=f.__globals__; os.environ['PSModulePath']='not-a-real-module-path'; sys.platform='win32'; child=f(); assert not any(k.casefold()=='psmodulepath' for k in child); assert os.environ['PSModulePath']=='not-a-real-module-path'; sys.platform='linux'; assert f()['PSModulePath']=='not-a-real-module-path'";
+ const win=process.platform==='win32';const python=win?'python':'python3';
+ const result=spawnSync(python,['-I','-B','-c',script,path.join(repo,'npm-slay','build.py')],{encoding:'utf8',shell:false});
+ assert.equal(result.status,0,JSON.stringify({error:result.error,stdout:result.stdout,stderr:result.stderr}));
 });

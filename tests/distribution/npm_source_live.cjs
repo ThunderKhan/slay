@@ -19,9 +19,9 @@ const target = path.join(cwd, 'demo', 'node_modules');
 const marker = path.join(target, 'keep.txt');
 const name = '@thunderkhan/slay';
 const baseEnv = Object.fromEntries(Object.entries(process.env).filter(([key])=>
-  !['npm_config_prefix','npm_config_cache','npm_config_userconfig','npm_config_audit','npm_config_fund','npm_config_update_notifier','home','userprofile'].includes(key.toLowerCase())));
+  !['npm_config_prefix','npm_config_cache','npm_config_userconfig','npm_config_audit','npm_config_fund','npm_config_update_notifier','home','userprofile','localappdata','appdata'].includes(key.toLowerCase())));
 const env = { ...baseEnv, HOME: home, USERPROFILE: home, npm_config_cache: path.join(root, 'cache'),
-  npm_config_prefix: prefix, npm_config_userconfig: path.join(root, 'npmrc'),
+  NPM_CONFIG_PREFIX: prefix, npm_config_prefix: prefix, npm_config_userconfig: path.join(root, 'npmrc'),
   npm_config_audit: 'false', npm_config_fund: 'false', npm_config_update_notifier: 'false' };
 if (win) {
   env.LOCALAPPDATA = path.join(home, 'Local');
@@ -74,10 +74,21 @@ try {
     // names never enter a shell command and the CWD contains no program.
     assert.equal(exec('cmd.exe', ['/d', '/c', 'slay --version']), 'v0.1.0');
     checkScan(exec('cmd.exe', ['/d', '/c', 'slay ' + scan.join(' ')]));
-    const pre = "$ErrorActionPreference='Stop'; if ((Get-Command slay).Path -ne (Join-Path $env:npm_config_prefix 'slay.ps1')) { throw 'Wrong PowerShell shim' }; ";
-    const ps = s => exec('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', pre+s+'; exit $LASTEXITCODE']);
-    assert.equal(ps('slay --version'), 'v0.1.0');
-    checkScan(ps('slay ' + scan.join(' ')));
+    // The runner starts this Node process from pwsh. Its PSModulePath is
+    // specific to PS7; a separately started Windows PowerShell 5.1 must get
+    // the normal installed module path. Keep the actual installer and the PS7
+    // consumer checks on the inherited environment to exercise interoperability.
+    const winpsEnv = Object.fromEntries(Object.entries(env).filter(([key]) => key.toLowerCase() !== 'psmodulepath'));
+    const pre = "$ErrorActionPreference='Stop'; ";
+    for (const [shell, shellEnv] of [['powershell.exe', winpsEnv], ['pwsh.exe', env]]) {
+      const ps = (script, suffix = '') => exec(shell,
+        ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', pre+script+suffix], cwd, { env: shellEnv });
+      const resolved = ps('(Get-Command slay -ErrorAction Stop).Path');
+      assert.equal(fs.realpathSync(resolved).toLowerCase(),
+        fs.realpathSync(path.join(bin, 'slay.ps1')).toLowerCase());
+      assert.equal(ps('slay --version', '; exit $LASTEXITCODE'), 'v0.1.0');
+      checkScan(ps('slay ' + scan.join(' '), '; exit $LASTEXITCODE'));
+    }
   } else {
     assert.equal(fs.realpathSync(path.join(bin, 'slay')), fs.realpathSync(path.join(pkg, 'npm-slay', 'slay.cjs')));
     assert.equal(exec('slay', ['--version']), 'v0.1.0');
