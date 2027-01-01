@@ -56,3 +56,11 @@ t.test('a successful npm exit is not sufficient: missing or redirected permanent
    assert.throws(()=>verifyPermanent(prefix,stage,[],cwd),/ENOENT|shim/);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
+
+t.test('recognizes npm-generated Windows shim target with a single path separator', () => {
+ const {isExpectedWindowsShim}=require('../../npm-slay/install.cjs');
+ const parts=['node_modules','@thunderkhan','slay','npm-slay','slay.cjs'];
+ assert(isExpectedWindowsShim('%dp0%'+String.fromCharCode(92)+parts.join(String.fromCharCode(92))));
+ assert(isExpectedWindowsShim('$basedir/'+parts.join('/')));
+ assert(!isExpectedWindowsShim('%~dp0/not-slay/other.cmd'));
+});

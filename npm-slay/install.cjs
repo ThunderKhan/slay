@@ -35,6 +35,7 @@ function prefixCheck(prefix){
  }
  return bin;
 }
+function isExpectedWindowsShim(text){return text.split(String.fromCharCode(92)).join('/').toLowerCase().includes('node_modules/@thunderkhan/slay/npm-slay/slay.cjs');}
 function verifyPermanent(prefix,stage,files,cwd){
  const bin=win?prefix:p.join(prefix,'bin'),pkg=p.join(prefix,...(win?[]:['lib']),'node_modules',...name.split('/'));
  const digest=file=>createHash('sha256').update(fs.readFileSync(file)).digest('hex');
@@ -46,7 +47,7 @@ function verifyPermanent(prefix,stage,files,cwd){
  const launcher=p.join(pkg,'npm-slay','slay.cjs');
  if(win){
     for(const n of ['slay.cmd','slay.ps1']){
-       const f=p.join(bin,n);if(!fs.lstatSync(f).isFile()||!fs.readFileSync(f,'utf8').replaceAll('\\\\','/').toLowerCase().includes('node_modules/@thunderkhan/slay/npm-slay/slay.cjs'))throw Error('Missing or unexpected permanent npm shim: '+n);
+       const f=p.join(bin,n);if(!fs.lstatSync(f).isFile()||!isExpectedWindowsShim(fs.readFileSync(f,'utf8')))throw Error('Missing or unexpected permanent npm shim: '+n);
     }
  }else if(!fs.lstatSync(p.join(bin,'slay')).isSymbolicLink()||fs.realpathSync(p.join(bin,'slay'))!==fs.realpathSync(launcher))throw Error('Global slay command does not point to the verified launcher.');
  const first=(process.env.PATH||'').split(p.delimiter).filter(Boolean).map(d=>p.join(d,win?'slay.cmd':'slay')).find(lexists);
@@ -85,5 +86,5 @@ function main(){
  }finally{fs.rmSync(tmp,{recursive:true,force:true});}
  return 0;
 }
-module.exports={prefixCheck,verifyPermanent};
+module.exports={prefixCheck,verifyPermanent,isExpectedWindowsShim};
 if(require.main===module){try{process.exitCode=main();}catch(e){console.error('SLAY: '+e.message);process.exitCode=1;}}
