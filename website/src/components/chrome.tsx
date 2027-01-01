@@ -168,10 +168,9 @@ export function Header({ path = "/" }) {
               href="#install"
               prefetch={false}
               onClick={() => toggle(false)}
-              aria-label="Install preview"
+              aria-label="Install SLAY"
             >
-              <span className="hidden min-[375px]:inline">Install preview</span>
-              <span className="min-[375px]:hidden" aria-hidden="true">Install</span>
+              Install
             </Link>
             <button
               className="grid size-[34px] place-items-center rounded-[8px] border border-site-pale-2 min-[960px]:hidden"

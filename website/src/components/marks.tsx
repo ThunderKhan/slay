@@ -1,6 +1,10 @@
-// Neutral icons for supported development ecosystems, not vendor branding.
-import { Box, Braces, Code, Coffee, Cuboid, Database, FileCode, Folder, Gamepad2, Hammer, Layers, Package, Terminal, Workflow, Wrench } from "lucide-react";
-export const tools = ["Node", "Python", "Java", "Rust", "C++", ".NET", "Dart", "Android", "Godot", "Unity", "Scala", "Elixir", "Haskell", "Clojure", "Elm"];
+import Image from "next/image";
+
+// Original-color brand marks from the pinned Devicon collection.
+// See public/assets/tech/NOTICE.txt for source and trademark attribution.
+export const tools = ["Node.js", "Python", "Java", "Rust", "C++", ".NET", "Dart", "Android", "Godot", "Unity", "Scala", "Elixir", "Haskell", "Clojure", "Elm"];
+const marks = ["nodejs", "python", "java", "rust", "cplusplus", "dotnetcore", "dart", "android", "godot", "unity", "scala", "elixir", "haskell", "clojure", "elm"];
+
 export function Mark({
   index,
   className = "",
@@ -8,6 +12,5 @@ export function Mark({
   index: number;
   className?: string;
 }) {
-  const Icon = [Package, Code, Coffee, Box, Braces, Database, FileCode, Layers, Gamepad2, Cuboid, Workflow, Hammer, Folder, Terminal, Wrench][index];
-  return <Icon className={className} role="img" aria-label={tools[index]} strokeWidth={1.5} />;
+  return <Image src={`/assets/tech/${marks[index]}.svg`} width={32} height={32} alt="" className={`${className} shrink-0 object-contain`} unoptimized />;
 }

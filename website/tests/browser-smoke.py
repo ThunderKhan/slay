@@ -2,7 +2,6 @@
 
 from playwright.sync_api import expect, sync_playwright
 import os
-import hashlib
 from ipaddress import ip_address
 from pathlib import Path
 from tempfile import gettempdir, mkdtemp
@@ -157,17 +156,12 @@ def verify_copy_ordering(browser, url):
 
         hero = page.locator("#install")
         closing = page.locator("main > section").last
-        tabs = page.get_by_role("tablist", name="Operating system")
         copy = hero.get_by_role("button", name="Copy install command")
         commands = []
-
-        def select(platform, from_closing=False):
-            (tabs.last if from_closing else tabs.first).get_by_role("tab", name=platform).click()
-            for tablist in (tabs.first, tabs.last):
-                assert tablist.get_by_role("tab", name=platform).get_attribute("aria-selected") == "true"
-            value = hero.get_by_role("tabpanel").locator('pre[role="region"] code').text_content()
-            assert value == closing.get_by_role("tabpanel").locator('pre[role="region"] code').text_content()
-            return value
+        command = hero.get_by_role("group", name="Top installer").locator('pre[role="region"] code').text_content()
+        assert command == closing.get_by_role("group", name="Closing installer").locator('pre[role="region"] code').text_content()
+        assert command == "npx ThunderKhan/slay install"
+        assert page.get_by_role("tablist", name="Operating system").count() == 0
 
         def queue(value):
             copy.click()
@@ -192,44 +186,30 @@ def verify_copy_ordering(browser, url):
             assert button.locator("[aria-live=polite]").text_content() == ""
             assert scope.get_by_role("status").text_content() == ""
 
-        # Old platform promises cannot report a result on the new platform.
-        windows = select("Windows")
-        queue(windows)
-        queue(windows)
-        linux = select("Linux", from_closing=True)
-        # All platforms now share the command; old platform promise results
-        # must still be discarded when their keyed tab panel unmounts.
-        assert windows == linux == "npx ThunderKhan/slay install"
-        for index, success in ((0, True), (1, False)):
-            settle(index, success)
-            assert hero.get_by_role("tabpanel").locator('pre[role="region"] code').text_content() == linux
-            neutral(hero)
-            neutral(closing)
-
-        # Two clicks on the same mounted platform: newer success wins over older rejection.
-        queue(linux)
-        queue(linux)
-        settle(3, True)
+        # Two clicks on the same command: newer success wins over older rejection.
+        queue(command)
+        queue(command)
+        settle(1, True)
         assert copy.locator("[aria-live=polite]").text_content() == "Copied"
         assert copy.get_attribute("data-copied") == "true"
-        settle(2, False)
+        settle(0, False)
         assert copy.get_attribute("data-copy-failed") is None, "Older rejection replaced latest success"
         assert hero.get_by_role("status").text_content() == "", "Older rejection exposed a stale failure"
 
         # Reverse the outcomes: a stale successful write must not erase the newer failure.
-        queue(linux)
-        queue(linux)
-        settle(5, False)
+        queue(command)
+        queue(command)
+        settle(3, False)
         failure = hero.get_by_role("status").text_content()
         assert "Couldn't copy" in failure
         assert copy.get_attribute("data-copy-failed") == "true"
-        settle(4, True)
+        settle(2, True)
         assert hero.get_by_role("status").text_content() == failure
         assert copy.get_attribute("data-copy-failed") == "true", "Older success replaced latest failure"
         assert copy.get_attribute("data-copied") is None, "Older success announced a stale copy"
         neutral(closing)
         assert not errors and not external, ("copy ordering", errors, external)
-        print("PASS async clipboard ordering: OS switch, latest success, latest failure", flush=True)
+        print("PASS async clipboard ordering: latest success, latest failure and independent installer feedback", flush=True)
 
 
 # Keep one run's evidence separate from previous or parallel runs in this output parent.
@@ -260,8 +240,6 @@ with sync_playwright() as pw:
     assert all(fonts.get(family)=='loaded' for family in ('zalando','ubuntuMono','appFace')), (name,'required local fonts not loaded',fonts)
     assert sections.count()==8
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-    preview_source='https://github.com/ThunderKhan/slay/blob/e11d7ff4e1547a4ffd420acd47073a9a4308ab8a/'
-    legacy_guide=preview_source+'docs/PREVIEW_INSTALL.md'
     preview_guide='https://github.com/ThunderKhan/slay/blob/main/npm-slay/README.md'
     footer_guide=page.locator('footer').get_by_role('link',name='Install guide',exact=True)
     assert footer_guide.get_attribute('href')==preview_guide, (name,'footer installer guide',footer_guide.get_attribute('href'))
@@ -271,63 +249,23 @@ with sync_playwright() as pw:
     platforms=page.get_by_role('list',name='Source preview platform support')
     for system,mode in [('Linux','Guarded cleanup'),('macOS','Local cleanup'),('Windows','Local NTFS cleanup')]:
      assert mode in platforms.get_by_role('listitem').filter(has_text=system).inner_text(), (name,system,'pinned preview capability')
-    tab=page.get_by_role('tablist',name='Operating system')
-    assert tab.count()==2, (name,'expected two installers')
-    closing=page.locator('main > section').filter(has=page.get_by_role('heading',name='Install the SLAY preview.',exact=True))
-    for os in ("Windows","macOS","Linux"):
-     tab.first.get_by_role('tab',name=os).click()
-     assert tab.last.get_by_role('tab',name=os).get_attribute('aria-selected')=='true'
-     panel=page.get_by_role('tabpanel').first
-     expected=panel.locator('pre[role="region"] code').text_content()
-     assert expected and '\n' not in expected
-     assert expected=="npx ThunderKhan/slay install"
-     assert panel.locator('pre[role="region"]').get_attribute('translate')=='no'
-     verified_digest=hashlib.sha256(b"npx ThunderKhan/slay install").hexdigest()
-     assert hashlib.sha256(expected.encode()).hexdigest()==verified_digest
-     for placement,installer in enumerate(tab.all()):
-      selected=installer.get_by_role('tab',name=os,exact=True)
-      assert selected.get_attribute('aria-selected')=='true', (name,placement,os,'selected tab')
-      checked_panel=installer.locator('..').get_by_role('tabpanel')
-      assert checked_panel.get_attribute('id')==selected.get_attribute('aria-controls'), (name,placement,os,'panel association')
-      assert checked_panel.get_attribute('aria-labelledby')==selected.get_attribute('id'), (name,placement,os,'panel label')
-      expected_scope={"Linux":"Linux: guarded cleanup.","macOS":"macOS: trusted idle local workspaces only.","Windows":"Windows: trusted idle local workspaces on fixed NTFS only."}[os]
-      details=checked_panel.inner_text()
-      assert 'Source preview 57a1b92' in details and expected_scope in details and 'Node 22.15+' in details and 'npm global bin on PATH' in details and 'No released binary' in details, (name,placement,os,'version, prerequisites and removal scope')
-      actual=checked_panel.locator('pre[role="region"] code').text_content()
-      assert actual==expected and hashlib.sha256(actual.encode()).hexdigest()==verified_digest, (name,placement,os,'exact preview command')
-      assert checked_panel.locator('pre[role="region"]').get_attribute('translate')=='no', (name,placement,os,'literal command translation')
-      region_name=('Top' if placement == 0 else 'Closing')+' preview install command, scroll to inspect'
-      region=checked_panel.get_by_role('region',name=region_name,exact=True)
-      assert region.count()==1 and region.locator('code').text_content()==expected, (name,placement,os,'unique command region')
-      assert checked_panel.get_by_role('button',name='View full command',exact=True).count()==1, (name,placement,os,'disclosure belongs to panel')
-      assert checked_panel.get_by_role('status').count()==1, (name,placement,os,'status belongs to panel')
-      guide_link=checked_panel.get_by_role('link',name='review source, prerequisites and uninstall',exact=True)
-      fallback_link=checked_panel.get_by_role('link',name='Older pinned preview (macOS and Windows scan-only)',exact=True)
-      assert guide_link.get_attribute('href')==preview_guide, (name,placement,os,'installer guide',guide_link.get_attribute('href'))
-      assert fallback_link.get_attribute('href')==legacy_guide, (name,placement,os,'older pinned fallback guide',fallback_link.get_attribute('href'))
+    assert page.get_by_role('tablist',name='Operating system').count()==0
+    assert page.get_by_role('button',name='View full command').count()==0
+    expected="npx ThunderKhan/slay install"
+    for label in ('Top','Closing'):
+     panel=page.get_by_role('group',name=label+' installer',exact=True)
+     assert panel.count()==1
+     region=panel.get_by_role('region',name=label+' install command',exact=True)
+     assert region.locator('code').text_content()==expected
+     assert region.get_attribute('translate')=='no'
+     assert region.evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+     assert panel.get_by_role('button',name='Copy install command').count()==1
+     assert panel.get_by_role('status').count()==1
+     assert panel.get_by_role('link').count()==0
+     details=panel.inner_text()
+     assert 'Node 22.15+' not in details and 'Older pinned preview' not in details and 'Builds locally.' not in details
      assert_install_copy(page,panel,expected)
-     toggle=page.locator('#install').get_by_role('button',name='View full command')
-     toggle.click()
-     assert toggle.count()==0 and page.locator('#install').get_by_role('button',name='Collapse command').get_attribute('aria-expanded')=='true'
-     assert panel.locator('pre[role="region"] code').text_content()==expected
-     assert panel.locator('pre[role="region"]').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
-     assert_install_copy(page,panel,expected)
-     page.locator('#install').get_by_role('button',name='Collapse command').click()
-     # The closing installer is a second real entry point, not only a mirror of selection.
-     closing_panel=closing.get_by_role('tabpanel',name=os,exact=True)
-     closing_live=closing_panel.get_by_role('button',name='Copy install command').locator('[aria-live="polite"]')
-     assert_install_copy(page,closing_panel,expected)
-     closing.get_by_role('button',name='View full command').click()
-     expect(closing.get_by_role('button',name='Collapse command')).to_have_attribute('aria-expanded','true')
-     assert closing_panel.locator('pre[role="region"] code').text_content()==expected
-     assert_install_copy(page,closing_panel,expected)
-     closing.get_by_role('button',name='Collapse command').click()
-     # Live success is temporary; the control returns to its idle state.
-     if os=="Linux":
-      expect(closing_live).to_have_text("",timeout=4000)
-    # Keyboard and both synchronized installers.
-    tab.first.get_by_role('tab',name="Linux").press('ArrowRight')
-    assert tab.last.locator('[aria-selected=true]').count()==1 and tab.first.locator('[aria-selected=true]').inner_text()==tab.last.locator('[aria-selected=true]').inner_text()
+     expect(panel.get_by_role('button',name='Copy install command').locator('[aria-live="polite"]')).to_have_text("",timeout=4000)
     modes=page.get_by_role('tablist',name='Example output modes')
     for mode in ('JSON','JSON stream','Terminal'):
      modes.get_by_role('tab',name=mode,exact=True).click()
@@ -369,13 +307,6 @@ with sync_playwright() as pw:
      page.keyboard.press('Escape')
      assert menu_button.get_attribute('aria-expanded')=='false' and mobile_menu.count()==0
      assert menu_button.evaluate('e=>e===document.activeElement')
-     os_group=tab.last
-     os_group.get_by_role('tab').first.focus()
-     for key,position in [('End',2),('Home',0),('ArrowRight',1),('ArrowLeft',0)]:
-      page.keyboard.press(key)
-      active=os_group.get_by_role('tab').nth(position)
-      assert active.get_attribute('aria-selected')=='true' and active.evaluate('e=>e===document.activeElement')
-      assert tab.first.locator('[aria-selected=true]').inner_text()==active.inner_text()
      modes.get_by_role('tab',name='Terminal',exact=True).press('End')
      output_tab=modes.get_by_role('tab',name='JSON stream',exact=True)
      assert output_tab.get_attribute('aria-selected')=='true' and output_tab.evaluate('e=>e===document.activeElement')
@@ -392,8 +323,7 @@ with sync_playwright() as pw:
        Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:()=>Promise.reject(new DOMException('QA denied','NotAllowedError'))});
      }""")
      compact=page.get_by_role('button',name='Copy slay -p',exact=True).first
-     tab.first.get_by_role('tab',name='Linux',exact=True).click()
-     installer=page.get_by_role('tabpanel',name='Linux',exact=True).first
+     installer=page.get_by_role('group',name='Top installer',exact=True)
      installer_copy=installer.get_by_role('button',name='Copy install command')
      installer_expected=installer.locator('pre[role="region"] code').text_content()
      try:
@@ -415,16 +345,13 @@ with sync_playwright() as pw:
       installer_copy.click()
       installer_status=installer.get_by_role('status').filter(has_text="Couldn't copy")
       installer_status.wait_for(state='visible')
-      assert installer_status.text_content()=="Couldn't copy. Choose View full command and copy the text, or try Copy again."
+      assert installer_status.text_content()=="Couldn't copy. Select and copy the command above, or try Copy again."
       copy_after=installer_copy.bounding_box()
       assert copy_after is not None and max(abs(copy_after[k]-copy_before[k]) for k in copy_before)<=1, ('delayed denial moved retry target',copy_before,copy_after)
       command_rect=installer_copy.locator('xpath=..').bounding_box()
       status_rect=installer_status.bounding_box()
       assert command_rect is not None and status_rect is not None and status_rect['y']>=command_rect['y']+command_rect['height']-1, 'delayed denial guidance must remain below the command'
       page.screenshot(path=output/'slay-prized-narrow-copy-denied.png')
-      installer.get_by_role('button',name='View full command').click()
-      installer_status.filter(has_text="Select and copy the command above").wait_for(state='visible')
-      assert installer_status.text_content()=="Couldn't copy. Select and copy the command above, or try Copy again."
       code=installer.locator('pre[role="region"] code')
       assert code.text_content()==installer_expected
       code.scroll_into_view_if_needed()
@@ -447,12 +374,15 @@ with sync_playwright() as pw:
      installer_copy.click()
      assert page.evaluate('navigator.clipboard.readText()')==installer_expected
      installer_status.wait_for(state='detached')
-     installer.get_by_role('button',name='Collapse command').click()
      # Let the transient sr-only success message settle before the global overflow scan.
      page.wait_for_function("!document.querySelector('button[aria-label=\"Copy slay -p\"][data-copied]')")
      print(name,'interactive keyboard and manual clipboard recovery checks passed',flush=True)
     dead=page.evaluate("""Array.from(document.querySelectorAll('a[href^="#"]')).map(a=>a.getAttribute('href')).filter(h=>!document.querySelector(h))""")
     assert not dead,dead
+    logos=page.locator('img[src^="/assets/tech/"]')
+    assert logos.count()==24, (name,'expected brand logo placements',logos.count())
+    for logo in logos.all():
+     assert logo.get_attribute('alt')==''
     assert_healthy_images(page, name)
     assert not blocked, (name,'unexpected browser origins',blocked)
     assert not errors and not bad and not failed, (name,'page/network errors',errors,bad,failed)
@@ -489,9 +419,7 @@ with sync_playwright() as pw:
    for fallback in [*homes.get_by_text('SLAY',exact=True).all(),footer_brand]:
     assert fallback.evaluate("""e=>{const b=e.getBoundingClientRect(),r=document.createRange();r.selectNodeContents(e);return [...r.getClientRects()].filter(x=>x.width).every(x=>x.left>=b.left-1&&x.right<=b.right+1&&x.top>=b.top-1&&x.bottom<=b.bottom+1)}""")
    assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
-   tab=page.get_by_role('tablist',name='Operating system')
-   tab.first.get_by_role('tab',name='Windows',exact=True).click()
-   assert tab.last.get_by_role('tab',name='Windows',exact=True).get_attribute('aria-selected')=='true'
+   assert page.get_by_role('group',name='Top installer').get_by_role('button',name='Copy install command').is_visible()
    assert page.get_by_role('link',name='View full-size terminal capture').get_attribute('href')=='/assets/terminal.svg'
    native_capture=page.get_by_role('region',name='Native dry-run capture').locator('img')
    native_capture.scroll_into_view_if_needed()
