@@ -137,6 +137,21 @@ def build_prerequisites():
     return curl,path
 
 
+def native_installer_env():
+    """Do not pass the caller's PS7 module search path into Windows PowerShell 5.1.
+
+    The pinned script uses the platform's built-in cmdlets (Get-FileHash).
+    Allow the child to initialize its own default module path; no profile,
+    local machine setting, or caller environment is changed.
+    """
+    env = dict(os.environ)
+    if sys.platform == "win32":
+        for key in list(env):
+            if key.casefold() == "psmodulepath":
+                del env[key]
+    return env
+
+
 def native_installer(source):
     if sys.platform == "win32":
         return [need("powershell.exe"),"-NoProfile","-NonInteractive","-File",source/"tools"/"install.ps1"]
@@ -204,8 +219,9 @@ def main():
         else:
             args = ["install", archive, sha, destination]
             check = ["bin-dir", destination]
-        run([*installer, *args], cwd=source)
-        run([*installer, *check], cwd=source)
+        installer_env = native_installer_env()
+        run([*installer, *args], cwd=source, env=installer_env)
+        run([*installer, *check], cwd=source, env=installer_env)
         smoke(destination / name, work)
         stamp = {"revision": REVISION, "sha256": digest(destination / name), "target": target}
         with (destination / "verified.json").open("x", encoding="utf-8") as record:

@@ -64,3 +64,10 @@ t.test('recognizes npm-generated Windows shim target with a single path separato
  assert(isExpectedWindowsShim('$basedir/'+parts.join('/')));
  assert(!isExpectedWindowsShim('%~dp0/not-slay/other.cmd'));
 });
+
+t.test('Windows installer subprocess does not inherit PowerShell 7 module paths', () => {
+ const script="import runpy,sys,os; f=runpy.run_path(sys.argv[1])['native_installer_env']; g=f.__globals__; os.environ['PSModulePath']='not-a-real-module-path'; sys.platform='win32'; child=f(); assert not any(k.casefold()=='psmodulepath' for k in child); assert os.environ['PSModulePath']=='not-a-real-module-path'; sys.platform='linux'; assert f()['PSModulePath']=='not-a-real-module-path'";
+ const win=process.platform==='win32';const python=win?'python':'python3';
+ const result=spawnSync(python,['-I','-B','-c',script,path.join(repo,'npm-slay','build.py')],{encoding:'utf8',shell:false});
+ assert.equal(result.status,0,JSON.stringify({error:result.error,stdout:result.stdout,stderr:result.stderr}));
+});
