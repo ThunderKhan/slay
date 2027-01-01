@@ -1,0 +1,22 @@
+# web-quality-audit — rendered quality evidence
+
+- Skill: [pinned full instructions](https://github.com/ThunderKhan/dua-studio/blob/c2fc3c756c7ecfb97a51db1412050cfadb475b69/.agents/skills/15-performance/web-quality-audit/SKILL.md), including [measurement workflow](https://github.com/ThunderKhan/dua-studio/blob/c2fc3c756c7ecfb97a51db1412050cfadb475b69/.agents/skills/15-performance/performance/references/MEASUREMENT.md). Keep runtime checks separate from field metrics, code hypotheses and aggregate scores.
+- Reviewed [exact website `5f0d48d5`](https://github.com/ThunderKhan/slay/tree/5f0d48d5ea06199a339aeb8b97ad93abc1aa0737/website). Existing unauthenticated local static export, not the protected Vercel preview, no account or native installer action. Dependency/source/asset/QA inputs match the independently clean Next 16.5.3 security build byte-for-byte; only audit-index/ledger records differ.
+- Result: **applicable; no additional source change supported.** This cross-category review complements, rather than duplicates, the performance and layout-shift specialists' separate measurements. No Lighthouse CLI was present on the local runner's PATH; no unreviewed install, remote audit, invented grade or score.
+
+## Evidence
+
+| Signal | Conditions / observed result |
+|---|---|
+| Rendered interaction | Local Chromium 158.0.8127.0, fresh contexts, normal system scale, reduced motion; 320×700, 390×844 and 1440×900. Chromium accessibility-tree inspection found 60, 60 and 64 exposed interactive nodes respectively, all with nonempty computed accessible names. |
+| Landmarks and keyboard | Banner, main and contentinfo exposed; Resources and Legal named navigation at all three widths, Main at desktop (mobile initially collapsed). First Tab was “Skip to content”; Enter navigated to `#main-content` and focused the main landmark at each width. |
+| Structure and images | Actual document title “SLAY — Find what takes up space”; HTML doctype, `lang=en`, descriptive meta and one primary heading in static markup. All five image elements have alternative text and intrinsic width/height (terminal captures describe actual native dry-run, logos SLAY); lower images use lazy loading. At each live width: 25 heading nodes, no duplicate IDs, no horizontal overflow, no page errors, no attempted off-origin requests in the guarded session. |
+| Prior independent regression | Exact retained production browser-smoke passed all three viewports: 36 fresh exact copied commands; OS selection, async latest result, keyboard and denied/manual recovery, tabs and benchmark selector, font/image/local-link checks, genuine wordmark failure fallback. No clipboard command was executed. |
+| Performance | The separate Core Web Vitals, layout-shift and performance reviews assess laboratory timings and resource behavior on the same static artifact. This review makes no independent field LCP/INP/CLS claim; actual user p75 unavailable/not collected in local scope. |
+| SEO | `noindex, nofollow` is intentional until release approval: both document metadata and [Vercel configuration](../../vercel.json) preserve it. No public search eligibility, sitemap submission, ranking or schema claim. |
+| Best practices | [Security review](../13-security/security-best-practices.md) updated the exact Next and matching lint dependency pair to 16.5.3; retained clean check/build and local header emulation, no hosted response verification. Static export has no source-map artifact or observed mixed-origin request. No claim all libraries or vulnerabilities were audited, nor a verified full XSS CSP, HSTS or production TLS. |
+| Agentic browsing | Named semantic elements, real fragment navigation and honest source-preview clipboard action verified above. No WebMCP integration or mandatory `llms.txt` requirement; no assertion about ingestion or discovery by assistants. |
+
+## Decision and remaining validation
+
+No mechanical issue in this concrete local check justifies altering the approved Prized-derived page, adding a new audit framework, installing integrations or overriding preview indexing. This is not a complete WCAG, performance, search or hosted security certification. Continue specialized manual access checks (including contrast, touch and screen-reader use), the repeatable lab timing reviews, and a separately authorized hosted release/field validation when the preview becomes public. Preserve the exact tested native installer wording; no core or external-service changes.

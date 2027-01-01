@@ -1,98 +1,168 @@
 namespace slay
 
 struct Browser {
+    theme: ThemeMode = .Plain
+    unicode: bool = false
+    home: str = ""
+    now: i64 = 0
+    total_bytes: u64 = 0
+    known_rows: u64 = 0
+    scan_failed: bool = false
+    status: str = ""
     selection: Selection = Selection {}
     cursor: u64 = 0
     query: str = ""
+    filter: Search = Search {}
     editing: bool = false
+    stale_control: InputDiscard = .Clear
     details: bool = false
-    help: bool = false
+    deleted: Set<str> = Set.new<str>()
+    simulated: Set<str> = Set.new<str>()
+    panels: Panels
 }
 
-fn visible(rows: Vec<Row>, query: str) -> Vec<u64> {
-    let hits = Vec.new<u64>()
-    for i in 0..rows.len() {
-        if query.is_empty() || std.text.lower(rows[i].path).contains(std.text.lower(query)) { hits.push(i) }
+fn draw(preview: bool, rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64, width: u64, lines: u64, unit: str, scanning: bool) -> str {
+    if ui.panels.view != "results" { return panel_draw(ui.panels, height, width, ui.theme) }
+    if ui.details && ui.cursor < hits.len() {
+        let row = rows[hits[ui.cursor]]
+        let bytes = if row.bytes is .Some(n) { format_size(n, unit) } else { "Unknown" }
+        let time = if row.modified is .Some(ms) { "$ms" } else { "Unknown" }
+        let out = "\x1b[H\x1b[2J${paint(ui.theme, .Brand, "Result Details")}\r\n"
+        out.push("Path: \"${safe_label(row.path)}\"\r\nSize: $bytes\r\nModified (ms): $time\r\n")
+        if !row.reason.is_empty() { out.push(paint_line(ui.theme, .Warning, "Warning: ${row.reason}", "\r\n")) }
+        out.push("h / Left / Esc / q: back   o: open parent\r\n")
+        return out
     }
-    hits
-}
-
-fn draw(rows: Vec<Row>, hits: Vec<u64>, ui: Browser, height: u64, width: u64, unit: str) -> str {
-    let screen = "\x1b[H\x1b[2J\x1b[1;31mSLAY\x1b[0m  ${hits.len()} matches  ·  READ ONLY\r\n"
-    screen.push("j/k move   / search   l details   o parent   ? help   q quit\r\n")
-    screen.push("Filter: ${std.json.encode(ui.query)}\r\n")
-    if ui.selection.multi { screen.push("Selected: ${ui.selection.selected.len()}   v range   a all   Enter preview\r\n") }
-    if !ui.selection.requested.is_empty() { screen.push("Preview only: ${ui.selection.requested.len()} requested\r\n") }
-    if ui.help {
-        screen.push("Home/End jump · PgUp/PgDn page · Esc return · Ctrl+C quit\r\n")
+    if !ui.selection.requested.is_empty() {
+        let screen = "\x1b[H\x1b[2J${paint(ui.theme, .Brand, "SLAY")}  Removal review\r\n"
+        for path in ui.selection.requested { screen.push("\r\n  \"${safe_label(path)}\"") }
+        let action = if preview { "Dry run" } else { "Delete permanently" }
+        screen.push("\r\n${paint(ui.theme, .Warning, "$action: ${ui.selection.requested.len()} requested · y confirm / n cancel")}\r\n")
+        if !preview && path_based_removal() {
+            for warning in practical_warning() { screen.push(paint_line(ui.theme, .Warning, warning, "\r\n")) }
+        }
         return screen
     }
-    if hits.is_empty() { screen.push("No matches\r\n") }
-    let first = ui.cursor / height * height
-    for i in first..hits.len() {
-        if i >= first + height { break }
-        let row = rows[hits[i]]
-        let size = if row.bytes is .Some(n) { format_size(n, unit) } else { "?" }
-        let mark = if i == ui.cursor { "> " } else { "  " }
-        let flag = if ui.selection.selected.contains(row.path) { "[x] " } else { "" }
-        let warning = if row.reason.is_empty() { "" } else { "! " }
-        let label = clip(std.json.encode(row.path), if width > 16 { width - 16 } else { 6 })
-        screen.push("$mark$flag$warning$size  $label\r\n")
-        if i == ui.cursor && ui.details {
-            let ms = row.modified.unwrap_or(-1)
-            screen.push("  Modified (ms): $ms   ${row.reason}\r\n")
-        }
-    }
-    screen
+    results_view(preview, rows, hits, ui, height, width, lines, unit, scanning)
 }
 
-fn frame(rows: Vec<Row>, unit: str, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool needs { std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process } fails { std.sys.IoError } {
+fn frame(rows: Vec<Row>, fd: std.os.Fd, mut ui: Browser, scanning: bool) -> bool needs { std.sys.Env, WinConsole, LinuxRename, WinPathRemoval, DarwinMountRead, WinIdentityRead, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
 
-        let dims = std.sys.Tty.winsize(fd)?
-        let height = if dims.rows > 6 { dims.rows.to_u64()-6 } else { 1 }
-        let hits = visible(rows, ui.query)
+        let base = ui.panels.base.clone()
+        let preview = ui.panels.request.has("--dry-run")
+        let unit = ui.panels.request.value("--size-unit")
+        let dims = terminal_dims(fd)?
+        let height = page_height(dims.rows.to_u64(), dims.cols.to_u64(), ui)
+        let hits = visible(rows, ui.filter)
         let last = if hits.is_empty() { 0 } else { hits.len()-1 }
         if ui.cursor > last { ui.cursor = last }
-        std.sys.Stdio.write_out(draw(rows, hits, ui, height, dims.cols.to_u64(), unit))?
+        std.sys.Stdio.write_out(draw(preview, rows, hits, ui, height, dims.cols.to_u64(), dims.rows.to_u64(), unit, scanning))?
         if scanning {
-            std.sys.Stdio.write_out("Scanning...")?
             if (std.os.bytes_readable(fd) ?? 0) == 0 { return true }
         }
-        let input = std.bytes.Bytes.new()
-        if std.sys.Stdio.read_in_max(mut input, 64)? == 0 { return false }
-        for key in keys_in(input.to_str() ?? "") {
-        hits = visible(rows, ui.query)
+        let keys = if std.os.windows() {
+            // Keep the existing native console input path. Console event
+            // counts are not a safe timed-read predicate on Windows.
+            let input = std.bytes.Bytes.new()
+            if std.sys.Stdio.read_in_max(mut input, 64)? == 0 { return false }
+            keys_in(input.to_str() ?? "")
+        } else {
+            let packet = read_posix_keys(fd, mut ui.stale_control)?
+            let .Some(received) = packet else { return false }
+            received
+        }
+        // The tty can resize while the blocking read waits. Apply the key
+        // against the current viewport, not the last rendered dimensions.
+        let next_dims = terminal_dims(fd)?
+        height = page_height(next_dims.rows.to_u64(), next_dims.cols.to_u64(), ui)
+        // A continuation read completes the same input packet; it cannot
+        // authorize a review that the packet itself creates.
+        let awaiting = !ui.selection.requested.is_empty()
+        for key in keys {
+        hits = visible(rows, ui.filter)
         last = if hits.is_empty() { 0 } else { hits.len()-1 }
         if ui.cursor > last { ui.cursor = last }
         if key.contains("\x03") { return false }
+        if !ui.selection.requested.is_empty() {
+            let approval = terminal_approval(key, awaiting, scanning, ui.panels.unverified_root.is_empty(), preview)
+            if key == "n" || key == "\x1b" {
+                ui.selection.requested = []
+                ui.status = "Cancelled"
+                break
+            } else if !(approval is .Refused) {
+                let b = Batch {}
+                for row in rows {
+                    if ui.selection.requested.contains(row.path) && !ui.deleted.contains(row.path) && !ui.simulated.contains(row.path) {
+                        let ok = apply_scanned_removal(base, row, approval)
+                        if !ok { ui.panels.logs.push("Could not remove ${std.json.encode(row.path)}") }
+                        else if preview { let _ = ui.simulated.insert(row.path.clone()) }
+                        else { let _ = ui.deleted.insert(row.path.clone()) }
+                        record(mut b, row, ok)
+                    }
+                }
+                ui.selection.requested = []
+                ui.status = summary(b, preview, unit, true).trim()
+                break
+            }
+            continue
+        }
+        if ui.panels.view != "results" {
+            let view = ui.panels.view.clone()
+            let editing = ui.panels.edit
+            panel_key(mut ui.panels, key, height)
+            if preview != ui.panels.request.has("--dry-run") {
+                ui.selection = Selection {}
+                ui.simulated = Set.new<str>()
+                ui.status = if ui.panels.unverified_root.is_empty() { "" } else { unverified_root_message() }
+                break
+            }
+            // A mode transition is an input boundary. Never interpret trailing
+            // bytes from an option or log prompt as a removal on the result list.
+            if ui.panels.rescan || ui.panels.resort || (view != "results" && ui.panels.view == "results") || (editing && !ui.panels.edit) { break }
+            continue
+        }
+        if ui.details {
+            if key == "q" || key == "h" || key == "\x1b[D" || key == "\x1b" {
+                ui.details = false
+                // Don't apply bytes queued behind Back to the results list.
+                break
+            }
+            if key != "o" { continue }
+        }
         if ui.editing {
             if key == "\x1b" {
                 ui.query = ""
                 ui.editing = false
-            } else if key == "\x7f" && !ui.query.is_empty() {
-                let end = ui.query.floor_char_boundary(ui.query.len()-1)
-                ui.query = ui.query[0..end].clone()
-            } else {
-                ui.query.push(key.replace("\r", "").replace("\n", ""))
-                if ui.cursor > last { ui.cursor = last }
-        if key.contains("\r") || key.contains("\n") { ui.editing = false }
-            }
+            } else if key == "\r" || key == "\n" {
+                ui.editing = false
+                if ui.query.trim().is_empty() { ui.query = "" }
+            } else if key == "\x7f" || key == "\x08" {
+                if !ui.query.is_empty() { ui.query = ui.query[0..ui.query.floor_char_boundary(ui.query.len()-1)].clone() }
+            } else if key >= " " && !key.starts_with("\x1b") {
+                ui.query.push(key)
+            } else { continue }
+            update_search(mut ui.filter, ui.query)
             ui.cursor = 0
             continue
         }
         match key {
             "q" => { return false },
-            "?" => { ui.help = !ui.help },
-            "h" | "\x1b[D" | "\x1b" => { ui.details = false
-                ui.help = false },
-            "l" | "\x1b[C" => { ui.details = true },
+            "?" => { ui.panels.view = "help"; ui.panels.section = 0; ui.panels.offset = 0; continue },
+            "e" => { ui.panels.view = "logs"; ui.panels.page = 0; continue },
+            "h" | "\x1b[D" => {
+                if ui.details { ui.details = false }
+                else if ui.query.is_empty() { ui.panels.view = "options" }
+                continue
+            },
+            "\x1b" => { ui.details = false },
+            "l" | "\x1b[C" => { ui.details = !hits.is_empty(); continue },
             "/" => { ui.editing = true },
             "j" | "\x1b[B" => { if ui.cursor < last { ui.cursor += 1 } },
             "k" | "\x1b[A" => { if ui.cursor > 0 { ui.cursor -= 1 } },
             "\x1b[H" => { ui.cursor = 0 },
             "\x1b[F" => { ui.cursor = last },
-            "d" | "\x1b[6~" => { ui.cursor += height },
-            "u" | "\x1b[5~" => { ui.cursor = if ui.cursor > height { ui.cursor-height } else { 0 } },
+            "d" | "\x04" | "\x1b[6~" => { ui.cursor += height },
+            "u" | "\x15" | "\x1b[5~" => { ui.cursor = if ui.cursor > height { ui.cursor-height } else { 0 } },
             "o" => {
                 if !hits.is_empty() {
                     let parent = std.path.parent(rows[hits[ui.cursor]].path) ?? ""
@@ -106,48 +176,113 @@ fn frame(rows: Vec<Row>, unit: str, fd: std.os.Fd, mut ui: Browser, scanning: bo
             _ => {}
         }
         if ui.cursor > last { ui.cursor = last }
-        select_key(mut ui.selection, key, rows, hits, ui.cursor)
+        terminal_select(mut ui, key, rows, hits)
+        // An unsupported platform cannot create a removal review. On the
+        // supported platforms the native guard remains the authority, and
+        // the already-displayed review must be confirmed in a later packet.
+        if !ui.selection.requested.is_empty() && (!removal_platform_supported() || !ui.panels.unverified_root.is_empty()) {
+            ui.selection.requested = []
+            ui.status = if !removal_platform_supported() { "Could not remove: scan-only on this platform" } else { unverified_root_message() }
+            break
+        }
         }
     true
 }
 
-fn terminal(base: str, request: Invocation, home: str, now: i64, days: u64) needs { std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
-    let fd = std.sys.Fs.open(if std.os.windows() { "CONIN$" } else { "/dev/tty" }, .Read)?
-    let mode = std.sys.Tty.raw_mode(fd) catch { _ => {
-        std.sys.Fs.close(fd)?
+// Keep completed rows visible for their outcomes but never feed them back into
+// the selection model, including through a filtered select-all or range.
+fn terminal_select(mut ui: Browser, key: str, rows: Vec<Row>, hits: Vec<u64>) {
+    if ui.deleted.len() == 0 && ui.simulated.len() == 0 {
+        select_key(mut ui.selection, key, rows, hits, ui.cursor)
         return
-    } }
+    }
+    let live = Vec.new<u64>()
+    let cursor: Option<u64> = .None
+    for i in 0..hits.len() {
+        let p = rows[hits[i]].path
+        if ui.deleted.contains(p) || ui.simulated.contains(p) { continue }
+        if i == ui.cursor { cursor = .Some(live.len()) }
+        live.push(hits[i])
+    }
+    let global = key == "t" || key == "\x1b" || key == "/" || key == "a" || key == "\r" || key == "\n"
+    if global || cursor.is_some() { select_key(mut ui.selection, key, rows, live, cursor.unwrap_or(0)) }
+}
+
+fn snapshot(a: Invocation) -> Invocation {
+    Invocation { flags: a.flags.clone(), profiles: a.profiles.clone(), exclusions: a.exclusions.clone(), defaults: a.defaults.clone() }
+}
+
+fn terminal(base: str, unverified: str, request: Invocation, home: str, now: i64, days: u64) needs { std.sys.Env, WinConsole, WinAllocation, WinIdentityRead, WinPathRemoval, DarwinMountRead, LinuxRename, std.sys.Random, std.os.Libc, std.sys.Stdio, std.sys.Tty, std.sys.Process, std.sys.Fs, std.sys.Clock } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(if std.os.windows() { "CONIN$" } else { "/dev/tty" }, .Read)?
+    let native: Option<NativeConsole> = if std.os.windows() { win_console_begin() } else { .None }
+    if std.os.windows() && native.is_none() {
+        std.sys.Fs.close(fd)?
+        fail std.sys.io_of(std.os.EIO, "Cannot initialize Windows console")
+    }
+    let mode: Option<std.sys.TtyMode> = if std.os.windows() { .None } else {
+        let raw = std.sys.Tty.raw_mode(fd) catch { _ => {
+            std.sys.Fs.close(fd)?
+            fail std.sys.io_of(std.os.EIO, "Cannot initialize terminal")
+        } }
+        .Some(raw)
+    }
     let ok = try {
         std.sys.Stdio.write_out("\x1b[?1049h\x1b[?25l")?
-        let rows = Vec.new<Row>()
-        let ui = Browser {}
-        let unit = request.value("--size-unit")
+        let locale = std.text.lower(std.os.env("LC_ALL") ?? std.os.env("LC_CTYPE") ?? std.os.env("LANG") ?? "")
+        let ui = Browser { unicode: locale.contains("utf-8") || locale.contains("utf8"), now, home: home.clone(), theme: output_theme(1, true), panels: Panels { request: snapshot(request), base: base.clone(), unverified_root: unverified.clone() } }
         let running = true
-        walk(base, request) { path =>
-            let reason = risk_reason(path, home)
-            if !reason.is_empty() && !request.has("--include-sensitive") { return true }
-            let row = measure(request, path, reason, home)
-            if older(row.modified, now, days) {
-                rows.push(row)
-                running = frame(rows, unit, fd, mut ui, true)?
+        while running {
+            ui.scan_failed = false
+            ui.total_bytes = 0
+            ui.known_rows = 0
+            ui.panels.rescan = false
+            ui.status = if ui.panels.unverified_root.is_empty() { "" } else { unverified_root_message() }
+            ui.deleted = Set.new<str>()
+            ui.simulated = Set.new<str>()
+            ui.selection = Selection {}
+            ui.cursor = 0
+            ui.details = false
+            let rows = Vec.new<Row>()
+            let current = snapshot(ui.panels.request)
+            let root = ui.panels.base.clone()
+            let scanned = try {
+                walk(root, current) { path =>
+                    let reason = risk_reason(path, home)
+                    if !reason.is_empty() && !current.has("--include-sensitive") { return true }
+                    let row = measure(current, path, reason, home)
+                    if older(row.modified, now, days) {
+                        if row.bytes is .Some(bytes) { ui.total_bytes += bytes; ui.known_rows += 1 }
+                        rows.push(row)
+                        running = frame(rows, fd, mut ui, true)?
+                    }
+                    running && !ui.panels.rescan
+                }?
+                true
+            } catch { _ => false }
+            if !scanned { ui.scan_failed = true; ui.panels.logs.push("Could not scan ${std.json.encode(root)}"); ui.status = "Scan failed; e shows the error log" }
+            ui.panels.resort = true
+            while running && !ui.panels.rescan {
+                if ui.panels.resort {
+                    let hits = visible(rows, ui.filter)
+                    let focus = if ui.cursor < hits.len() { rows[hits[ui.cursor]].path.clone() } else { "" }
+                    sorted_rows(mut rows, ui.panels.request.value("--sort"))
+                    let ordered = visible(rows, ui.filter)
+                    for i in 0..ordered.len() { if rows[ordered[i]].path == focus { ui.cursor = i } }
+                    ui.panels.resort = false
+                }
+                running = frame(rows, fd, mut ui, false)?
             }
-            running
-        }?
-        if running {
-            let hits = visible(rows, ui.query)
-            let focus = if ui.cursor < hits.len() { rows[hits[ui.cursor]].path.clone() } else { "" }
-            sorted_rows(mut rows, request.value("--sort"))
-            let ordered = visible(rows, ui.query)
-            for i in 0..ordered.len() {
-                if rows[ordered[i]].path == focus { ui.cursor = i }
-            }
-            while frame(rows, unit, fd, mut ui, false)? {}
         }
         true
     } catch { _ => false }
-    std.sys.Tty.restore(fd, mode) ?? ()
+    // Restore the screen while VT output is still active. The write may fail;
+    // nevertheless restore both mode snapshots before propagating failure.
+    let screen_ok = try { std.sys.Stdio.write_out("\x1b[?25h\x1b[?1049l")?; true } catch { _ => false }
+    let modes_ok = if native is .Some(state) { win_console_end(state) } else if mode is .Some(raw) {
+        try { std.sys.Tty.restore(fd, raw)?; true } catch { _ => false }
+    } else { false }
     std.sys.Fs.close(fd)?
-    std.sys.Stdio.write_out("\x1b[?25h\x1b[?1049l")?
+    if !screen_ok || !modes_ok { fail std.sys.io_of(std.os.EIO, "Terminal restore failed") }
     if !ok { std.sys.Stdio.write_out("Terminal session interrupted.\n")? }
 }
 
@@ -156,11 +291,15 @@ fn keys_in(chunk: str) -> Vec<str> {
     let pending = ""
     for scalar in chunk.chars() {
         let c = std.text.from_scalar(scalar)
-        if c == "\x1b" || pending == "\x1b" && c == "[" || pending == "\x1b[" && (c == "3" || c == "5" || c == "6") {
+        if pending.is_empty() && c == "\x1b" {
+            pending = c
+        } else if pending == "\x1b" && (c == "[" || c == "O") {
+            pending.push(c)
+        } else if pending.starts_with("\x1b[") && c >= " " && c <= "?" {
             pending.push(c)
         } else {
             pending.push(c)
-            keys.push(pending)
+            keys.push(normalize_terminal_key(pending))
             pending = ""
         }
     }

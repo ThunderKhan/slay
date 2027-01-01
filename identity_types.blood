@@ -1,0 +1,93 @@
+namespace slay
+
+// POSIX retains the existing Linux removal layout. A Windows authorization
+// cannot be manufactured from the legacy dev/inode fields.
+enum GuardPlatform { Linux, Darwin, Windows }
+
+@repr(C) @derive(Copy, Eq)
+struct WinFileId { volume: u64, low: u64, high: u64 }
+
+// The chain includes the DOS drive anchor and every exact directory component,
+// including the candidate. ChangeTime is raw FILE_BASIC_INFO 100-ns ticks,
+// not a saturated Unix timestamp or a fallback creation time.
+struct WinScanIdentity {
+    chain: Vec<WinFileId>
+    changed_ticks: i64
+    attrs: u32
+    tag: u32
+    dir: bool
+}
+
+struct Identity {
+    platform: GuardPlatform = .Linux
+    parents: Vec<u64> = []
+    dev: u64
+    ino: u64
+    changed: i64
+    win: Option<WinScanIdentity> = .None
+}
+
+struct WinDrivePath {
+    root: str
+    parts: Vec<str> = []
+}
+
+fn win_exact_component(name: str) -> bool {
+    if !component(name) || name.ends_with(".") || name.ends_with(" ") { return false }
+    for byte in std.bytes.of_str(name) {
+        if byte < 32 || byte == 127 || byte == 34 || byte == 42 || byte == 58 ||
+            byte == 60 || byte == 62 || byte == 63 || byte == 124 { return false }
+    }
+    // Refuse the DOS device aliases even when an extension is present.
+    let stem = std.text.lower((name.split(".")[0]).trim())
+    for reserved in ["con", "prn", "aux", "nul", "clock$", "conin$", "conout$"] { if stem == reserved { return false } }
+    for prefix in ["com", "lpt"] {
+        for suffix in ["0","1","2","3","4","5","6","7","8","9","¹","²","³"] {
+            if stem == "$prefix$suffix" { return false }
+        }
+    }
+    let .Some(wide) = std.sys.win_nt_rel_wide(name) else { return false }
+    !wide.is_empty() && wide.len() <= 255
+}
+
+// Lexical DOS-drive decomposition shared by read-time capture and future
+// mutation authorization. No path is canonicalized through a reparse point,
+// no dot/empty components are folded, and all spelling after the drive is exact.
+fn win_drive_path(raw: str) -> Option<WinDrivePath> {
+    if raw.len() < 3 || raw.byte(1) != 58 || (raw.byte(2) != 47 && raw.byte(2) != 92) { return .None }
+    let letter = raw.byte(0)
+    if !((letter >= 65 && letter <= 90) || (letter >= 97 && letter <= 122)) { return .None }
+    let drive = raw[0..1].clone()
+    let root = "$drive:\\"
+    if raw.len() == 3 { return .Some(WinDrivePath { root }) }
+    let tail = raw[3..raw.len()].clone().replace("\\", "/")
+    let names = tail.split("/")
+    if names.is_empty() || names.len() > 256 { return .None }
+    for name in names { if !win_exact_component(name) { return .None } }
+    .Some(WinDrivePath { root, parts: names })
+}
+
+test "Windows guard lexical roots and exact component spelling" {
+    let p = win_drive_path(r#"d:\workspace/Project files\node_modules"#)
+    assert p.is_some()
+    let v = p.unwrap_or(WinDrivePath { root: "" })
+    assert v.root == r#"d:\"#
+    assert v.parts.len() == 3
+    assert v.parts[1] == "Project files"
+    assert v.parts[2] == "node_modules"
+    assert win_drive_path("D:/").is_some()
+    assert win_drive_path(r#"C:\dev\日本語\node_modules"#).is_some()
+    for bad in [r#"\\server\share\folder"#, r#"\\?\C:\folder"#, r#"\\.\C:\folder"#,
+        "C:relative", "folder", "C:/a//b", "C:/a/../b", "C:/a/./b", "C:/a/",
+        "C:/a. /b", "C:/ads:stream", "C:/NUL.txt", "C:/COM¹", "C:/LPT9/foo",
+        "C:/wild*", "C:/wild?", "C:/bad\x00name", "C:/bad\x01name"] {
+        assert win_drive_path(bad).is_none()
+    }
+}
+
+test "full Windows file ID includes opaque high word and volume" {
+    let first=WinFileId {volume:17,low:3,high:0}
+    let other=WinFileId {volume:17,low:3,high:99}
+    let different_volume=WinFileId {volume:18,low:3,high:0}
+    assert first != other && first != different_volume
+}

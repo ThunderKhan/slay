@@ -20,6 +20,7 @@ jobs:
     outputs:
       core: ${{ steps.scope.outputs.core }}
       website: ${{ steps.scope.outputs.website }}
+      preview: ${{ steps.scope.outputs.preview }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -111,11 +112,17 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  preview:
+    name: Published source-preview launcher
+    needs: scope
+    if: ${{ needs.scope.outputs.preview == 'true' }}
+    uses: ./.github/workflows/preview-install.yml
+
   gate:
     name: SLAY merge gate
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [scope, core, website]
+    needs: [scope, core, website, preview]
     if: ${{ always() }}
     env:
       SCOPE_RESULT: ${{ needs.scope.result }}
@@ -123,6 +130,8 @@ jobs:
       CORE_RESULT: ${{ needs.core.result }}
       WEBSITE_SCOPE: ${{ needs.scope.outputs.website }}
       WEBSITE_RESULT: ${{ needs.website.result }}
+      PREVIEW_SCOPE: ${{ needs.scope.outputs.preview }}
+      PREVIEW_RESULT: ${{ needs.preview.result }}
     steps:
       - name: Require every selected check
         shell: bash
@@ -147,3 +156,4 @@ jobs:
           }
           verify Core "$CORE_SCOPE" "$CORE_RESULT"
           verify Website "$WEBSITE_SCOPE" "$WEBSITE_RESULT"
+          verify Preview "$PREVIEW_SCOPE" "$PREVIEW_RESULT"

@@ -1,0 +1,16 @@
+# rpi — trace the existing research-to-implementation workflow
+
+**Review:** complete, process applicability only. Read the full pinned Dua Studio `09-engineering/rpi/SKILL.md` (`5a1b7da6b4813cc44d81b8f034a6d4191bcc2f0f`), `references/workflow.md` (`9a794408b7eb2d47a8dc7bc85e7d6f9024bfe635`), `workflow-choice.md` (`1fb060f25ca96316885db76a0a83f15f28150ae7`), `prose.md` (`16788aea7908dc3221208a852c1cace3a840e76c`) and `show-me.md` (`d57a0a0afc2800a4cc7a7765e65a9c6c18e67b4f`) at `c2fc3c756c7ecfb97a51db1412050cfadb475b69`. Exact SLAY website checkpoint `d447cb9a6fa42d78fd89f0274f3a78ff6621e464` (tree `2e26c1cce20c93e2776c22eeae9462483743174f`).
+
+The skill distinguishes research (establish what exists), design (settle what changes), and implementation (build and test agreed work), and is explicitly for user-invoked named workflows. This user requested a sequential all-skill review of an existing website, not a new named RPI phase, new project requirements, or a parallel workflow. The product decisions and audit process already exist. The useful process discipline can be checked against actual evidence without inventing a choice the user must make.
+
+| RPI concern | Actual corresponding record |
+| --- | --- |
+| Research | `website/SOURCE_IMPORT.md` identifies the precise original Prized repository revision, actual file-level source hashes, intentional omissions; individual skill ledgers inspect precise checkpoints and establish findings. |
+| Design / technical intent | `website/design.md` preserves the accepted source composition, visual roles, real terminal art, responsive geometry, and platform/release boundaries. No new design decision is pending in this scope. |
+| Ordered implementation | `website/skill-audit/README.md` records the 22 category order and actual 118/256 completed skills. One skill per reviewer, bounded changes or an explicit reason not to change, coordinated exact shared tree. |
+| Verification / handoff | The two independent final 08 reviews verified exact `3f2eb28b2a5383c2a981248ec2cdcf514d8a7357`; the tracker is the sole change into current `d447cb9`. Native product and release gates remain separate. |
+
+Concrete example: `08-architecture/domain-modeling.md` researched the frozen native mtime contract, corrected misleading age labels in two website files while preserving actual CLI flags and fixture values, and measured both normal and 200% text across six widths. Independent combined acceptance checked age copy and chart, source-preview guide, 48 actual browser copies and eight viewport/text-size contexts. That is a verified research → bounded design choice → implementation → acceptance sequence, not a claim that an RPI PRD/TDD artifact was authored or approved.
+
+**Disposition:** retain the existing useful context, ledger and review points. Do not duplicate them into unsolicited `.agents/artifacts` documents, ask the user to select a new flow, create an alternative plan, invoke phase-specific subagent templates, start companion services, execute commands or update refs. No named phase was selected, so no phase process is run. No new source changes or redundant build for this evidence-only review; the exact current runtime is identical to the independently verified category-08 candidate. This ledger counts `rpi` once and does not claim any separate planning or review skill.

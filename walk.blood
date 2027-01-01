@@ -12,8 +12,9 @@ fn ignored(name: str) -> bool {
 }
 
 fn trim_slash(path: str) -> str {
-    if path.len() > 1 && path.ends_with("/") { return path[0..path.len()-1].clone() }
-    path.clone()
+    let end = path.len()
+    while end > 1 && path[0..end].ends_with("/") { end = end - 1 }
+    path[0..end].clone()
 }
 
 fn excluded(raw: str, relative: str, full: str) -> bool {
@@ -47,6 +48,13 @@ fn candidate(rules: Vec<std.json.Value>, name: str, path: str, siblings: Vec<str
 }
 
 fn walk(root: str, a: Invocation, emit: (str) -> bool fails E) needs { std.sys.Fs } fails { std.sys.IoError, E } {
+    walk_as(root, "", a, emit)?
+}
+
+// An internal read-only API can enumerate a resolved root while returning names
+// relative to the explicitly supplied alias. Ordinary CLI traversal is unchanged.
+fn walk_as(root: str, alias: str, a: Invocation, emit: (str) -> bool fails E) needs { std.sys.Fs } fails { std.sys.IoError, E } {
+    if recovery_path(root) || (!alias.is_empty() && recovery_path(alias)) { return }
     let rules = selection(a)
     let pending: Vec<str> = [""]
     let patterns = a.exclusions.clone()
@@ -55,7 +63,7 @@ fn walk(root: str, a: Invocation, emit: (str) -> bool fails E) needs { std.sys.F
     }
     while !pending.is_empty() {
         let rel = pending.pop() ?? ""
-        let dir = if rel.is_empty() { root.clone() } else { std.path.join(root, rel) }
+        let dir = if rel.is_empty() { root.clone() } else if alias.is_empty() { std.path.join(root, rel) } else { api_join(root, rel) }
         if !rel.is_empty() {
             let is_dir = try { std.sys.Fs.lstat(dir)?.kind is .Dir } catch { _ => false }
             if !is_dir { continue }
@@ -64,16 +72,21 @@ fn walk(root: str, a: Invocation, emit: (str) -> bool fails E) needs { std.sys.F
         let siblings = Vec.new<str>()
         for entry in entries { siblings.push(entry.name.clone()) }
         for entry in entries {
-            if !(entry.kind is .Dir) { continue }
-            let path = std.path.join(dir, entry.name)
+            if !(entry.kind is .Dir) || recovery_name(entry.name) { continue }
+            let path = if alias.is_empty() { std.path.join(dir, entry.name) } else { api_join(dir, entry.name) }
             let child = if rel.is_empty() { entry.name.clone() } else { "$rel/${entry.name}" }
+            let display = if alias.is_empty() { path.clone() } else { api_join(alias, child) }
+            if !alias.is_empty() {
+                let real_dir = try { std.sys.Fs.lstat(path)?.kind is .Dir } catch { _ => false }
+                if !real_dir { continue }
+            }
             let skip = false
             for p in patterns {
-                if excluded(p, child, path) { skip = true }
+                if excluded(p, child, display) { skip = true }
             }
             if skip { continue }
             if candidate(rules, entry.name, path, siblings) ?? false {
-                if !emit(path)? { return }
+                if !emit(display)? { return }
             } else if a.has("--no-ignore-default") || !ignored(entry.name) {
                 pending.push(child)
             }
@@ -97,6 +110,11 @@ test "whole directory exclusions" {
     assert !excluded("a/b", "x/a/b", "/root/x/a/b")
     assert !excluded("./b", "x/b", "/root/x/b")
     assert excluded("b/", "x/b", "/root/x/b")
+    assert excluded("b///", "x/b", "/root/x/b")
+    assert excluded("./b///", "b", "/root/b")
+    assert excluded("**/a/b///", "x/a/b", "/root/x/a/b")
+    assert excluded("/root/b///", "b", "/root/b")
+    assert !excluded("b///", "x/b2", "/root/x/b2")
     assert !excluded("b", "x/b2", "/root/x/b2")
 }
 

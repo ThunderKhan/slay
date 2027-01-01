@@ -1,0 +1,23 @@
+# no-slop-design
+
+- Category: 02-anti-slop
+- [Pinned skill](https://github.com/ThunderKhan/dua-studio/blob/c2fc3c756c7ecfb97a51db1412050cfadb475b69/.agents/skills/02-anti-slop/no-slop-design/SKILL.md), read completely. Selected existing-system adoption/drift, anti-slop layout/surfaces/copy/over-correction, visual anchor/product imagery, expression/interaction, and review/studio-check references read.
+- Baseline: `cceb1c14d8b1b5cd6027e0a365210fd4cffd0d5f`.
+- Verdict: scoped evidence-only PASS / no change. All 12 live source blobs were checked against the verified local static build and matched this branch; no redundant rebuild.
+
+## Brief and direction, applied to the existing site
+
+English-language, international developer-tool audience, Windows/macOS/Linux. Existing design is the user's explicitly selected Prized source and SLAY's approved crimson/katana branding. Persuade, R2 Composed (credibility and clear technical decision rather than decorative spectacle), I2 Functional (choose host and obtain exact source-build commands; inspect local examples and measured benchmark choices, not a pretend web-based disk scan). First-time viewer should remember: find project waste, inspect it, and retain control, with the real native katana terminal identity. No new brand, alternate layout, market research or decorative asset is warranted in this critique-only audit.
+
+## Concrete anti-slop checks
+
+- The centered hero and restrained wings/stepped ridge are intentional preserved source composition, not accidental default components; the user asked not to redesign them. The main action is a real OS-specific source-build command panel, not a badge+two generic sales buttons. Its Copy control bottom was 680px at 1440×900 and 687px at 390×844, reachable in the first viewport in both cases.
+- Actual browser shows the existing locally licensed Zalando face, graphite/white contrast, and exact action crimson RGB(165,29,53). Monospace is reserved for code and literal product information, not imposed as a costume over all editorial copy. The color, typography, spacing hierarchy and real approved brand are already documented in `website/design.md`.
+- The eight sections have distinct actual jobs (intro/install, output examples, five-part workflow, native terminal capture, ecosystem scope, measured benchmark, safety, closing install). At 1440 their measured heights are 1171/774/1149/1421/991/678/569/952px; varied rhythm, not cookie-cutter equal sales grids. The Prized editorial sequence remains intentionally preserved.
+- Product anchor is the actual `/assets/terminal.svg` native dry-run capture with descriptive alt text; the page's only image sources are the approved wordmark and real terminal capture. No stock photo, invented customer, invented dashboard, photo-stuffing, or fake logo grid was necessary. The explanatory miniatures are labeled illustrations, not represented as product evidence.
+- Evidence is specific: development/source preview, no published binary, actual platform restrictions and linked benchmark results; no placeholder sales copy, testimonials, “trusted by 10,000”, generic free/trial CTA or fabricated urgency. Other previously audited/pending owner work (installer hit area, ports, ecosystem icons, reveal) is excluded from duplicate edits.
+- Studio test: cover the brand and the real terminal artwork plus literal SLAY commands still identify the product. Three consequential product-specific decisions are pinning a verified source revision, distinguishing Linux guarded cleanup from macOS/Windows discovery-only, and presenting paired benchmark results with evidence links. The restrained existing site deliberately spends its visual weight on the install surface and real terminal rather than adds generic decorative components.
+
+## Verification and limits
+
+Inspected actual Chromium desktop and 390px screenshots (`slay-no-slop-audit-1440.png`, `slay-no-slop-audit-390.png`) from the verified static export, with reduced-motion preference, local-only routing. Both had exact viewport-width document scroll, one purpose-led hero, eight sections, product-specific copy, actual native capture alt and no page errors. Prior exact-design audits cover the existing enlarged-root, focus and forced-color behavior; the craft patch is already verified. This is the skill's authorized critique-only shortcut and not a claim of formal studio/award grade or full accessibility certification. Its imported omitted tools, DTCG recompilation, competitor fetching, cross-project history, and new direction/rerender workflows were not run: the repository-local adaptation and explicit user constraints prohibit them for this scope. No additional generic redesign is justified.

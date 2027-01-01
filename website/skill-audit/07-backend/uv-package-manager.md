@@ -1,0 +1,25 @@
+# uv-package-manager
+
+- Catalog: `ThunderKhan/dua-studio` at `c2fc3c756c7ecfb97a51db1412050cfadb475b69`, `.agents/skills/07-backend/uv-package-manager/`.
+- Read full `SKILL.md` (ee7814cc131d74373d132e0a1f86fac1e4448238) and `references/advanced-patterns.md` (249b19900ee47ca50af54c9425a9cc8b9cadd35b), including project/dependency/venv setup, Python interpreter management, reproducible lockfiles, CI/Docker/monorepo, cache/offline workflows, migrations, tooling and troubleshooting. Examples were read, not executed. No performance claims from their illustrative timings are adopted.
+- Audited actual SLAY website at `8f62ba7c616ee3839404ced773dbb81da255ed01`, not the native project, its installer/toolchain or repository-wide Python fixture suite.
+- Disposition: **partly applicable as a reproducibility principle for optional QA, no mandatory uv migration or build change justified.** This is a ledger-only review.
+
+## Actual dependency and packaging boundary
+
+The website is a Next.js/React static export. Its `website/package.json` (8cf840a3ff8b6b7fa4338ff37b6c50488f986245) requires Node >=24 and declares npm scripts for dev, lint, TypeScript typecheck, build and check. Its committed `website/package-lock.json` (dac186a826179a13f504c6423704b8331d276fb9) is lockfile version 3; the root dependency, development dependency and engine entries match the package manifest. README documents `npm ci` for dependency installation, `npm run check` for production export, and separately serving `out/`. `next.config.ts` sets `output: "export"`. None of these Node build dependencies would be managed by uv.
+
+The exact website tree contains one Python source, `website/tests/browser-smoke.py` (50474617dacf7a7b7f51d3299e5afdec088cc84d). It imports Playwright (the sole third-party Python dependency) plus standard-library `os`, `hashlib` and `pathlib`. README explicitly makes this independent browser QA optional and documents Python Playwright with Chromium installed, plus `SLAY_CHROMIUM` for an existing executable. The standard-library Python HTTP server serves the static export locally. Neither is a Python web application backend. The smoke verifies presented installer command bytes without executing them.
+
+An exact-tree inventory found **no website Python project manifest, requirements file, `uv.lock`, `.python-version`, Pipfile or Poetry lockfile**. This means optional browser QA requires a prepared tool environment; the npm lock does **not** pin Python Playwright or Chromium. This limited reproducibility gap is acknowledged, not described as locked. The current QA has one third-party Python dependency, no demonstrated resolution conflict or repeated Python installation bottleneck, and an already working separately provisioned browser runner. Requiring a new package-manager binary or entire Python workspace would add setup friction without improving the production static app or the user's native one-command experience. A fresh QA bootstrap remains a different task: if it becomes a supported automated CI/setup requirement, pin a known-compatible Playwright release/browser (or explicitly documented environment) in a narrowly scoped QA dependency specification, verify a clean-room run, and adopt uv/lockfile only if that workflow warrants it. Do not fabricate pins or claim a frozen Python environment without that proof. Other concurrent QA work owns smoke configuration/documentation changes, so this ledger does not modify shared files.
+
+## Applicable guidance retained
+
+- Keep runtime and QA tooling separate; retain the actual npm lockfile and `npm ci` workflow.
+- Reuse already provisioned test dependencies where possible; do not install additional tools, resolve unrelated packages or clear shared caches to demonstrate this skill.
+- Prefer explicit environment/version provenance and controlled reproducible verification. Native installer Python/compiler prerequisites belong to the separate native release evidence and must not be confused with the optional website smoke environment.
+- No uv workspaces, Docker images, pre-commit hooks, Python interpreter downloads or dependency migrations are needed for this static website. None of the illustrative uv speed comparisons were measured here, and no current performance benefit is claimed.
+
+## Verification
+
+Compared the exact current website runtime/config/test/asset tree against the prior independently verified candidate `77f74db32bb8bc473246779f2c97c728c94ef98b`: all 32 path/hash pairs match. At that candidate `npm run check` passed lint, typecheck and production static export with the existing dependency environment; local Chromium checks passed at 320, 390 and 1440px, including 18 exact installer copy/inspect cases, all output modes, benchmark choices, no page/HTTP errors and local-only request allowlisting. This verifies an already provisioned environment and byte-identical site, not fresh Python installation reproducibility. No redundant build, external package lookup/install, new lockfile, interpreter change, third-party script, native installer invocation, underlying toolchain change, hosting change or branch ref update was performed.

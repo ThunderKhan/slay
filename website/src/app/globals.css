@@ -47,7 +47,7 @@
   --color-site-mark-dark: #755960;
   --color-site-grey: #C7B6B2;
   --color-site-cobalt-press: #85182B;
-  --color-site-ok: #2f8f5b;
+  --color-site-ok: #31583B;
   --color-site-mark: #BCABAA;
   --color-site-line-dark: #493139;
   --text-site-hero: clamp(2.5rem, 1.804rem + 2.857vw, 4.375rem);
@@ -79,17 +79,32 @@
   --text-site-lede--letter-spacing: -0.01em;
 }
 @layer base {
+  /* The sticky source header uses h-14 / md:h-12. Keep the original 80px
+   * anchor clearance at the default size, and grow it with the header at
+   * enlarged root text. Padding also applies to focused elements with no ID. */
+  html {
+    scroll-padding-block-start: max(80px, calc(3.5rem + 24px));
+  }
+  @media (min-width: 48rem) {
+    html {
+      scroll-padding-block-start: max(80px, calc(3rem + 32px));
+    }
+  }
   button:not(:disabled),
   summary {
     cursor: pointer;
   }
   :focus-visible {
-    outline: 2px solid var(--color-site-cobalt);
+    outline: 2px solid var(--site-focus-ring, var(--color-site-cobalt));
     outline-offset: 2px;
   }
 }
 @layer components {
   .site-page {
+    /* Focus follows the surrounding surface, not a control's own fill. */
+    --site-focus-on-light: var(--color-site-cobalt);
+    --site-focus-on-dark: var(--color-site-cream);
+    --site-focus-ring: var(--site-focus-on-dark);
     --s-side: 20px;
     --s-rail: 0px;
     --s-content: min(1160px, 100% - 2 * var(--s-side));
@@ -103,8 +118,11 @@
     min-height: 100dvh;
     overflow-x: clip;
   }
-  .site-page [id] {
-    scroll-margin-top: 80px;
+  .site-page :where(section, div, header, footer, nav, article, ul, li):is(.bg-site-graphite, .bg-site-graphite-2, .bg-site-graphite-3, .bg-site-cobalt) {
+    --site-focus-ring: var(--site-focus-on-dark);
+  }
+  .site-page :where(section, div, header, footer, nav, article, ul, li).bg-white {
+    --site-focus-ring: var(--site-focus-on-light);
   }
   .site-wrap {
     width: var(--s-content);
@@ -181,6 +199,11 @@
   .wings:before,
   .wings:after {
     animation: shimmer 28s linear infinite;
+    animation-play-state: paused;
+  }
+  .wings[data-shimmer-running]:before,
+  .wings[data-shimmer-running]:after {
+    animation-play-state: running;
   }
 }
 @keyframes shimmer {
@@ -196,14 +219,33 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .setup-grid > div:not([data-shown]) > * {
+  .setup-grid[data-reveal-ready] > div:not([data-shown]) > * {
     opacity: 0;
     translate: 0 16px;
   }
-  .setup-grid > [data-shown] > * {
+  .setup-grid[data-reveal-ready] > [data-shown] > * {
     transition:
       opacity 0.7s ease-out,
       translate 0.7s ease-out;
+  }
+  /* A fragment or keyboard focus must be visible at its destination immediately. */
+  .setup-grid[data-reveal-ready] > div:is(:focus-within, :has(:target)) > * {
+    opacity: 1;
+    translate: none;
+    transition: none;
+  }
+}
+/* Passive workflow illustrations: preserve circular fallback and match the
+ * original 45-degree inset when the browser supports continuous corners. */
+@supports (corner-shape: squircle) and
+          (border-radius: calc(1px * 1.840896415)) {
+  .site-miniature-frame {
+    corner-shape: squircle;
+    border-radius: 18.40896415px;
+  }
+  .site-miniature-inset {
+    corner-shape: squircle;
+    border-radius: 11.04537849px;
   }
 }
 .setup-grid > div {
@@ -231,6 +273,24 @@
     padding-block: 0;
   }
 }
+/* Optional corner continuity for full-sized, existing evidence frames. The
+ * imported 12px round radius remains the fallback. */
+@supports (corner-shape: squircle) and (border-radius: calc(1px * 1.840896415)) {
+  .site-squircle-frame {
+    corner-shape: squircle;
+    border-radius: calc(12px * 1.840896415);
+  }
+}
+/* Large user text and spacing must keep the balanced display headings inside
+ * their existing containers. Emergency wrapping leaves normal words intact. */
+.site-wrap > :is(h1, .text-site-close),
+.site-wrap > h1 > span {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+.setup-grid h3 {
+  overflow-wrap: anywhere;
+}
 /* A duration utility alone animates the browser's default "all" properties. */
 @media (prefers-reduced-motion: reduce) {
   .site-page *,
@@ -238,5 +298,29 @@
   .site-page *::after {
     animation: none !important;
     transition: none !important;
+  }
+}
+
+/* Forced-colors flattens the active and inactive fills to the same surface.
+ * Retain a geometric selection cue without replacing the system focus ring. */
+@media (forced-colors: active) {
+  .site-page :is(button[role="tab"][aria-selected="true"], button[aria-pressed="true"]) {
+    border-block-end: 3px solid ButtonText;
+  }
+
+}
+
+/* The full-size capture is a real evidence link, not a passive card. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .site-proof-link {
+    transform-origin: center;
+    transition: transform 300ms cubic-bezier(0, 0, .5, 1);
+  }
+  .site-proof-link:not(:disabled):not([aria-disabled="true"]):not(:focus-visible):hover {
+    transform: scale(1.01);
+  }
+  .site-proof-link:focus-visible {
+    transition: none;
+    transform: none;
   }
 }

@@ -1,0 +1,33 @@
+namespace slay
+
+// Private staging is reserved even after an interrupted operation. An exact
+// 16-byte hex token is reserved, not every user path beginning with ".slay-".
+// Fold ASCII case conservatively so alternate spellings on case-insensitive
+// volumes cannot turn recovery data into a normal cleanup candidate.
+fn recovery_name(name: str) -> bool {
+    if name.len() != 38 { return false }
+    let folded = std.text.lower(name)
+    if !folded.starts_with(".slay-") || folded.len() != 38 { return false }
+    for i in 6..38 {
+        let b = folded.byte(i)
+        if !(b >= 48 && b <= 57) && !(b >= 97 && b <= 102) { return false }
+    }
+    true
+}
+
+fn recovery_path(path: str) -> bool {
+    let spelling = if std.os.windows() { path.replace("\\", "/") } else { path.clone() }
+    for part in spelling.split("/") { if recovery_name(part) { return true } }
+    false
+}
+
+test "only the private recovery namespace is reserved" {
+    let token = "0123456789abcdef0123456789abcdef"
+    assert recovery_name(".slay-$token")
+    assert recovery_name(".SLAY-0123456789ABCDEF0123456789ABCDEF")
+    assert recovery_path("/demo/.slay-$token/item")
+    assert !recovery_name(".slay-work")
+    assert !recovery_name(".slay-0123456789abcdef0123456789abcdeg")
+    assert !recovery_name(".slay-${token}0")
+    assert !recovery_path("/app.slay-$token/item")
+}
