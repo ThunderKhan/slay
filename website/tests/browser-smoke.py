@@ -234,6 +234,21 @@ with sync_playwright() as pw:
     assert not blocked, (name,'unexpected browser origins',blocked)
     assert not errors and not bad and not failed, (name,'page/network errors',errors,bad,failed)
     assert page.locator("h1").count()==1
+    assert page.get_by_role('region',name='Announcement').count()==0
+    assert page.locator('header').bounding_box()['y']==0
+    assert page.locator('head meta[property="og:title"]').get_attribute('content')=="SLAY — Find what takes up space. Keep what matters."
+    assert page.locator('head meta[property="og:image"]').get_attribute('content')=='https://slay-cli.vercel.app/assets/social-card.jpg'
+    assert page.locator('head meta[name="twitter:card"]').get_attribute('content')=='summary_large_image'
+    assert page.locator('head meta[property="og:image:width"]').get_attribute('content')=='1200'
+    assert page.locator('head meta[property="og:image:height"]').get_attribute('content')=='630'
+    assert page.locator('head link[rel="canonical"]').get_attribute('href').rstrip('/')=='https://slay-cli.vercel.app'
+    assert page.locator('head meta[property="og:url"]').get_attribute('content').rstrip('/')=='https://slay-cli.vercel.app'
+    card=page.request.get(url.rstrip('/')+'/assets/social-card.jpg')
+    assert card.ok and card.headers['content-type']=='image/jpeg'
+    assert card.body().startswith(b'\xff\xd8\xff')
+    assert page.evaluate("""async () => { const i=new Image(); i.src='/assets/social-card.jpg'; await i.decode(); return i.naturalWidth===1200 && i.naturalHeight===630 }""")
+
+
     sections=page.locator('main > section')
     fonts=page.evaluate("Object.fromEntries(Array.from(document.fonts, f => [f.family, f.status]))")
     print(name,'sections',sections.count(),'layout',page.evaluate("({scroll:document.documentElement.scrollWidth,view:innerWidth})"),'fonts',fonts,flush=True)

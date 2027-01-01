@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, Menu, X } from "lucide-react";
+import { ArrowUpRight, Menu, X } from "lucide-react";
 import Image from "next/image";
 import { installGuide } from "./install";
 
@@ -76,8 +76,8 @@ export function Header({ path = "/" }) {
     const panel = menuPanel.current;
     if (!header || !panel) return;
     const viewport = window.visualViewport;
-    // The announcement can still be above the sticky header, and text zoom
-    // changes its height. Fit the open panel to the actual remaining viewport.
+    // Text zoom and mobile browser chrome can change the available height.
+    // Fit the open panel to the actual remaining viewport.
     function fit() {
       if (!header || !panel) return;
       const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
@@ -102,28 +102,6 @@ export function Header({ path = "/" }) {
   }, [open]);
   return (
     <>
-      {(
-        <div role="region" aria-label="Announcement">
-          <Link
-            href="https://github.com/ThunderKhan/slay/pull/28"
-            className="group relative z-60 flex min-h-10 items-center justify-center gap-[14px] px-4 py-2 text-center text-[13px]/[18px] text-site-pale-3 max-sm:gap-2.5"
-          >
-            <b className="font-semibold text-white">Preview</b>
-            <span className="h-[14px] w-px bg-site-mark-dark" />
-            <span className="max-sm:hidden">
-              SLAY is in development. Follow the native integration work.
-            </span>
-            <span className="sm:hidden max-[375px]:flex-[1_1_0%]">SLAY development preview.</span>
-            <span className="inline-flex items-center gap-1.5 font-medium whitespace-nowrap text-white max-[375px]:whitespace-normal">
-              Follow progress
-              <ArrowRight
-                size={13}
-                className="motion-safe:transition-transform duration-200 ease-out motion-safe:group-hover:translate-x-0.5"
-              />
-            </span>
-          </Link>
-        </div>
-      )}
       <header
         ref={head}
         className="sticky top-0 z-50 bg-white"
