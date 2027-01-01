@@ -1,7 +1,7 @@
 """Choose conservative CI scopes from the actual checked-out Git revision.
 
 Only known website-only paths may skip the core job. Unknown paths,
-CI changes, incomplete history, and manual runs check both areas.
+CI changes, incomplete history, and manual runs check every area.
 """
 import os
 import re
@@ -14,14 +14,22 @@ CORE_PREFIXES = (
 )
 CORE_FILES = {
     b"AGENTS.md", b"ENGINEERING.md", b"LICENSE", b"README.md", b"STATE.md",
-    b"package.lock",
+    b"package.lock", b"i.sh", b"i.ps1",
 }
-BOTH = (True, True)
+# Rehearse the pinned historical source installer independently of the latest
+# native product. A website-only text/layout change still gets its smoke tests.
+PREVIEW_FILES = {
+    b"i.sh", b"i.ps1", b"tools/preview_install.py", b"docs/PREVIEW_INSTALL.md",
+    b"tests/distribution/preview_commands.py", b"tests/distribution/short_preview_commands.py",
+    b"website/src/components/install.tsx", b"website/tests/browser-smoke.py",
+}
+ALL = (True, True, True)
 
 
 def classify(paths):
-    core = website = False
+    core = website = preview = False
     for path in paths:
+        preview |= path in PREVIEW_FILES
         if path.startswith(b"website/"):
             website = True
         elif (
@@ -33,8 +41,8 @@ def classify(paths):
         else:
             # This includes .github/, root build configuration and newly
             # introduced shared directories not reviewed for independence.
-            return BOTH
-    return (core, website) if core or website else BOTH
+            return ALL
+    return (core, website, preview) if core or website else ALL
 
 
 def git(*args):
@@ -49,20 +57,20 @@ def determine_scope(event, base, head, run_git=git):
     if run_git("rev-parse", "HEAD").strip().lower() != head.encode("ascii").lower():
         raise ValueError("Checked-out commit does not match the workflow head")
     if event not in ("pull_request", "push", "merge_group"):
-        return BOTH
+        return ALL
     if not re.fullmatch(sha, base) or base == "0" * 40:
-        return BOTH
+        return ALL
     try:
         # Compare the base with the actual test-merge/push checkout. Treat
         # nonancestor bases, unavailable history and diff failures as all.
         run_git("merge-base", "--is-ancestor", base, head)
         raw = run_git("diff", "--name-only", "-z", "--no-renames", base, head, "--")
     except (OSError, subprocess.CalledProcessError):
-        return BOTH
+        return ALL
     # Git's NUL-delimited byte paths safely retain whitespace and newline
     # names. --no-renames reports both endpoints of cross-scope moves.
     if not raw or not raw.endswith(b"\0"):
-        return BOTH
+        return ALL
     return classify(raw[:-1].split(b"\0"))
 
 
@@ -85,16 +93,21 @@ class ScopeTests(unittest.TestCase):
 
     def test_routing(self):
         for paths, expected in (
-            ([b"website/src/app/page.tsx"], (False, True)),
-            ([b"website/odd\nname.txt"], (False, True)),
-            ([b"main.blood", b"adapter/index.ts"], (True, False)),
-            ([b"tests/removal/check.py"], (True, False)),
-            ([b"docs/DISTRIBUTION.md", b"LICENSE"], (True, False)),
-            ([b"website/package.json", b"package.lock"], BOTH),
-            ([b"website/moved-file", b"tools/moved-file"], BOTH),
-            ([b".github/workflows/verify.yml"], BOTH),
-            ([b"new-shared-config.toml"], BOTH),
-            ([], BOTH),
+            ([b"website/src/app/page.tsx"], (False, True, False)),
+            ([b"website/odd\nname.txt"], (False, True, False)),
+            ([b"main.blood", b"adapter/index.ts"], (True, False, False)),
+            ([b"tests/removal/check.py"], (True, False, False)),
+            ([b"docs/DISTRIBUTION.md", b"LICENSE"], (True, False, False)),
+            ([b"website/package.json", b"package.lock"], (True, True, False)),
+            ([b"website/moved-file", b"tools/moved-file"], (True, True, False)),
+            ([b".github/workflows/verify.yml"], ALL),
+            ([b"new-shared-config.toml"], ALL),
+            ([b"i.sh"], (True, False, True)),
+            ([b"i.ps1", b"tools/preview_install.py"], (True, False, True)),
+            ([b"tests/distribution/short_preview_commands.py"], (True, False, True)),
+            ([b"website/src/components/install.tsx"], (False, True, True)),
+            ([b"website/public/art.svg"], (False, True, False)),
+            ([], ALL),
         ):
             with self.subTest(paths=paths):
                 self.assertEqual(classify(paths), expected)
@@ -102,20 +115,20 @@ class ScopeTests(unittest.TestCase):
     def test_scope_on_actual_checkout(self):
         for event in ("pull_request", "push", "merge_group"):
             self.assertEqual(determine_scope(event, self.BASE, self.HEAD,
-                             self.simulated_git(b"website/deleted\0")), (False, True))
+                             self.simulated_git(b"website/deleted\0")), (False, True, False))
         self.assertEqual(determine_scope("pull_request", self.BASE, self.HEAD,
-                         self.simulated_git(b"website/old\0adapter/new\0")), BOTH)
+                         self.simulated_git(b"website/old\0adapter/new\0")), (True, True, False))
 
     def test_conservative_fallback(self):
         for event, base in (("workflow_dispatch", self.BASE), ("push", "0" * 40),
                             ("pull_request", ""), ("merge_group", "not-a-sha")):
             self.assertEqual(determine_scope(event, base, self.HEAD,
-                             self.simulated_git(b"website/changed\0")), BOTH)
+                             self.simulated_git(b"website/changed\0")), ALL)
         self.assertEqual(determine_scope("push", self.BASE, self.HEAD,
-                         self.simulated_git(b"website/changed\0", error=True)), BOTH)
+                         self.simulated_git(b"website/changed\0", error=True)), ALL)
         for data in (b"", b"website/nonterminated"):
             self.assertEqual(determine_scope("push", self.BASE, self.HEAD,
-                             self.simulated_git(data)), BOTH)
+                             self.simulated_git(data)), ALL)
 
     def test_wrong_checkout_fails(self):
         with self.assertRaises(ValueError):
@@ -127,11 +140,12 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
         unittest.main(argv=[sys.argv[0]])
     elif len(sys.argv) == 1:
-        core, website = determine_scope(
+        core, website, preview = determine_scope(
             os.environ["GITHUB_EVENT_NAME"], os.environ.get("BASE_SHA", ""),
             os.environ["GITHUB_SHA"],
         )
         print(f"core={str(core).lower()}")
         print(f"website={str(website).lower()}")
+        print(f"preview={str(preview).lower()}")
     else:
         raise SystemExit("Usage: ci_scope.py [--self-test]")

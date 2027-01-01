@@ -112,7 +112,7 @@ $ slay --dry-run
         </div>
         <div className="bg-white min-[760px]:col-span-2">
           <h3 className="text-site-h3 text-balance">
-            Native on three platforms.
+            Preview support by platform.
           </h3>
           <Regions />
         </div>
@@ -478,7 +478,7 @@ java
                           <Mark index={i} className="size-5" />
                         </span>
                         <Link
-                          href="https://github.com/ThunderKhan/slay/blob/edith/slay-integration/docs/contract.md"
+                          href="https://github.com/ThunderKhan/slay/blob/720ff8f9668ac4c7c8050a9ef7b3e59a90721311/docs/contract.md"
                           className="font-semibold underline-offset-3 hover:underline"
                         >
                           {name}
@@ -507,7 +507,7 @@ export function Security() {
             A match is not permission to remove.
           </h2>
           <p className="mt-7 text-site-lede text-pretty text-site-ink-2">
-            Discovery does not delete files. Linux removal uses containment and identity guards. macOS and Windows remain read-only until native removal is verified.
+            Scanning does not delete files. In the preview installed here, Linux has guarded cleanup. macOS and Windows can scan, but not remove folders.
           </p>
         </div>
         <div className="min-w-0">

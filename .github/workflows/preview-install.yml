@@ -1,17 +1,13 @@
 name: Single-paste preview installer
 on:
-  pull_request:
-    paths:
-      - i.sh
-      - i.ps1
-      - tools/preview_install.py
-      - tests/distribution/short_preview_commands.py
-      - tests/distribution/preview_commands.py
-      - .github/workflows/preview-install.yml
-      - docs/PREVIEW_INSTALL.md
+  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  # Pin the PUBLIC launcher on the website, not a synthetic PR merge ref or
+  # an unpublished fork commit. The checkout/test harness remains the candidate.
+  PREVIEW_LAUNCHER_COMMIT: e11d7ff4e1547a4ffd420acd47073a9a4308ab8a
 jobs:
   native-preview:
     name: Source-preview install (${{ matrix.runner }})
@@ -22,15 +18,17 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
+      - name: Verify candidate launcher matches the public pin
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 https://github.com/ThunderKhan/slay.git "$PREVIEW_LAUNCHER_COMMIT"
+          git diff --exit-code "$PREVIEW_LAUNCHER_COMMIT" HEAD -- i.sh i.ps1 tools/preview_install.py
       - name: Run the exact user commands in a disposable current-user home
         shell: bash
-        env:
-          PREVIEW_WRAPPER_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python tests/distribution/short_preview_commands.py --ref "$PREVIEW_WRAPPER_COMMIT"
+        run: python tests/distribution/short_preview_commands.py --ref "$PREVIEW_LAUNCHER_COMMIT"

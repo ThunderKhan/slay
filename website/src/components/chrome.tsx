@@ -36,7 +36,7 @@ export function Header({ path = "/" }) {
     ["Preview", "#preview"],
     ["Workflow", "#workflow"],
     ["Benchmarks", "#benchmarks"],
-    ["Docs", "https://github.com/ThunderKhan/slay/blob/edith/slay-integration/README.md"],
+    ["Docs", "https://github.com/ThunderKhan/slay/blob/720ff8f9668ac4c7c8050a9ef7b3e59a90721311/docs/CLI_QUICK_REFERENCE.md"],
   ];
   useEffect(() => {
     if (!open) return;
@@ -215,7 +215,7 @@ const columns = {
     "Workflow": "#workflow",
     "Benchmarks": "#benchmarks",
     "Install guide": installGuide,
-    "CLI guide": "https://github.com/ThunderKhan/slay/blob/edith/slay-integration/docs/CLI_QUICK_REFERENCE.md",
+    "CLI guide": "https://github.com/ThunderKhan/slay/blob/720ff8f9668ac4c7c8050a9ef7b3e59a90721311/docs/CLI_QUICK_REFERENCE.md",
   },
   Project: {
     GitHub: "https://github.com/ThunderKhan/slay",

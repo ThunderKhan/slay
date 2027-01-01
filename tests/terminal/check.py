@@ -10,6 +10,45 @@ import fcntl
 import time
 import signal
 
+def start(binary, cwd, cols, private_path=False):
+    # Block exec until the parent has captured the original termios state.
+    read, write = os.pipe()
+    pid, fd = pty.fork()
+    if pid == 0:
+        try:
+            os.close(write)
+            if os.read(read, 1) != b'1':
+                os._exit(127)
+            os.close(read)
+            os.chdir(cwd)
+            env = dict(os.environ, HOME=cwd)
+            if private_path:
+                env['PATH'] = cwd
+            os.execve(binary, [binary, '-s', 'path'], env)
+        finally:
+            os._exit(127)
+    os.close(read)
+    try:
+        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 32, cols, 0, 0))
+        initial = termios.tcgetattr(fd)
+        os.write(write, b'1')
+    finally:
+        os.close(write)
+    return pid, fd, initial
+
+
+def wait_for_exit(pid):
+    # The alternate-screen marker precedes mode restoration in terminal.blood.
+    # Reap the process before asserting termios; a stalled quit must still fail.
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        child, status = os.waitpid(pid, os.WNOHANG)
+        if child:
+            return os.waitstatus_to_exitcode(status)
+        time.sleep(.01)
+    raise AssertionError('terminal did not exit')
+
+
 binary = str(Path(sys.argv[1]).resolve())
 with tempfile.TemporaryDirectory() as tmp:
     for name in ['alpha', 'beta']:
@@ -17,14 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
     opener = Path(tmp) / 'xdg-open'
     opener.write_text('#!/bin/sh\nprintf %s "$1" > opened\n')
     opener.chmod(0o700)
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.chdir(tmp)
-        os.environ['HOME'] = tmp
-        os.environ['PATH'] = tmp
-        os.execv(binary, [binary, '-s', 'path'])
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 32, 100, 0, 0))
-    initial = termios.tcgetattr(fd)
+    pid, fd, initial = start(binary, tmp, 100, private_path=True)
 
     def frame(key, text):
         if key:
@@ -61,15 +93,17 @@ with tempfile.TemporaryDirectory() as tmp:
         assert b'requested' not in after and replacement.read_text() == 'new identity'
         frame(b'?', b'PgUp')
         frame(b'\x03', b'\x1b[?1049l')
-        assert termios.tcgetattr(fd) == initial
-        assert os.waitpid(pid, 0)[1] == 0
+        status = wait_for_exit(pid)
         pid = 0
+        assert status == 0
+        assert termios.tcgetattr(fd) == initial
     finally:
         if pid:
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+            os.waitpid(pid, 0)
         os.close(fd)
 
 # Exercise session-only option changes against a real CLI. Test data and the
@@ -85,13 +119,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (root / '.config/node_modules').mkdir(parents=True)
     (root / 'other/cache').mkdir(parents=True)
     (root / 'root-link').symlink_to(root / 'other', target_is_directory=True)
-    pid, fd = pty.fork()
-    if pid == 0:
-        os.chdir(tmp)
-        os.environ['HOME'] = tmp
-        os.execv(binary, [binary, '-s', 'path'])
-    fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack('HHHH', 32, 120, 0, 0))
-    initial = termios.tcgetattr(fd)
+    pid, fd, initial = start(binary, tmp, 120)
 
     def screen(keys=b''):
         if keys:
@@ -189,15 +217,17 @@ with tempfile.TemporaryDirectory() as tmp:
         data = show(b'l y', b'1 matches')
         assert b'confirm' not in data and (root / 'other/cache').is_dir()
         frame(b'q', b'\x1b[?1049l')
-        assert termios.tcgetattr(fd) == initial
-        assert os.waitpid(pid, 0)[1] == 0
+        status = wait_for_exit(pid)
         pid = 0
+        assert status == 0
+        assert termios.tcgetattr(fd) == initial
     finally:
         if pid:
             try:
                 os.kill(pid, signal.SIGKILL)
             except ProcessLookupError:
                 pass
+            os.waitpid(pid, 0)
         os.close(fd)
 
 # These programs take the same built binary, create fresh private trees and

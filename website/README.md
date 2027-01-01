@@ -60,6 +60,8 @@ The intended Vercel project root is `website/`, with `main` as the production br
 
 The site’s exact 163-character Bash/zsh and 166-character PowerShell commands execute a reviewed, immutable GitHub launcher in your shell after buffering it. This first stage trusts HTTPS and the pinned Git reference, not an inline SHA-256 checksum. Review the full commit and launcher checksum before running it, or use the guide’s explicit checksum verification steps.
 
+The displayed command builds `720ff8f`, **not** the newer native candidate `57a1b92`. The “Preview” benchmark and platform labels refer to that older build; macOS and Windows are scan-only there. See the [candidate README](../README.md#platform-support) for the newer runtime.
+
 The launcher separately verifies the Python bootstrap and Blood compiler checksums, then builds the reviewed SLAY source locally. It installs under the current user. It adds the verified directory to the current shell’s `PATH` only when the name is free.
 
 [Source-preview install, removal and optional first-stage checksum](https://github.com/ThunderKhan/slay/blob/e11d7ff4e1547a4ffd420acd47073a9a4308ab8a/docs/PREVIEW_INSTALL.md) · [All three native compact paste tests](https://github.com/ThunderKhan/slay/actions/runs/52925504358).

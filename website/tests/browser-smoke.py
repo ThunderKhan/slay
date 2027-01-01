@@ -90,6 +90,20 @@ if chromium is not None:
     except (ValueError, RuntimeError, OSError):
         raise SystemExit("SLAY_CHROMIUM must be an existing executable file.") from None
 
+def assert_healthy_images(page, viewport_name: str) -> None:
+    # Network-idle does not request an offscreen lazy image. Scroll as a user
+    # would before checking actual decoded dimensions. Count the key artwork
+    # too: an onError text fallback must not make a missing image silently pass.
+    for asset, count in (("wordmark.svg", 3), ("terminal.svg", 2)):
+        images = page.locator(f'img[src$="/assets/{asset}"]')
+        expect(images, f"{viewport_name}: expected {count} {asset} placements").to_have_count(count)
+    for image in page.locator("img").all():
+        src = image.get_attribute("src")
+        image.scroll_into_view_if_needed()
+        expect(image, f"{viewport_name}: image did not load: {src}").to_have_js_property("complete", True)
+        assert image.evaluate("async e => { await e.decode(); return e.naturalWidth > 0 && e.naturalHeight > 0 }"), (viewport_name, "undecodable image", src)
+
+
 def assert_install_copy(page, panel, expected: str) -> None:
     # Wait for a new copy announcement, not feedback from the previous press.
     button = panel.get_by_role("button", name="Copy install command")
@@ -248,6 +262,12 @@ with sync_playwright() as pw:
     preview_guide=preview_source+'docs/PREVIEW_INSTALL.md'
     footer_guide=page.locator('footer').get_by_role('link',name='Install guide',exact=True)
     assert footer_guide.get_attribute('href')==preview_guide, (name,'footer pinned preview guide',footer_guide.get_attribute('href'))
+    preview_core='https://github.com/ThunderKhan/slay/blob/720ff8f9668ac4c7c8050a9ef7b3e59a90721311/'
+    cli_guide=page.locator('footer').get_by_role('link',name='CLI guide',exact=True)
+    assert cli_guide.get_attribute('href')==preview_core+'docs/CLI_QUICK_REFERENCE.md', (name,'CLI guide must match installed preview')
+    platforms=page.get_by_role('list',name='Pinned preview platform support')
+    for system,mode in [('Linux','Guarded cleanup'),('macOS','Read-only'),('Windows','Read-only')]:
+     assert mode in platforms.get_by_role('listitem').filter(has_text=system).inner_text(), (name,system,'pinned preview capability')
     tab=page.get_by_role('tablist',name='Operating system')
     assert tab.count()==2, (name,'expected two installers')
     closing=page.locator('main > section').filter(has=page.get_by_role('heading',name='Install the SLAY preview.',exact=True))
@@ -268,6 +288,8 @@ with sync_playwright() as pw:
       checked_panel=installer.locator('..').get_by_role('tabpanel')
       assert checked_panel.get_attribute('id')==selected.get_attribute('aria-controls'), (name,placement,os,'panel association')
       assert checked_panel.get_attribute('aria-labelledby')==selected.get_attribute('id'), (name,placement,os,'panel label')
+      expected_scope='Linux: guarded cleanup.' if os=='Linux' else os+': discovery only; removal disabled.'
+      assert 'Source preview 720ff8f' in checked_panel.inner_text() and expected_scope in checked_panel.inner_text(), (name,placement,os,'pinned preview version and removal scope')
       actual=checked_panel.locator('pre[role="region"] code').text_content()
       assert actual==expected and hashlib.sha256(actual.encode()).hexdigest()==verified_digest, (name,placement,os,'exact preview command')
       assert checked_panel.locator('pre[role="region"]').get_attribute('translate')=='no', (name,placement,os,'literal command translation')
@@ -315,10 +337,10 @@ with sync_playwright() as pw:
      ('Prior build','4.51','227.43','f31fe51','1ac3ad12e51cd686d436b60c7e9c1498ebb7f07d/docs/evidence/T014_STUDY_INTEGRATED.md'),
      ('Study 1','2.81','237.02','828bc63','a491fd4b7fbc7973a43972bf1c0298813acc130d/docs/evidence/T014_STUDY_RESULTS.md#first-run-conditions-and-provenance'),
      ('Study 2','2.75','227.12','912551c','a491fd4b7fbc7973a43972bf1c0298813acc130d/docs/evidence/T014_STUDY_RESULTS.md#replication-on-a-second-linux-runner'),
-     ('Current','2.56','213.54','720ff8f','33c31b01deb503d9884087199810944cb2e53577/docs/evidence/T014_STUDY_CURRENT.md'),
+     ('Preview','2.56','213.54','720ff8f','33c31b01deb503d9884087199810944cb2e53577/docs/evidence/T014_STUDY_CURRENT.md'),
     ]
     results_link=bench.get_by_role('link',name='See measured results',exact=True)
-    assert results_link.get_attribute('href')==report_prefix+expected_runs[-1][4], ('Current','benchmark report href',results_link.get_attribute('href'))
+    assert results_link.get_attribute('href')==report_prefix+expected_runs[-1][4], ('Preview','benchmark report href',results_link.get_attribute('href'))
     for label,slay,npkill,revision,report in expected_runs:
      btn=bench.get_by_role('button',name=label,exact=False)
      btn.click()
@@ -428,7 +450,7 @@ with sync_playwright() as pw:
      print(name,'interactive keyboard and manual clipboard recovery checks passed',flush=True)
     dead=page.evaluate("""Array.from(document.querySelectorAll('a[href^="#"]')).map(a=>a.getAttribute('href')).filter(h=>!document.querySelector(h))""")
     assert not dead,dead
-    assert page.evaluate("Array.from(document.images).every(i=>i.complete && i.naturalWidth>0)")
+    assert_healthy_images(page, name)
     assert not blocked, (name,'unexpected browser origins',blocked)
     assert not errors and not bad and not failed, (name,'page/network errors',errors,bad,failed)
     bad_overflow=page.evaluate("""Array.from(document.querySelectorAll('main > section')).flatMap(s=>Array.from(s.querySelectorAll('*')).filter(e=>e.clientWidth>0 && e.scrollWidth>e.clientWidth+5 && (getComputedStyle(e).overflowX==='visible') && !['svg','path','rect','g','i','span'].includes(e.tagName.toLowerCase())).slice(0,12).map(e=>[e.tagName,e.scrollWidth,e.clientWidth,e.innerText?.substring(0,50)]))""")

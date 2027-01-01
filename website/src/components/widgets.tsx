@@ -6,7 +6,7 @@ import { ArrowRight } from "lucide-react";
 // Separate observed 64-project/full-stat/warm strata; never pool hosts or builds.
 const runs = [
   {
-    label: "Current",
+    label: "Preview",
     revision: "720ff8f",
     shortHost: "Xeon",
     host: "Intel Xeon 6975P-C · AWS",
@@ -152,7 +152,7 @@ export function Regions() {
         {regions.map(([name,,,Icon])=><div key={name} className="flex min-h-[80px] items-center justify-center rounded-[9px] bg-site-pale text-site-cobalt"><Icon size={32} strokeWidth={1.3}/></div>)}
       </div>
       <div className="border-t border-site-rule pt-3 min-[1100px]:-mt-2">
-        <ul id="platforms" aria-label="Platform support" tabIndex={-1} className="grid w-[min(480px,100%)] grid-cols-[repeat(auto-fit,minmax(min(96px,100%),1fr))] gap-x-2 gap-y-3 min-[1100px]:flex min-[1100px]:w-full min-[1100px]:justify-between">
+        <ul id="platforms" aria-label="Pinned preview platform support" tabIndex={-1} className="grid w-[min(480px,100%)] grid-cols-[repeat(auto-fit,minmax(min(96px,100%),1fr))] gap-x-2 gap-y-3 min-[1100px]:flex min-[1100px]:w-full min-[1100px]:justify-between">
           {regions.map(([name, code, support, Icon]) => (
             <li className="min-w-0 min-[1100px]:w-[100px]" key={name}>
               <div className="mb-2 flex min-h-[80px] items-center justify-center rounded-[9px] bg-site-pale text-site-cobalt @min-[calc(288px+1rem)]:hidden" aria-hidden="true"><Icon size={32} strokeWidth={1.3}/></div>

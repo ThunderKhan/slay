@@ -21,23 +21,23 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/slay-terminal-rounded.svg" alt="SLAY terminal showing five development folders, their sizes and last activity, one selected result and an active dry run" width="100%">
+  <img src="docs/assets/slay-terminal-rounded.svg" alt="SLAY terminal showing five development folders, their sizes and modification ages, one selected result and an active dry run" width="100%">
 </p>
 
 <p align="center"><em>Real terminal output from a dry run on five disposable projects, 120 × 40 characters. <a href="docs/TERMINAL_THEME.md#the-katana-browser">Compact view and controls</a> · <a href="docs/assets/README.md#current-katana-captures">Capture provenance</a>.</em></p>
 
 ## What is Slay?
 
-Development dependencies, virtual environments, build artifacts and caches can accumulate long after you stop working on a project. Slay finds them, measures their disk allocation and last activity, and gives you one place to decide what to keep.
+Development dependencies, virtual environments, build artifacts and caches can accumulate long after you stop working on a project. Slay finds them, measures their disk allocation and modification age, and gives you one place to decide what to keep.
 
 It is an original native implementation of the [npkill](https://github.com/voidcosmos/npkill) workflow, built in [Blood](https://github.com/anomalyco/blood). The standalone executable does not require Node.js.
 
 - **Find** — discover folders using 20 built-in ecosystem profiles, custom target names, marker rules and exclusions.
-- **Review** — filter results, look at project activity, inspect sensitive paths, and select the exact folders to review.
-- **Reclaim** — preview a cleanup first. On Linux, explicitly approve guarded removal; an unverified target is refused.
+- **Review** — filter results, compare modification ages, inspect sensitive paths, and select the exact folders to review.
+- **Reclaim** — preview a cleanup first. Approve only the paths you intend to remove. Linux uses staged cleanup; macOS and Windows use the narrower local-workspace policy described below.
 - **Automate** — consume versioned JSON or newline-delimited results, or use the typed RxJS-compatible Node adapter.
 
-**Status:** this is the [integration candidate, draft PR #28](https://github.com/ThunderKhan/slay/pull/28), not a published release. Linux supports guarded cleanup; macOS and Windows support read-only discovery and refuse native removal. See [platform support](#platform-support) before attempting removal.
+**Status:** development candidate, not an official release. The [verified native runtime](https://github.com/ThunderKhan/slay/tree/57a1b92db217defad6b85bb2efaf85bf829ea79a) and the [pinned source preview](docs/PREVIEW_INSTALL.md) are **different builds**. The preview installs `720ff8f`: it scans on all three platforms, but only Linux can remove folders. Building `57a1b92` gives the [platform behavior below](#platform-support). No binary release or public npm package is advertised here.
 
 ## Quick start
 
@@ -50,7 +50,7 @@ Clone the candidate and select the exact application revision covered by this RE
 ```sh
 git clone --branch edith/slay-integration https://github.com/ThunderKhan/slay.git
 cd slay
-git checkout --detach db56fdbc991aa85445a0b4049c670cead0a8b240
+git checkout --detach 57a1b92db217defad6b85bb2efaf85bf829ea79a
 blood pkg fetch
 git diff --exit-code -- package.lock
 ```
@@ -119,7 +119,7 @@ A non-interactive Linux dry run uses the same guarded preview:
 ./slay -d "$demo" -t node_modules --include-sensitive -D -y --dry-run
 ```
 
-Keep `--dry-run` when testing. Removing it from that batch command authorizes permanent deletion. Native macOS and Windows deletion (including CLI removal previews) is currently refused; use the read-only JSON scan instead.
+Keep `--dry-run` when testing. Removing it from that batch command authorizes permanent deletion. For the older source preview, macOS and Windows are scan-only; use the read-only JSON example instead.
 
 [All targets, configuration, filters and API options →](docs/contract.md)
 
@@ -131,9 +131,11 @@ Keep `--dry-run` when testing. Removing it from that batch command authorizes pe
 
 **Discovery.** Slay reads the chosen scope, skipping ordinary directory links and reserved private recovery names. A matching folder name identifies a candidate, not permission to delete one. Scan and measurement do not mutate candidates.
 
-**Authorization.** The terminal displays the requested paths before accepting a new confirmation. Batch removal requires explicit target names; machine-mode batches require `-y`. Dry-run remains non-mutating. Selection uses scan identities, so approval does not transfer to a replacement folder at the same path.
+**Authorization.** The terminal displays the requested paths before accepting a new confirmation. Batch removal requires explicit target names; machine-mode batches require `-y`. Dry-run remains non-mutating. SLAY checks identities and refuses changes it observes. Do not run cleanup while another process can change the target.
 
 **Guarded removal (Linux).** Before cleanup, Slay checks identity, ancestors, mount boundaries and the preflight directory manifest. It moves entries through unique private staging names without replacing existing objects. A failed operation can leave a partially cleaned tree or a recovery directory; see [recovery and safety limits](#safety-and-limits).
+
+**Practical removal (macOS / Windows).** The verified runtime checks the selected path before removing it in place. Use only your own idle local workspace; Windows requires a fixed local NTFS volume. A failed cleanup may already have removed some entries. It cannot promise rollback or protection from changes between the final check and removal. [Read the exact contract](docs/12_PRACTICAL_REMOVAL_CONTRACT.md).
 
 **Programmable access.** Aggregate JSON, JSON streams and the terminal share the Blood core. The small TypeScript adapter preserves the npkill Observable API and delegates native filesystem operations to a trusted executable. Injected read services never authorize live removal. From the repository root, with Linux `./slay` built:
 
@@ -150,38 +152,32 @@ See the [adapter contract](adapter/index.ts), [compatibility evidence](docs/evid
 | Native CLI and read-only scan | Verified | Verified | Verified |
 | Interactive terminal | PTY regression suite | Native PTY smoke | Real-console fixture checks |
 | Node adapter read-only access | Verified | Verified | Verified |
-| Native removal | Guarded disposable fixtures | **Disabled** | **Disabled** |
+| Native removal | Staged guard | Trusted idle local workspace | Trusted idle workspace, fixed local NTFS |
 | Clean install / uninstall | Verified rehearsal | Verified rehearsal | Verified rehearsal |
 
-For the pinned application revision [`db56fdb`](https://github.com/ThunderKhan/slay/tree/db56fdbc991aa85445a0b4049c670cead0a8b240), all four jobs passed in [Slay CI](https://github.com/ThunderKhan/slay/actions/runs/52842203655), and Linux, macOS and Windows clean installs passed in the [distribution rehearsal](https://github.com/ThunderKhan/slay/actions/runs/52842203622). Additional native discovery and installer evidence is retained in the [integration ledger](docs/evidence/T013.md).
-
-Refusal tests on Windows demonstrate nonmutation, not deletion support. Narrow [Windows handle and recovery research](https://github.com/ThunderKhan/slay/actions/runs/52839769010) and [macOS recovery inspection](https://github.com/ThunderKhan/slay/actions/runs/52839510167) are separate experimental proofs, not product removers. No installer or registry package has been published.
+These results apply to native source `57a1b92`, not every build or filesystem. All nine native CI, distribution and shell-completion jobs passed for that revision. See the [checks, exact executable hashes and fixture limitations](https://github.com/ThunderKhan/slay/blob/947fa6aeea3e02647142d3b7d1579ea2108e99c9/docs/evidence/T014_57A1B92_RESULTS.md#3-exact-native-distribution-and-revised-acceptance). The assembled release candidate still needs its own checks. The website's pinned preview remains read-only on macOS and Windows.
 
 ## Measured evidence
 
-Observed completion-time medians on 64 generated candidate folders, comparing Slay with [npkill `ca908483`](https://github.com/voidcosmos/npkill/tree/ca908483869c51ccf81dcde05a717c165b053785). Both implementations ran on the same hosted Linux runner (four logical CPUs, Intel Xeon 6973P-C; reference Node v24.22.3). The benchmark verified candidate paths, allocation, age and risk flags before accepting timings.
+Read-only, startup-inclusive CLI completion times on generated Linux projects, using SLAY `57a1b92` and [npkill `ca908483`](https://github.com/voidcosmos/npkill/tree/ca908483869c51ccf81dcde05a717c165b053785). Each full-stat condition below has 20 matched pairs; the two studies used separate hosts and their timings are not pooled.
 
-| Same workload | Slay first-touch / warm | npkill first-touch / warm |
+| Full-stat condition | SLAY median | npkill median |
 |---|---:|---:|
-| Discovery only | **2.55 / 2.16 ms** | 198.97 / 197.83 ms |
-| Discovery + size + age | **3.14 / 2.75 ms** | 233.99 / 225.51 ms |
+| 64 projects, warm repeat | 4.48 ms | 231.49 ms |
+| 256 projects, warm repeat | 25.36 ms | 314.78 ms |
+| 64 projects, fresh-mounted ext4 fixture | 24.41 ms | 277.58 ms |
+| 256 projects, fresh-mounted ext4 fixture | 178.25 ms | 393.85 ms |
 
-All 4,096 candidate observations across 64 process runs matched independent expectations. The measured earlier Slay binary was 1,469,616 bytes. Each mode used eight first-touch and eight warm-repeat samples. Full-stat first-touch times ranged from 2.92–186.39 ms for Slay and 211.83–503.73 ms for npkill.
-
-[Benchmark fixture and every raw observation](https://github.com/ThunderKhan/slay/actions/runs/52529739822/artifacts/18148291730) · [original distribution run](https://github.com/ThunderKhan/slay/actions/runs/52529739822) · [tested revision `ff7cf5d`](https://github.com/ThunderKhan/slay/tree/ff7cf5d50984ee19bc44019cd066ba2767f570b5)
-
-This includes process startup and measures one synthetic workload, not general performance or the final candidate's binary size. First-touch is not an evicted cold cache. GNU time peak RSS is not total concurrent process-tree memory. Controlled cold-cache testing, complete platform parity and release approval remain open.
-
-For developers, the [verification plan](docs/06_VERIFICATION.md), [case-by-case evidence](docs/evidence/T013.md) and [release blockers](docs/evidence/T013_ACCEPTANCE_REVIEW.md#release-blockers) explain how to reproduce checks and which guarantees are still missing.
+Across both studies, all 103,680 candidate observations matched in 800 process invocations. At 256 projects on the fresh mount, SLAY's 95th percentile was **slower** (615.62 vs 405.32 ms). These measure scan completion, not deletion, and a fresh-mounted filesystem is not a physically cold drive. [Method, raw observations, uncertainty and limitations](https://github.com/ThunderKhan/slay/blob/947fa6aeea3e02647142d3b7d1579ea2108e99c9/docs/evidence/T014_57A1B92_RESULTS.md).
 
 ## Safety and limits
 
-- Successful Linux deletion is permanent. There is no trash or recycle-bin guarantee. Do not test it on personal data, a checkout, a home directory or a system root.
+- Successful deletion is permanent. There is no trash or recycle-bin guarantee. Do not test it on personal data, a checkout, a home directory or a system root.
 - Displayed size estimates allocated blocks, not the guaranteed bytes eventually freed. Hard-linked names may share blocks; unknown metrics are not zero.
 - The guard rejects uncertain identities and reserves recovery names matching `.slay-<32 hex digits>`. Ordinary discovery skips those names even with `--no-ignore-default`; guarded cleanup refuses a target containing one.
-- After an interruption, inspect the preserved staging directory and its `item` or `pending` entries manually. Never assume the original name still contains the same folder and never retry blindly.
+- After a staged Linux interruption, inspect any preserved staging directory and its `item` or `pending` entries manually. Never assume the original name still contains the same folder and never retry blindly.
 
-The Linux safety model assumes a trusted account and private staging, not defense against adversarial processes with the same privileges. The native removal behavior on arbitrary Windows and macOS trees, including interruptions and link aliases, is still unproved and disabled. See the [removal boundary](docs/tickets/T009_REMOVAL.md).
+The Linux safety model assumes a trusted account and private staging, not defense against adversarial processes with the same privileges. On macOS and Windows, do not use live cleanup on shared, active, system or network paths. Removal is permanent and can be partial; no staged recovery is promised. See [supported paths and refusal rules](docs/12_PRACTICAL_REMOVAL_CONTRACT.md).
 
 ## Documentation and attribution
 

@@ -27,15 +27,21 @@ jobs:
           echo "$RUNNER_TEMP/blood" >> "$GITHUB_PATH"
       - name: Check, test and run native CLI
         run: |
-          blood check
-          blood test
-          blood build -o "$RUNNER_TEMP/slay"
+          blood pkg fetch
+          git diff --exit-code -- package.lock
+          blood check --frozen
+          blood test --frozen
+          blood build --frozen -o "$RUNNER_TEMP/slay"
           python3 tests/args/check.py "$RUNNER_TEMP/slay"
           python3 tests/config/check.py "$RUNNER_TEMP/slay"
           python3 tests/walk/check.py "$RUNNER_TEMP/slay"
           python3 tests/metrics/check.py "$RUNNER_TEMP/slay"
           python3 tests/terminal/check.py "$RUNNER_TEMP/slay"
+          python3 tests/terminal/theme.py "$RUNNER_TEMP/slay"
           python3 tests/removal/check.py
+          python3 tests/removal/raw_names.py "$RUNNER_TEMP/slay"
+          python3 tests/authorization/check.py "$RUNNER_TEMP/slay"
+          python3 tests/integration/recovery_namespace.py "$RUNNER_TEMP/slay"
           python3 tests/batch/check.py "$RUNNER_TEMP/slay"
           python3 tests/json/check.py "$RUNNER_TEMP/slay"
       - name: Build TypeScript adapter and run consumer
@@ -43,3 +49,133 @@ jobs:
         run: |
           npm ci --ignore-scripts
           SLAY_BIN="$RUNNER_TEMP/slay" npm test
+          node ../tests/integration/native_remove_consumer.mjs "$RUNNER_TEMP/slay" --policy guarded
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            archive: blood-0.0.26-macos-arm64.tar.gz
+            checksum: d057a989731a975d68da322a5cee546b72dff5a0553ae9a7df0bf3cdbe2bf028
+          - runner: windows-2022
+            archive: blood-0.0.26-windows-x86_64.zip
+            checksum: 99ce754484151e748bb0a02d67c5e2889c25ba56f1b1a805a28bc4d96d3f3cbb
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - name: Verify native toolchain and scoped platform checks
+        shell: bash
+        run: |
+          archive="${{ matrix.archive }}"
+          curl -fsSL --retry 3 "https://github.com/anomalyco/blood/releases/download/v0.0.26/$archive" -o "$archive"
+          python -c 'import hashlib,sys;sys.exit(0 if hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()==sys.argv[2] else "Blood archive checksum mismatch")' "$archive" "${{ matrix.checksum }}"
+          compiler="$(mktemp -d)"
+          if [[ "$archive" == *.zip ]]; then
+            python -m zipfile -e "$archive" "$compiler"
+            binary=$(find "$compiler" -iname blood.exe -print -quit)
+            test -n "$binary"
+            export PATH="$(dirname "$binary"):/c/Program Files/LLVM/bin:$PATH"
+          else
+            tar xzf "$archive" -C "$compiler"
+            export PATH="$compiler:$PATH"
+          fi
+          blood pkg fetch
+          git diff --exit-code -- package.lock
+          blood check --frozen
+          blood test --frozen
+          blood build --frozen -o slay.exe
+          python tests/args/check.py ./slay.exe
+          python tests/integration/native.py ./slay.exe
+          python tests/authorization/check.py ./slay.exe
+          python tests/integration/recovery_namespace.py ./slay.exe
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python tests/identity/windows.py
+            python tests/integration/windows_removal_acceptance.py ./slay.exe --profile practical
+          else
+            python tests/removal/darwin_path.py ./slay.exe
+          fi
+      - name: Verify isolated Windows console sessions
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: python tests/terminal/windows_console.py ./slay.exe --removal-policy practical
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - name: Verify native Node consumer and practical removal
+        working-directory: adapter
+        shell: bash
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+          node ../tests/integration/native_consumer.mjs ../slay.exe
+          node ../tests/integration/native_remove_consumer.mjs ../slay.exe --policy practical
+      - name: Check out pinned npkill for native profile parity
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: voidcosmos/npkill
+          ref: ca908483869c51ccf81dcde05a717c165b053785
+          path: reference-profiles
+          persist-credentials: false
+      - name: Compare native profiles and public reads against pinned npkill
+        shell: bash
+        working-directory: reference-profiles
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          python ../tests/integration/profile_matrix.py ../slay.exe .
+          python ../tests/integration/exclude_trailing.py ../slay.exe .
+          node ../tests/integration/api_file_reads.mjs ../slay.exe .
+          node ../tests/integration/api_root.mjs ../slay.exe .
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: voidcosmos/npkill
+          ref: ca908483869c51ccf81dcde05a717c165b053785
+          path: reference-src
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+      - run: |
+          mv reference-src "$RUNNER_TEMP/reference"
+          (cd "$RUNNER_TEMP/reference" && npm ci --ignore-scripts && npm run build)
+          mkdir "$RUNNER_TEMP/blood"
+          curl -fsSL --retry 3 https://github.com/anomalyco/blood/releases/download/v0.0.26/blood-0.0.26-linux-x86_64.tar.gz -o "$RUNNER_TEMP/blood.tar.gz"
+          echo "48d8559540831112ae35d5699db990eec5176566eee8e3ac29505fd34e62c1e6  $RUNNER_TEMP/blood.tar.gz" | sha256sum -c
+          tar xzf "$RUNNER_TEMP/blood.tar.gz" -C "$RUNNER_TEMP/blood"
+          "$RUNNER_TEMP/blood/blood" pkg fetch
+          git diff --exit-code -- package.lock
+          "$RUNNER_TEMP/blood/blood" build --frozen -o "$RUNNER_TEMP/slay"
+          (cd adapter && npm ci --ignore-scripts && npm run build)
+          python3 tests/integration/compare.py "$RUNNER_TEMP/slay" "$RUNNER_TEMP/reference"
+          python3 tests/integration/exclude_trailing.py "$RUNNER_TEMP/slay" "$RUNNER_TEMP/reference"
+          node tools/search-case-fold.mjs --check
+          python3 tests/integration/search_classes.py "$RUNNER_TEMP/slay" "$RUNNER_TEMP/reference"
+          node tests/integration/api_root.mjs "$RUNNER_TEMP/slay" "$RUNNER_TEMP/reference"
+  distribution:
+    uses: ./.github/workflows/distribution.yml
+    with:
+      require_all_native_removal: true
+      extended_benchmark: ${{ startsWith(github.head_ref, 'release/') || github.head_ref == 'edith/slay-rc-internal' }}
+  completions:
+    uses: ./.github/workflows/shell-completions.yml
+  npm_source:
+    uses: ./.github/workflows/npm-source-install.yml
+    with:
+      live_build: ${{ startsWith(github.head_ref, 'release/') || github.head_ref == 'edith/slay-rc-internal' }}
