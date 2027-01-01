@@ -197,7 +197,9 @@ def verify_copy_ordering(browser, url):
         queue(windows)
         queue(windows)
         linux = select("Linux", from_closing=True)
-        assert windows != linux
+        # All platforms now share the command; old platform promise results
+        # must still be discarded when their keyed tab panel unmounts.
+        assert windows == linux == "npx ThunderKhan/slay install"
         for index, success in ((0, True), (1, False)):
             settle(index, success)
             assert hero.get_by_role("tabpanel").locator('pre[role="region"] code').text_content() == linux
@@ -259,14 +261,15 @@ with sync_playwright() as pw:
     assert sections.count()==8
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     preview_source='https://github.com/ThunderKhan/slay/blob/e11d7ff4e1547a4ffd420acd47073a9a4308ab8a/'
-    preview_guide=preview_source+'docs/PREVIEW_INSTALL.md'
+    legacy_guide=preview_source+'docs/PREVIEW_INSTALL.md'
+    preview_guide='https://github.com/ThunderKhan/slay/blob/main/npm-slay/README.md'
     footer_guide=page.locator('footer').get_by_role('link',name='Install guide',exact=True)
-    assert footer_guide.get_attribute('href')==preview_guide, (name,'footer pinned preview guide',footer_guide.get_attribute('href'))
-    preview_core='https://github.com/ThunderKhan/slay/blob/720ff8f9668ac4c7c8050a9ef7b3e59a90721311/'
+    assert footer_guide.get_attribute('href')==preview_guide, (name,'footer installer guide',footer_guide.get_attribute('href'))
+    preview_core='https://github.com/ThunderKhan/slay/blob/57a1b92db217defad6b85bb2efaf85bf829ea79a/'
     cli_guide=page.locator('footer').get_by_role('link',name='CLI guide',exact=True)
     assert cli_guide.get_attribute('href')==preview_core+'docs/CLI_QUICK_REFERENCE.md', (name,'CLI guide must match installed preview')
-    platforms=page.get_by_role('list',name='Pinned preview platform support')
-    for system,mode in [('Linux','Guarded cleanup'),('macOS','Read-only'),('Windows','Read-only')]:
+    platforms=page.get_by_role('list',name='Source preview platform support')
+    for system,mode in [('Linux','Guarded cleanup'),('macOS','Local cleanup'),('Windows','Local NTFS cleanup')]:
      assert mode in platforms.get_by_role('listitem').filter(has_text=system).inner_text(), (name,system,'pinned preview capability')
     tab=page.get_by_role('tablist',name='Operating system')
     assert tab.count()==2, (name,'expected two installers')
@@ -277,10 +280,9 @@ with sync_playwright() as pw:
      panel=page.get_by_role('tabpanel').first
      expected=panel.locator('pre[role="region"] code').text_content()
      assert expected and '\n' not in expected
-     assert len(expected)==(166 if os=="Windows" else 163)
+     assert expected=="npx ThunderKhan/slay install"
      assert panel.locator('pre[role="region"]').get_attribute('translate')=='no'
-     verified_digest=('977ee59d1b71c517e2a47cecd79512b45be33a5724f25262eb1a8d790cd0690c' if os=="Windows" else
-                      '4ccf4f00619e7fb0168614f9d4ddb8ebbd04a0dbe8fccd9b18b71c8cfc0ae176')
+     verified_digest=hashlib.sha256(b"npx ThunderKhan/slay install").hexdigest()
      assert hashlib.sha256(expected.encode()).hexdigest()==verified_digest
      for placement,installer in enumerate(tab.all()):
       selected=installer.get_by_role('tab',name=os,exact=True)
@@ -288,8 +290,9 @@ with sync_playwright() as pw:
       checked_panel=installer.locator('..').get_by_role('tabpanel')
       assert checked_panel.get_attribute('id')==selected.get_attribute('aria-controls'), (name,placement,os,'panel association')
       assert checked_panel.get_attribute('aria-labelledby')==selected.get_attribute('id'), (name,placement,os,'panel label')
-      expected_scope='Linux: guarded cleanup.' if os=='Linux' else os+': discovery only; removal disabled.'
-      assert 'Source preview 720ff8f' in checked_panel.inner_text() and expected_scope in checked_panel.inner_text(), (name,placement,os,'pinned preview version and removal scope')
+      expected_scope={"Linux":"Linux: guarded cleanup.","macOS":"macOS: trusted idle local workspaces only.","Windows":"Windows: trusted idle local workspaces on fixed NTFS only."}[os]
+      details=checked_panel.inner_text()
+      assert 'Source preview 57a1b92' in details and expected_scope in details and 'Node 22.15+' in details and 'npm global bin on PATH' in details and 'No released binary' in details, (name,placement,os,'version, prerequisites and removal scope')
       actual=checked_panel.locator('pre[role="region"] code').text_content()
       assert actual==expected and hashlib.sha256(actual.encode()).hexdigest()==verified_digest, (name,placement,os,'exact preview command')
       assert checked_panel.locator('pre[role="region"]').get_attribute('translate')=='no', (name,placement,os,'literal command translation')
@@ -298,11 +301,10 @@ with sync_playwright() as pw:
       assert region.count()==1 and region.locator('code').text_content()==expected, (name,placement,os,'unique command region')
       assert checked_panel.get_by_role('button',name='View full command',exact=True).count()==1, (name,placement,os,'disclosure belongs to panel')
       assert checked_panel.get_by_role('status').count()==1, (name,placement,os,'status belongs to panel')
-      launcher_link=checked_panel.get_by_role('link',name='Review pinned launcher',exact=True)
-      guide_link=checked_panel.get_by_role('link',name='Install, removal and checksum guide',exact=True)
-      launcher=preview_source+('i.ps1' if os=='Windows' else 'i.sh')
-      assert launcher_link.get_attribute('href')==launcher, (name,placement,os,'pinned launcher',launcher_link.get_attribute('href'))
-      assert guide_link.get_attribute('href')==preview_guide, (name,placement,os,'pinned preview guide',guide_link.get_attribute('href'))
+      guide_link=checked_panel.get_by_role('link',name='review source, prerequisites and uninstall',exact=True)
+      fallback_link=checked_panel.get_by_role('link',name='Older pinned preview (macOS and Windows scan-only)',exact=True)
+      assert guide_link.get_attribute('href')==preview_guide, (name,placement,os,'installer guide',guide_link.get_attribute('href'))
+      assert fallback_link.get_attribute('href')==legacy_guide, (name,placement,os,'older pinned fallback guide',fallback_link.get_attribute('href'))
      assert_install_copy(page,panel,expected)
      toggle=page.locator('#install').get_by_role('button',name='View full command')
      toggle.click()
@@ -331,16 +333,17 @@ with sync_playwright() as pw:
      modes.get_by_role('tab',name=mode,exact=True).click()
      assert modes.get_by_role('tab',name=mode,exact=True).get_attribute('aria-selected')=='true'
     bench=page.locator('#benchmarks')
-    assert '2.56' in bench.inner_text() and '213.54' in bench.inner_text()
+    assert '4.48' in bench.inner_text() and '231.49' in bench.inner_text()
     report_prefix='https://github.com/ThunderKhan/slay/blob/'
     expected_runs=[
      ('Prior build','4.51','227.43','f31fe51','1ac3ad12e51cd686d436b60c7e9c1498ebb7f07d/docs/evidence/T014_STUDY_INTEGRATED.md'),
      ('Study 1','2.81','237.02','828bc63','a491fd4b7fbc7973a43972bf1c0298813acc130d/docs/evidence/T014_STUDY_RESULTS.md#first-run-conditions-and-provenance'),
      ('Study 2','2.75','227.12','912551c','a491fd4b7fbc7973a43972bf1c0298813acc130d/docs/evidence/T014_STUDY_RESULTS.md#replication-on-a-second-linux-runner'),
-     ('Preview','2.56','213.54','720ff8f','33c31b01deb503d9884087199810944cb2e53577/docs/evidence/T014_STUDY_CURRENT.md'),
+     ('Earlier','2.56','213.54','720ff8f','33c31b01deb503d9884087199810944cb2e53577/docs/evidence/T014_STUDY_CURRENT.md'),
+     ('Native','4.48','231.49','57a1b92','947fa6aeea3e02647142d3b7d1579ea2108e99c9/docs/evidence/T014_57A1B92_RESULTS.md'),
     ]
     results_link=bench.get_by_role('link',name='See measured results',exact=True)
-    assert results_link.get_attribute('href')==report_prefix+expected_runs[-1][4], ('Preview','benchmark report href',results_link.get_attribute('href'))
+    assert results_link.get_attribute('href')==report_prefix+expected_runs[-1][4], ('Native','benchmark report href',results_link.get_attribute('href'))
     for label,slay,npkill,revision,report in expected_runs:
      btn=bench.get_by_role('button',name=label,exact=False)
      btn.click()

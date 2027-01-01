@@ -13,13 +13,11 @@ import {
 const systems = ["macOS", "Linux", "Windows"];
 const compilerMegabytes = [140, 144, 128];
 const previewPlatforms = ["macOS arm64 (zsh or Bash)", "Linux x86-64 (Bash or zsh)", "Windows x86-64 (PowerShell 5.1+)"];
-// Exact native-tested compact launcher commands from e11d7ff4e1547a4ffd420acd47073a9a4308ab8a.
-// The reviewed public Git prefix is resolved to that full commit in native CI.
-// Launchers authenticate the pinned Python bootstrap; runtime remains 720ff8f.
-const POSIX_INSTALL = ". <(s=$(curl -fsSL --max-redirs 0 -m60 https://raw.githubusercontent.com/ThunderKhan/slay/e11d7ff4e1547a4f/i.sh)&&[ -n \"$s\" ]&&printf '%s\\n' \"$s\"||echo 'return 1')";
-const WINDOWS_INSTALL = "&{$s=irm https://raw.githubusercontent.com/ThunderKhan/slay/e11d7ff4e1547a4f/i.ps1 -EA Stop -MaximumRedirection 0;if(!$s){throw 'Empty'};&([scriptblock]::Create($s))}";
-const launcherSource = "https://github.com/ThunderKhan/slay/blob/e11d7ff4e1547a4ffd420acd47073a9a4308ab8a/";
-export const installGuide = launcherSource + "docs/PREVIEW_INSTALL.md";
+// Main's explicit npx launcher builds pinned native source 57a1b92.
+// The supported platform and prerequisites differ, but the command does not.
+const INSTALL_COMMAND = "npx ThunderKhan/slay install";
+export const installGuide = "https://github.com/ThunderKhan/slay/blob/main/npm-slay/README.md";
+const legacyGuide = "https://github.com/ThunderKhan/slay/blob/e11d7ff4e1547a4ffd420acd47073a9a4308ab8a/docs/PREVIEW_INSTALL.md";
 function detected() {
   return /Windows/i.test(navigator.userAgent)
     ? 2
@@ -237,7 +235,7 @@ export function Install({ large = false }) {
   const index = useSyncExternalStore(subscribe, system, server),
     os = useSyncExternalStore(subscribe, detected, server);
   const tabsId = useId();
-  const cmd = index === 2 ? WINDOWS_INSTALL : POSIX_INSTALL;
+  const cmd = INSTALL_COMMAND;
   const order = [os, ...[0, 1, 2].filter((i) => i !== os)];
   return (
     <div
@@ -305,12 +303,12 @@ export function Install({ large = false }) {
       >
         <InstallerCommandPanel key={systems[index]} cmd={cmd} index={index} large={large} />
         <p className="px-3 py-2 text-[13px] text-site-grey">
-          Source preview 720ff8f · {previewPlatforms[index]}. Requires Git, Python 3.12+, {index === 2 ? "curl.exe" : "curl"} and Clang 16+{index !== 2 ? ", plus unzip and sha256sum or shasum" : ""}. Downloads about {compilerMegabytes[index]} MB (Blood compiler). Builds locally; enables <code translate="no" className="font-site-mono">slay</code> in this shell unless the name is taken. {index === 1 ? "Linux: guarded cleanup." : systems[index] + ": discovery only; removal disabled."} No published binary yet. <a className="text-white underline" href={launcherSource + (index === 2 ? "i.ps1" : "i.sh")}>Review pinned launcher</a> (GitHub HTTPS trust; bootstrap and compiler checksummed). <a className="text-white underline" href={installGuide}>Install, removal and checksum guide</a>.
+          Source preview 57a1b92 · {previewPlatforms[index]}. Requires Node 22.15+, npm/npx, Git, Python 3.12+, curl and Clang 16+ with linker/SDK{index !== 2 ? ", plus unzip and sha256sum or shasum" : ""}. Needs a user-owned npm global bin on PATH. Downloads about {compilerMegabytes[index]} MB (Blood compiler) and builds locally. {index === 1 ? "Linux: guarded cleanup." : index === 0 ? "macOS: trusted idle local workspaces only." : "Windows: trusted idle local workspaces on fixed NTFS only."} No released binary. The command runs the current GitHub main launcher; <a className="text-white underline" href={installGuide}>review source, prerequisites and uninstall</a>. <a className="text-white underline" href={legacyGuide}>Older pinned preview (macOS and Windows scan-only)</a>.
         </p>
         {large && (
           <div className="@container pt-4 pr-[30px] pb-11 pl-[31px]">
             <pre className="font-site-mono text-[length:clamp(0.8125rem,3.26cqw,0.9375rem)] leading-[1.25] tracking-normal text-site-grey whitespace-pre-wrap wrap-anywhere">
-              <span className="text-white">{`# After install, if slay is on this shell's PATH\n`}</span><span translate="no" className="text-white">{`${index === 2 ? ">" : "$"} slay --version
+              <span className="text-white">{`# After install, from the verified npm PATH\n`}</span><span translate="no" className="text-white">{`${index === 2 ? ">" : "$"} slay --version
 v0.1.0
 
 ${index === 2 ? ">" : "$"} slay --dry-run
@@ -334,7 +332,7 @@ export function Closing() {
           Install the SLAY preview.
         </h2>
         <p className="mt-[22px] max-w-[780px] text-[length:var(--text-site-lede)]/[max(28px,1.47em)] text-balance text-site-pale-2">
-          Install the source preview with one paste, then start with a dry run on a disposable project. The installed executable is standalone.
+          Install from GitHub with one short command, then start with a dry run on a disposable project. Node launches the locally built native executable.
         </p>
         <div className="mt-[clamp(36px,2rem+2vw,56px)] w-[min(900px,100%)]">
           <Install large />

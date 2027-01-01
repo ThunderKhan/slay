@@ -4,7 +4,7 @@ This directory contains SLAY’s static landing page. It adapts the original Pri
 
 [Source audit](SOURCE_IMPORT.md) · [Design system](design.md) · [Skill audit and progress](skill-audit/README.md)
 
-The site retains the original landing sections, typography, breakpoints, layout components and relevant animations. It uses SLAY’s real terminal capture, local output examples, measured benchmarks and pinned source-preview installer. The cloud console, authentication, secondary routes, provider artwork, pricing and remote integrations do not ship.
+The site retains the original landing sections, typography, breakpoints, layout components and relevant animations. It uses SLAY’s real terminal capture, local output examples, measured benchmarks and npx source-preview installer. The cloud console, authentication, secondary routes, provider artwork, pricing and remote integrations do not ship.
 
 ## Develop the website
 
@@ -58,10 +58,8 @@ Run without `-O` or `PYTHONOPTIMIZE` to keep test assertions enabled. The test c
 
 The intended Vercel project root is `website/`, with `main` as the production branch. Keep the site noindex until release approval. No published binary package exists yet.
 
-The site’s exact 163-character Bash/zsh and 166-character PowerShell commands execute a reviewed, immutable GitHub launcher in your shell after buffering it. This first stage trusts HTTPS and the pinned Git reference, not an inline SHA-256 checksum. Review the full commit and launcher checksum before running it, or use the guide’s explicit checksum verification steps.
+The site displays `npx ThunderKhan/slay install` for all supported OSes. This executes the current main GitHub launcher through npm/npx, then builds the exact verified native source `57a1b92` with a checksum-pinned Blood compiler and frozen dependencies. It is a source build, not a published binary or an npm registry package. Node 22.15+, npm/npx, Python 3.12+, Git, curl, Clang 16+ with linker/SDK and the platform-specific prerequisites are required. The npm global bin directory must already be on PATH within a user-owned prefix; the installer refuses occupied commands, checks the installed package, and does not modify shell profiles.
 
-The displayed command builds `720ff8f`, **not** the newer native candidate `57a1b92`. The “Preview” benchmark and platform labels refer to that older build; macOS and Windows are scan-only there. See the [candidate README](../README.md#platform-support) for the newer runtime.
+The default benchmark corresponds to native source `57a1b92`; the measured native executable does not include Node-launcher overhead. Linux x86-64 has guarded cleanup; macOS arm64 and Windows x86-64 have practical permanent local-workspace cleanup under the narrower [native contract](../docs/12_PRACTICAL_REMOVAL_CONTRACT.md). The older immutable HTTPS source launcher for `720ff8f` remains a linked alternative, with Linux-only cleanup; do not confuse its support or benchmark figures with the new command.
 
-The launcher separately verifies the Python bootstrap and Blood compiler checksums, then builds the reviewed SLAY source locally. It installs under the current user. It adds the verified directory to the current shell’s `PATH` only when the name is free.
-
-[Source-preview install, removal and optional first-stage checksum](https://github.com/ThunderKhan/slay/blob/e11d7ff4e1547a4ffd420acd47073a9a4308ab8a/docs/PREVIEW_INSTALL.md) · [All three native compact paste tests](https://github.com/ThunderKhan/slay/actions/runs/52925504358).
+[Installer prerequisites and uninstall](../npm-slay/README.md) · [Older pinned preview and explicit first-stage checksum](https://github.com/ThunderKhan/slay/blob/e11d7ff4e1547a4ffd420acd47073a9a4308ab8a/docs/PREVIEW_INSTALL.md) · [Native benchmark evidence](https://github.com/ThunderKhan/slay/blob/947fa6aeea3e02647142d3b7d1579ea2108e99c9/docs/evidence/T014_57A1B92_RESULTS.md).
