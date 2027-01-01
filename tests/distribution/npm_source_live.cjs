@@ -10,7 +10,10 @@ const { spawnSync } = require('node:child_process');
 
 const repo = path.resolve(__dirname, '../..');
 const win = process.platform === 'win32';
-const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'slay npm native ')));
+// Native realpath resolves Windows DOS short names and NTFS aliases to the
+// actual physical spelling. JS realpath can leave RUNNER~1 vs runneradmin.
+const realpath = fs.realpathSync.native;
+const root = realpath(fs.mkdtempSync(path.join(os.tmpdir(), 'slay npm native ')));
 const home = path.join(root, 'user home');
 const prefix = path.join(home, 'user prefix');
 const cwd = path.join(root, 'unrelated working directory');
@@ -48,7 +51,7 @@ function checkScan(raw) {
   const data = JSON.parse(raw);
   assert.equal(data.version, 1);
   assert.equal(data.results.length, 1);
-  assert.equal(fs.realpathSync(data.results[0].path), fs.realpathSync(target));
+  assert.equal(realpath(data.results[0].path), realpath(target));
   assert(!Object.hasOwn(data.results[0], 'deletion'));
   assert.equal(fs.readFileSync(marker, 'utf8'), 'scan-only sentinel');
 }
@@ -84,8 +87,8 @@ try {
       const ps = (script, suffix = '') => exec(shell,
         ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', pre+script+suffix], cwd, { env: shellEnv });
       const resolved = ps('(Get-Command slay -ErrorAction Stop).Path');
-      assert.equal(fs.realpathSync(resolved).toLowerCase(),
-        fs.realpathSync(path.join(bin, 'slay.ps1')).toLowerCase());
+      assert.equal(realpath(resolved).toLowerCase(),
+        realpath(path.join(bin, 'slay.ps1')).toLowerCase());
       assert.equal(ps('slay --version', '; exit $LASTEXITCODE'), 'v0.1.0');
       checkScan(ps('slay ' + scan.join(' '), '; exit $LASTEXITCODE'));
     }
