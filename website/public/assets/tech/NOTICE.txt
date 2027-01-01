@@ -1,0 +1,3 @@
+Technology brand icons sourced unchanged from Devicon, commit 32fe1d3b3f36ad11f90ab94f7db59738139c2bf6.
+https://github.com/devicons/devicon/tree/32fe1d3b3f36ad11f90ab94f7db59738139c2bf6/icons
+Devicon software is MIT licensed (see LICENSE.txt). Technology names and marks belong to their respective owners; their display identifies supported project folder types, not an endorsement or partnership.

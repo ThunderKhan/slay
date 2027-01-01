@@ -1,63 +1,15 @@
 "use client";
-import { useState, useRef, useEffect, useSyncExternalStore, useId } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Wings } from "./wings";
 import {
-  Apple,
   Check,
   Copy as CopyIcon,
-  Terminal,
-  Grid2X2,
-  ChevronDown,
   X,
 } from "lucide-react";
-const systems = ["macOS", "Linux", "Windows"];
-const compilerMegabytes = [140, 144, 128];
-const previewPlatforms = ["macOS arm64 (zsh or Bash)", "Linux x86-64 (Bash or zsh)", "Windows x86-64 (PowerShell 5.1+)"];
-// Main's explicit npx launcher builds pinned native source 57a1b92.
-// The supported platform and prerequisites differ, but the command does not.
+// The same source-preview launcher is used on each supported desktop OS.
 const INSTALL_COMMAND = "npx ThunderKhan/slay install";
 export const installGuide = "https://github.com/ThunderKhan/slay/blob/main/npm-slay/README.md";
-const legacyGuide = "https://github.com/ThunderKhan/slay/blob/e11d7ff4e1547a4ffd420acd47073a9a4308ab8a/docs/PREVIEW_INSTALL.md";
-function detected() {
-  return /Windows/i.test(navigator.userAgent)
-    ? 2
-    : /Linux/i.test(navigator.userAgent) &&
-        !/Android/i.test(navigator.userAgent)
-      ? 1
-      : 0;
-}
-const platformCookie = "slay_install_platform";
-const platformValues = ["macos", "linux", "windows"] as const;
-let selected: number | undefined;
-function system() {
-  if (selected !== undefined) return selected;
-  try {
-    const stored = document.cookie.split(";")
-      .map((entry) => entry.trim())
-      .find((entry) => entry.startsWith(`${platformCookie}=`));
-    const index = platformValues.findIndex((value) => stored === `${platformCookie}=${value}`);
-    if (index >= 0) return index;
-  } catch (error) {
-    // An embedded/blocked cookie context can still use the detected OS.
-    if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
-  }
-  return detected();
-}
-function subscribe(fn: () => void) {
-  window.addEventListener("install-change", fn);
-  return () => window.removeEventListener("install-change", fn);
-}
-function choose(i: number) {
-  selected = i;
-  try {
-    document.cookie = `${platformCookie}=${platformValues[i]}; Path=/; Max-Age=31536000; SameSite=Lax`;
-  } catch (error) {
-    // Keep the explicit in-memory choice if persistence is blocked.
-    if (!(error instanceof DOMException) || error.name !== "SecurityError") throw error;
-  }
-  window.dispatchEvent(new Event("install-change"));
-}
-const server = () => 1;
+
 export function Copy({
   value,
   className = "",
@@ -167,49 +119,37 @@ export function Copy({
     </>
   );
 }
-function InstallerCommandPanel({ cmd, index, large }: { cmd: string; index: number; large: boolean }) {
+export function Install({ large = false }) {
   const [copyFailure, setCopyFailure] = useState<string | null>(null);
-  const [fullCommand, setFullCommand] = useState(false);
-  const commandId = useId();
   return (
-    <>
-      <div className="flex items-center justify-end px-3">
-        <button
-          type="button"
-          aria-expanded={fullCommand}
-          aria-controls={commandId}
-          onClick={() => setFullCommand(!fullCommand)}
-          className="inline-flex min-h-10 items-center gap-1.5 text-[13px] font-medium text-site-grey hover:text-white max-sm:min-h-11"
-        >
-          {fullCommand ? "Collapse command" : "View full command"}
-          <ChevronDown size={14} className={fullCommand ? "rotate-180" : ""} aria-hidden />
-        </button>
-      </div>
+    <div
+      role="group"
+      aria-label={large ? "Closing installer" : "Top installer"}
+      className={
+        "flex w-full flex-col bg-site-graphite text-left text-white " +
+        (large ? "overflow-clip rounded-[26px] p-2" : "gap-1.5 rounded-[18px] p-1.5")
+      }
+    >
       <div
         className={
-          "flex justify-between gap-3 bg-site-graphite-2 py-2 pr-2 " +
-          (fullCommand ? "items-start " : "items-center ") +
+          "flex items-center justify-between gap-3 bg-site-graphite-2 py-2 pr-2 " +
           (large
-            ? "mx-2 mt-2 min-h-[60px] rounded-[26px] pl-[clamp(16px,3vw,22px)]"
+            ? "min-h-[60px] rounded-[20px] pl-[clamp(16px,3vw,22px)]"
             : "min-h-[62px] rounded-[13px] pl-[clamp(14px,3vw,20px)]")
         }
       >
         <div className="flex min-w-0 flex-1 items-baseline gap-[clamp(10px,2vw,14px)] font-site-mono text-[length:clamp(12.5px,0.6rem+0.9vw,17px)]/[1.55] tracking-normal">
-          <span className="text-site-grey select-none" aria-hidden>{index === 2 ? ">" : "$"}</span>
+          <span className="text-site-grey select-none" aria-hidden>$</span>
           <pre
             translate="no"
-            id={commandId}
             tabIndex={0}
             role="region"
-            aria-label={`${large ? "Closing" : "Top"} preview ${fullCommand ? "full install command" : "install command, scroll to inspect"}`}
-            className={
-              "min-w-0 flex-1 overflow-x-auto [font:inherit] [scrollbar-width:thin] " +
-              (fullCommand ? "wrap-anywhere whitespace-pre-wrap" : "whitespace-pre")
-            }
-          ><code className="[font:inherit]">{cmd}</code></pre>
+            aria-label={large ? "Closing install command" : "Top install command"}
+            className="min-w-0 flex-1 [font:inherit] whitespace-pre-wrap wrap-anywhere"
+          ><code className="[font:inherit]">{INSTALL_COMMAND}</code></pre>
         </div>
         <Copy
-          value={cmd}
+          value={INSTALL_COMMAND}
           onFailureChange={setCopyFailure}
           full
           className={
@@ -220,106 +160,11 @@ function InstallerCommandPanel({ cmd, index, large }: { cmd: string; index: numb
           }
         />
       </div>
-      {/* A delayed clipboard failure must not move the command or its retry target. */}
-      <p role="status" className={copyFailure === cmd ? "px-3 pb-2 text-[13px] text-site-cream" : "sr-only"}>
-        {copyFailure === cmd
-          ? fullCommand
-            ? "Couldn't copy. Select and copy the command above, or try Copy again."
-            : "Couldn't copy. Choose View full command and copy the text, or try Copy again."
+      <p role="status" className={copyFailure === INSTALL_COMMAND ? "px-3 pb-2 text-[13px] text-site-cream" : "sr-only"}>
+        {copyFailure === INSTALL_COMMAND
+          ? "Couldn't copy. Select and copy the command above, or try Copy again."
           : ""}
       </p>
-    </>
-  );
-}
-export function Install({ large = false }) {
-  const index = useSyncExternalStore(subscribe, system, server),
-    os = useSyncExternalStore(subscribe, detected, server);
-  const tabsId = useId();
-  const cmd = INSTALL_COMMAND;
-  const order = [os, ...[0, 1, 2].filter((i) => i !== os)];
-  return (
-    <div
-      className={
-        "flex w-full flex-col bg-site-graphite text-left text-white " +
-        (large
-          ? "overflow-clip rounded-[26px] pt-2"
-          : "gap-1.5 rounded-[18px] p-1.5")
-      }
-    >
-      <div
-        role="tablist"
-        aria-label="Operating system"
-        className={
-          "flex min-h-10 flex-wrap items-center gap-x-0.5 gap-y-[12px] " +
-          (large ? "border-b border-site-rule-dark px-2 pb-2" : "pl-0.5")
-        }
-      >
-        {order.map((i, j) => {
-          const Icon = [Apple, Terminal, Grid2X2][i];
-          return (
-            <button
-              key={i}
-              role="tab"
-              id={`${tabsId}-tab-${i}`}
-              aria-controls={`${tabsId}-panel`}
-              aria-selected={index === i}
-              tabIndex={index === i ? 0 : -1}
-              className={
-                "relative inline-flex items-center gap-2 text-[14px]/[19px] font-medium text-site-grey hover:text-white before:absolute before:inset-x-0 before:-inset-y-[5px] before:content-[''] max-[420px]:gap-1.5 aria-selected:bg-site-graphite-3 aria-selected:text-white max-[360px]:min-w-max max-[360px]:flex-1 max-[360px]:justify-center max-[360px]:gap-1 max-[360px]:px-1 max-[360px]:text-xs " +
-                (large
-                  ? "h-9 rounded-[18px] px-3.5"
-                  : "h-[34px] rounded-[8px] px-3 max-[420px]:px-[9px]")
-              }
-              onClick={() => choose(i)}
-              onKeyDown={(e) => {
-                const next = (
-                  {
-                    ArrowRight: (j + 1) % 3,
-                    ArrowLeft: (j + 2) % 3,
-                    Home: 0,
-                    End: 2,
-                  } as Record<string, number>
-                )[e.key];
-                if (next !== undefined) {
-                  e.preventDefault();
-                  choose(order[next]);
-                  e.currentTarget.parentElement
-                    ?.querySelectorAll("button")
-                    [next].focus();
-                }
-              }}
-            >
-              <Icon size={16} fill={i === 1 ? "none" : "currentColor"} />
-              {systems[i]}
-            </button>
-          );
-        })}
-      </div>
-      <div
-        role="tabpanel"
-        id={`${tabsId}-panel`}
-        aria-labelledby={`${tabsId}-tab-${index}`}
-        className={"flex min-w-0 flex-col " + (large ? "" : "gap-1.5")}
-      >
-        <InstallerCommandPanel key={systems[index]} cmd={cmd} index={index} large={large} />
-        <p className="px-3 py-2 text-[13px] text-site-grey">
-          Source preview 57a1b92 · {previewPlatforms[index]}. Requires Node 22.15+, npm/npx, Git, Python 3.12+, curl and Clang 16+ with linker/SDK{index !== 2 ? ", plus unzip and sha256sum or shasum" : ""}. Needs a user-owned npm global bin on PATH. Downloads about {compilerMegabytes[index]} MB (Blood compiler) and builds locally. {index === 1 ? "Linux: guarded cleanup." : index === 0 ? "macOS: trusted idle local workspaces only." : "Windows: trusted idle local workspaces on fixed NTFS only."} No released binary. The command runs the current GitHub main launcher; <a className="text-white underline" href={installGuide}>review source, prerequisites and uninstall</a>. <a className="text-white underline" href={legacyGuide}>Older pinned preview (macOS and Windows scan-only)</a>.
-        </p>
-        {large && (
-          <div className="@container pt-4 pr-[30px] pb-11 pl-[31px]">
-            <pre className="font-site-mono text-[length:clamp(0.8125rem,3.26cqw,0.9375rem)] leading-[1.25] tracking-normal text-site-grey whitespace-pre-wrap wrap-anywhere">
-              <span className="text-white">{`# After install, from the verified npm PATH\n`}</span><span translate="no" className="text-white">{`${index === 2 ? ">" : "$"} slay --version
-v0.1.0
-
-${index === 2 ? ">" : "$"} slay --dry-run
-`}</span>
-              {`# Review candidates in the native terminal.
-# No removal is performed in a dry run.
-# Press q to exit.`}
-            </pre>
-          </div>
-        )}
-      </div>
     </div>
   );
 }
@@ -329,10 +174,10 @@ export function Closing() {
       <Wings closing />
       <div className="site-wrap flex flex-col items-center text-center">
         <h2 className="text-site-close text-balance">
-          Install the SLAY preview.
+          Install SLAY.
         </h2>
         <p className="mt-[22px] max-w-[780px] text-[length:var(--text-site-lede)]/[max(28px,1.47em)] text-balance text-site-pale-2">
-          Install from GitHub with one short command, then start with a dry run on a disposable project. Node launches the locally built native executable.
+          Install from GitHub, then try slay --dry-run to review folders before removing anything.
         </p>
         <div className="mt-[clamp(36px,2rem+2vw,56px)] w-[min(900px,100%)]">
           <Install large />
