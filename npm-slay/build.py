@@ -168,7 +168,7 @@ def main():
     target, asset, expected = native_target()
     curl, build_path = build_prerequisites()
     git = need("git")
-    root = Path(__file__).resolve().parent.parent
+    root = Path(sys.argv[1]).resolve(strict=True)  # private mkdtemp staging, never the checkout
     destination = root / ".slay-native"
     if os.path.lexists(destination):
         raise RuntimeError("Package runtime already exists; refusing to overwrite it")

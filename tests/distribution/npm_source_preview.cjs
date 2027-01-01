@@ -16,9 +16,14 @@ t.test('packed contents, ignore-scripts refusal, wrapper identity and npm-owned 
   function npm(args,cwd){const win=process.platform==='win32'; const cli=win?path.join(path.dirname(process.execPath),'node_modules','npm','bin','npm-cli.js'):null; return run(win?process.execPath:'npm',win?[cli,...args]:args,cwd);}
   function ok(r){assert.equal(r.status,0,JSON.stringify({error:r.error,stdout:r.stdout,stderr:r.stderr}));}
   let r=npm(['pack','--json','--ignore-scripts','--pack-destination',temp],repo); ok(r);
-  const pack=JSON.parse(r.stdout)[0]; assert(pack.files.some(f=>f.path==='npm-slay/build.py'));
+  const pack=JSON.parse(r.stdout)[0]; assert(!JSON.parse(fs.readFileSync(path.join(repo,'package.json'))).scripts); assert(pack.files.some(f=>f.path==='npm-slay/build.py'));
   assert(!pack.files.some(f=>f.path.startsWith('website/')||f.path.startsWith('.slay-native/')));
-  r=npm(['install','--global','--offline','--ignore-scripts','--prefix',prefix,path.join(temp,pack.filename)]);ok(r);
+  // A synthetic generated native package exercises transport without a network compiler.
+  const fixture=path.join(temp,'native fixture'); fs.mkdirSync(path.join(fixture,'npm-slay'),{recursive:true});
+  fs.copyFileSync(path.join(repo,'npm-slay','slay.cjs'),path.join(fixture,'npm-slay','slay.cjs'));
+  fs.writeFileSync(path.join(fixture,'package.json'),JSON.stringify({name:'@thunderkhan/slay',version:'0.1.0-preview.1',private:true,bin:{slay:'npm-slay/slay.cjs'}}));
+  r=npm(['pack','--json','--ignore-scripts','--pack-destination',temp],fixture);ok(r);
+  r=npm(['install','--global','--offline','--ignore-scripts','--prefix',prefix,path.join(temp,JSON.parse(r.stdout)[0].filename)]);ok(r);
   const win=process.platform==='win32', pkg=path.join(prefix,...(win?[]:['lib']),'node_modules','@thunderkhan','slay');
   const launcher=path.join(pkg,'npm-slay','slay.cjs'),bin=path.join(prefix,...(win?[]:['bin']),win?'slay.cmd':'slay');
   assert(fs.existsSync(bin)); const invoke=args=>win?run(process.execPath,[launcher,...args]):run(bin,args);

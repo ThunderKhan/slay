@@ -1,11 +1,11 @@
 {
-  "name": "@thunderkhan/slay",
+  "name": "@thunderkhan/slay-installer",
   "version": "0.1.0-preview.1",
   "private": true,
   "description": "User-scope npm launcher for the pinned native SLAY source preview",
   "license": "MIT",
   "bin": {
-    "slay": "npm-slay/slay.cjs"
+    "slay-install": "npm-slay/install.cjs"
   },
   "engines": {
     "node": ">=22.15"
@@ -14,9 +14,7 @@
     "npm-slay/slay.cjs",
     "npm-slay/setup.cjs",
     "npm-slay/build.py",
-    "npm-slay/README.md"
-  ],
-  "scripts": {
-    "postinstall": "node npm-slay/setup.cjs"
-  }
+    "npm-slay/README.md",
+    "npm-slay/install.cjs"
+  ]
 }

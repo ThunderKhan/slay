@@ -12,7 +12,7 @@ function main() {
   const dir = path.resolve(__dirname, '..', '.slay-native');
   const exe = path.join(dir, process.platform === 'win32' ? 'slay.exe' : 'slay');
   const manifest = path.join(dir, 'verified.json');
-  if (!fs.existsSync(manifest)) throw Error('Native install is incomplete. Use a user-owned npm prefix, enable this trusted package\'s install script, and reinstall.');
+  if (!fs.existsSync(manifest)) throw Error('Native install is incomplete. Reinstall from the reviewed source installer.');
   if (!fs.lstatSync(dir).isDirectory() || !fs.lstatSync(manifest).isFile() || fs.statSync(manifest).size > 1024 ||
       !fs.lstatSync(exe).isFile() || fs.statSync(exe).size > 134217728) throw Error('Unexpected native package contents.');
   const stamp = JSON.parse(fs.readFileSync(manifest, 'utf8'));

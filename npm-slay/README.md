@@ -1,15 +1,21 @@
-# Native source preview via npm
+# Install the native SLAY source preview with npx
 
-This is a development candidate, not a registry package, release binary, or supported default-branch command. To test this branch with an already configured **user-owned** global npm prefix on PATH:
+In this **development branch only**, the candidate command is:
 
 ```sh
-npm i -g github:ThunderKhan/slay#edith/short-installer-internal
+npx github:ThunderKhan/slay#edith/short-installer-internal install
+```
+
+Use the full reviewed commit in place of the branch after `#` for reproducible installation. After integration on main the intended form is `npx github:ThunderKhan/slay install`; the default branch does **not** support it yet. No registry package, release binary, or release endpoint is implied.
+
+npx runs a temporary source installer with an explicit `install` argument. Merely installing the source launcher or running it without this argument does not build or fetch a native binary. Neither the source package nor the generated native package uses npm lifecycle scripts. After building from immutable inputs, the installer packs the validated executable and notices into a local package and asks npm to install that package offline into your existing user-owned global prefix. It refuses an occupied package or slay command, and will not modify shell profiles. The npm global bin directory must already be on PATH and its prefix must be inside your home. No sudo, elevated shell, forced overwrite or registry publication is needed.
+
+```sh
 slay --version
+slay
 npm uninstall -g @thunderkhan/slay
 ```
 
-At review time replace the branch after # with the full reviewed commit for reproducibility. No package publication is needed. The shorter default-branch spelling does **not** work until the candidate is integrated there. Do not use sudo or --force, and do not install over an existing slay command. The npm prefix must be on PATH; this package never rewrites profiles. A globally installed package is managed by npm; uninstall with the same npm prefix. No separate home-directory copy is left behind.
+Uninstall using the same npm prefix. The runtime resides entirely in the npm-owned package; there is no second install to clean up. Normal npm download-cache behavior is unchanged. Do not store your own files in the npm package.
 
-This installs from source, not a universal precompiled download. Node 22.15+, npm, Python 3.12+, Git, curl and Clang 16+ and its platform linker/SDK are required. POSIX also needs unzip plus sha256sum or shasum. Supported hosts: Linux x64, macOS arm64 and Windows x64 (PowerShell 5.1+). Compiler download and dependencies need network access during installation. Install scripts must be allowed for this trusted package. If disabled, the launcher fails without executing/fetching a fallback. No network access is needed when launching the installed program.
-
-The build pins reviewed SLAY source commit 57a1b92db217defad6b85bb2efaf85bf829ea79a and Blood 0.0.26 with per-platform compiler archive SHA-256. It builds using the frozen lockfile, runs the native package validator/installer inside npm's private package directory, then verifies the runtime version and a read-only synthetic scan. The local binary digest protects against accidental modification; it is not a reproducible-build or publisher signature. A compromised local account or mutable branch is not a trust boundary. Startup includes Node and an integrity check, so native benchmark timings do not describe this extra launcher overhead.
+**Prerequisites:** Node 22.15+, npm/npx, Python 3.12+, Git, curl and Clang 16+ plus its platform linker/SDK. POSIX additionally needs unzip and sha256sum or shasum. Supported: Linux x64, macOS arm64, Windows x64 with PowerShell 5.1+. The compiler is a roughly 128–145 MB download; the source build needs network access. The installed program does not fetch anything on launch. The Blood 0.0.26 compiler is checksum-pinned per platform, native source is pinned to 57a1b92db217defad6b85bb2efaf85bf829ea79a, and dependencies use the frozen lockfile. This is **a local native build**, not a byte-equivalence or publisher signature claim. The source installer checks the installed version and a disposable read-only scan before creating the local package. A launch-time digest checks accidental modification, not hostile account changes. Node startup and digest work add overhead to published native-only benchmark timings.
