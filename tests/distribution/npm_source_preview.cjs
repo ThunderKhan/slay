@@ -41,3 +41,18 @@ t.test('packed contents, ignore-scripts refusal, wrapper identity and npm-owned 
   assert(!fs.existsSync(pkg));assert(!fs.existsSync(bin));assert.equal(fs.readFileSync(path.join(foreign,'keep'),'utf8'),'not slay');
  } finally {fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+t.test('a successful npm exit is not sufficient: missing or redirected permanent package is refused', () => {
+ const {verifyPermanent}=require('../../npm-slay/install.cjs');
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'slay postcondition '));
+ try{
+   const prefix=path.join(root,'prefix'),stage=path.join(root,'staging'),cwd=path.join(root,'empty');
+   for(const dir of [prefix,stage,cwd])fs.mkdirSync(dir);
+   assert.throws(()=>verifyPermanent(prefix,stage,[],cwd),/ENOENT|not installed/);
+   const pkg=path.join(prefix,...(process.platform==='win32'?[]:['lib']),'node_modules','@thunderkhan','slay');
+   fs.mkdirSync(pkg,{recursive:true});fs.writeFileSync(path.join(stage,'package.json'),'{}');fs.writeFileSync(path.join(pkg,'package.json'),'{"different":true}');
+   assert.throws(()=>verifyPermanent(prefix,stage,[],cwd),/differs from/);
+   fs.copyFileSync(path.join(stage,'package.json'),path.join(pkg,'package.json'));
+   assert.throws(()=>verifyPermanent(prefix,stage,[],cwd),/ENOENT|shim/);
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
+});
