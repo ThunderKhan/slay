@@ -275,15 +275,61 @@ def verify_section_navigation(browser, url):
         page.wait_for_function("location.hash === '#install'")
         page.wait_for_function("Math.abs(scrollY - " + str(previous) + ") <= 2")
 
-        # Modifier clicks keep native new-tab behavior and don't change the current hash.
-        with context.expect_page() as popup:
-            benchmark.click(modifiers=["Control"])
-        child = popup.value
-        child.wait_for_url("**/#benchmarks")
-        assert urlsplit(page.url).fragment == "install"
-        child.close()
+        # Verify real trusted modified clicks reach the browser's native anchor
+        # handoff without being intercepted by React. A headless browser/runner
+        # may not create a background page on Ctrl-click, even when the product
+        # correctly leaves the default action alone. Observe the event at window
+        # bubbling (after React's handler), then suppress *only* the native
+        # browser UI action so the test doesn't depend on actual popup creation.
+        history_length = page.evaluate("history.length")
+        # Focusing a sticky header link is also allowed to reposition the
+        # native browser viewport; distinguish that from our scripted scroll.
+        page.evaluate("""() => {
+          const original = window.scrollTo;
+          window.__modifierScrollCalls = 0;
+          window.scrollTo = function(...args) {
+            window.__modifierScrollCalls++;
+            return original.apply(this,args)
+          };
+          window.__restoreModifierScroll = () => { window.scrollTo = original }
+        }""")
+        try:
+            for modifier in ("Control", "Meta", "Shift", "Alt"):
+                page.evaluate("""() => {
+                  window.__nativeAnchorHandoff = null;
+                  window.addEventListener('click', function observe(e) {
+                    const anchor = e.target.closest('a[href="#benchmarks"]');
+                    if (!anchor) return;
+                    window.removeEventListener('click', observe);
+                    window.__nativeAnchorHandoff = {
+                      trusted:e.isTrusted, button:e.button, cancelable:e.cancelable,
+                      prevented:e.defaultPrevented, href:anchor.getAttribute('href'),
+                      Control:e.ctrlKey, Meta:e.metaKey, Shift:e.shiftKey, Alt:e.altKey
+                    };
+                    e.preventDefault(); // test-only: don't ask headless Chromium to open UI
+                  });
+                }""")
+                benchmark.click(modifiers=[modifier])
+                observed = page.evaluate("window.__nativeAnchorHandoff")
+                assert observed == {
+                    "trusted":True, "button":0, "cancelable":True,
+                    "prevented":False, "href":"#benchmarks",
+                    **{key:key == modifier for key in ("Control","Meta","Shift","Alt")}
+                }, (modifier, observed)
+                assert urlsplit(page.url).fragment == "install"
+                assert page.evaluate("history.length")==history_length
+                assert page.locator("#benchmarks").evaluate("e=>document.activeElement!==e")
+            # A wrongly intercepted request could start scrolling asynchronously.
+            page.wait_for_timeout(150)
+            assert page.evaluate("window.__modifierScrollCalls")==0
+            assert page.evaluate("history.length")==history_length
+            assert urlsplit(page.url).fragment=="install"
+        finally:
+            page.evaluate("window.__restoreModifierScroll(); delete window.__restoreModifierScroll; delete window.__modifierScrollCalls; delete window.__nativeAnchorHandoff")
+        print("desktop trusted modifier clicks preserved native default action and current history", flush=True)
 
         # Interrupt a long animation with user input; it must not take control back.
+        previous = page.evaluate("scrollY")
         benchmark.click()
         page.wait_for_function("scrollY > " + str(previous+100))
         page.mouse.wheel(0, -900)
